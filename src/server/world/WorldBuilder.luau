@@ -353,37 +353,31 @@ function WorldBuilder.Build(heistService: any, explorationService: any?, regionS
 		end
 	end
 
-	-- 11. Connect Market Inhabitant Prompts
+	-- 11. Connect all server-authoritative NPC interactions.
 	if interactionService then
-		local valeria = market:FindFirstChild("NPC_AntiquarianValeria")
-		if valeria then
-			local prompt = valeria:FindFirstChildWhichIsA("ProximityPrompt", true)
-			if prompt then
-				prompt.Triggered:Connect(function(player)
-					interactionService.InteractNPC(player, "Valeria")
-				end)
+		local function connectNpcPrompt(container: Instance, modelName: string, npcAlias: string)
+			local npcModel = container:FindFirstChild(modelName)
+			if not npcModel then
+				warn(string.format("[WorldBuilder] NPC interaction model %s was not found under %s.", modelName, container:GetFullName()))
+				return
 			end
+			local prompt = npcModel:FindFirstChildWhichIsA("ProximityPrompt", true)
+			if not prompt then
+				warn(string.format("[WorldBuilder] NPC interaction prompt missing for %s.", modelName))
+				return
+			end
+			prompt.Triggered:Connect(function(player)
+				interactionService.InteractNPC(player, npcAlias)
+			end)
 		end
 
-		local ignis = market:FindFirstChild("NPC_AlchemistIgnis")
-		if ignis then
-			local prompt = ignis:FindFirstChildWhichIsA("ProximityPrompt", true)
-			if prompt then
-				prompt.Triggered:Connect(function(player)
-					interactionService.InteractNPC(player, "Ignis")
-				end)
-			end
-		end
-
-		local torvald = market:FindFirstChild("NPC_TorvaldBlacksmith")
-		if torvald then
-			local prompt = torvald:FindFirstChildWhichIsA("ProximityPrompt", true)
-			if prompt then
-				prompt.Triggered:Connect(function(player)
-					interactionService.InteractNPC(player, "Torvald")
-				end)
-			end
-		end
+		connectNpcPrompt(market, "NPC_ElderCorvus", "ElderCorvus")
+		connectNpcPrompt(market, "NPC_AntiquarianValeria", "Valeria")
+		connectNpcPrompt(market, "NPC_AlchemistIgnis", "Ignis")
+		connectNpcPrompt(market, "NPC_TorvaldBlacksmith", "Torvald")
+		connectNpcPrompt(empire, "NPC_TribuneAurelius", "Aurelius")
+		connectNpcPrompt(wilds, "NPC_KeeperSylva", "Sylva")
+		connectNpcPrompt(hollow, "NPC_VoidEcho", "VoidEcho")
 	end
 
 	-- 12. Connect Dungeon Puzzles, Boss Combat & Treasure Vaults
