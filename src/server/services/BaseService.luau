@@ -588,7 +588,7 @@ function BaseService.StartRaid(infiltrator: Player, targetUserId: number): (bool
 
 	activeRaids[infiltrator.UserId] = session
 	targetRaidCooldowns[targetUserId] = now
-	InteractionService.RecordTutorialMilestone(infiltrator, 9, false)
+	InteractionService.RecordTutorialMilestone(infiltrator, 9)
 
 	local targetPlotIdx = targetProfile.baseData.plotIndex or 1
 	local targetCenter = getPlotCenter(targetPlotIdx)
