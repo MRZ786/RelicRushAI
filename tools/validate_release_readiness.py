@@ -207,7 +207,7 @@ server_function_wirings: set[str] = set()
 for source_path in (ROOT / "src" / "server").rglob("*.luau"):
     source_text = source_path.read_text(encoding="utf-8")
     server_function_wirings.update(
-        re.findall(r"NetworkUtil\\.GetFunction\\(RemoteRegistry\\.Functions\\.([A-Za-z_][A-Za-z0-9_]*)\\)", source_text)
+        re.findall(r"NetworkUtil\.GetFunction\(RemoteRegistry\.Functions\.([A-Za-z_][A-Za-z0-9_]*)\)", source_text)
     )
 missing_handlers = sorted(declared_functions - server_function_wirings)
 check(
