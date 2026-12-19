@@ -128,6 +128,7 @@ function RebirthController.Open(profile: PlayerProfile?)
 		"• Wallet Cash resets to $500 starting funds",
 		"• Base sanctum tier resets to Tier 1",
 		"• Realm gateways relock to Forgotten Wilds",
+		"• Heist-clear progression resets",
 		"• Uncollected coffer tribute is cleared",
 	}
 	for i, item in ipairs(resetItems) do
