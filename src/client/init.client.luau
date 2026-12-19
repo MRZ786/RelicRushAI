@@ -160,8 +160,8 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt,
 			collectFn:InvokeServer()
 		end
 	elseif prompt.Name == "DecoyCofferPrompt" then
-		local siphonFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.RequestSiphonCoffer)
-		siphonFn:InvokeServer()
+		local decoyFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.TriggerDecoyTrap)
+		decoyFn:InvokeServer()
 	elseif prompt.Name == "PlinthPrompt" then
 		CollectionController.OpenShowcase(currentProfile)
 	end
