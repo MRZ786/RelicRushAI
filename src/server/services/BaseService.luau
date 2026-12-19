@@ -750,7 +750,31 @@ function BaseService.ExtractRaid(infiltrator: Player, abortRequested: boolean?):
 	local targetPlayer = Players:GetPlayerByUserId(session.targetUserId)
 	local targetProfile = if targetPlayer then ProfileService.GetProfile(targetPlayer) else nil
 	if not targetProfile then
-		return false, "Target Sanctum is no longer available."
+		-- If the defender leaves after tribute has already been transferred, do
+		-- not strand the attacker or roll back the completed siphon. Resolve the
+		-- raid at the market hub without granting any additional reward.
+		local root = getCharacterRoot(infiltrator)
+		if not root then
+			return false, "Character unavailable; your raid remains active until you respawn."
+		end
+
+		session.phase = "Escaped"
+		activeRaids[infiltrator.UserId] = nil
+		root.CFrame = CFrame.new(WorldCoordinates.RegionSpawns.ForgottenMarket + Vector3.new(0, 3, 0))
+
+		local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
+		raidStateEvent:FireClient(infiltrator, session)
+		local questServiceModule = script.Parent:FindFirstChild("QuestService")
+		if questServiceModule then
+			local QuestService = require(questServiceModule :: ModuleScript) :: any
+			QuestService.RecordEvent(infiltrator, "raid_extracted")
+		end
+		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
+		notif:FireClient(infiltrator, "Raid Safely Resolved",
+			string.format("The target left the server. Your siphoned $%d Cash and %d Shards were retained and you were returned to the Market.",
+				session.siphonedCash, session.siphonedShards),
+			"Info")
+		return true, "Target left the server; your raid haul was safely extracted."
 	end
 	if not isPlayerAtRaidExtraction(infiltrator, targetProfile.baseData.plotIndex) then
 		return false, "Reach the visible perimeter ring around the target plot to escape."
