@@ -202,11 +202,47 @@ function QuestService.Init()
 		return { success = ok, message = msg }
 	end
 
-	Players.PlayerAdded:Connect(function(player)
-		task.delay(2, function()
+	local questEvaluationPlayers: { [number]: Player } = {}
+	local function evaluateAfterProfileLoad(player: Player)
+		local userId = player.UserId
+		if questEvaluationPlayers[userId] == player then
+			return
+		end
+		questEvaluationPlayers[userId] = player
+
+		task.spawn(function()
+			local deadline = os.clock() + 30
+			local profile = ProfileService.GetProfile(player)
+			while not profile and player.Parent and questEvaluationPlayers[userId] == player
+				and os.clock() < deadline do
+				task.wait(0.1)
+				profile = ProfileService.GetProfile(player)
+			end
+
+			if questEvaluationPlayers[userId] ~= player then
+				return
+			end
+			questEvaluationPlayers[userId] = nil
+
+			if not player.Parent or not profile then
+				if player.Parent then
+					warn(string.format("[QuestService] Skipped initial quest evaluation for %s because profile did not load.", player.Name))
+				end
+				return
+			end
 			QuestService.EvaluateQuests(player)
 		end)
+	end
+
+	Players.PlayerAdded:Connect(evaluateAfterProfileLoad)
+	Players.PlayerRemoving:Connect(function(player)
+		if questEvaluationPlayers[player.UserId] == player then
+			questEvaluationPlayers[player.UserId] = nil
+		end
 	end)
+	for _, player in ipairs(Players:GetPlayers()) do
+		evaluateAfterProfileLoad(player)
+	end
 end
 
 return QuestService
