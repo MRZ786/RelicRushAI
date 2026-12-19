@@ -114,6 +114,12 @@ function RaidController.ShowRaidHud(session: RaidSessionState)
 	local targetPlayer = Players:GetPlayerByUserId(session.targetUserId)
 	local targetName = if targetPlayer then targetPlayer.DisplayName else "Rival Sanctum"
 
+	local profileFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.GetPlayerProfile)
+	local playerProfile = profileFn:InvokeServer()
+	local ownedTools = if playerProfile then (playerProfile.ownedTools or {}) else {}
+	local smokeCount = ownedTools["tool_smoke_capsule"] or 0
+	local wireCount = ownedTools["tool_lockpick_wire"] or 0
+
 	local title = UIComponents.CreateLabel(
 		hud,
 		string.format("⚔️ SANCTUM INFILTRATION: %s", string.upper(targetName)),
@@ -179,7 +185,7 @@ function RaidController.ShowRaidHud(session: RaidSessionState)
 	-- Gadget Quick Buttons
 	smokeGadgetBtn = UIComponents.CreateButton(
 		hud,
-		"💨 Smoke [Q]",
+		string.format("💨 Smoke [Q] (%d)", smokeCount),
 		UDim2.new(0, 110, 0, 26),
 		UDim2.new(0, 10, 0, 76),
 		Color3.fromRGB(60, 65, 80),
@@ -189,10 +195,12 @@ function RaidController.ShowRaidHud(session: RaidSessionState)
 	)
 	smokeGadgetBtn.TextSize = 10
 	smokeGadgetBtn.ZIndex = 52
+	smokeGadgetBtn.Active = smokeCount > 0
+	smokeGadgetBtn.AutoButtonColor = smokeCount > 0
 
 	wireGadgetBtn = UIComponents.CreateButton(
 		hud,
-		"⚡ Bypass [E]",
+		string.format("⚡ Wire [E] (%d)", wireCount),
 		UDim2.new(0, 110, 0, 26),
 		UDim2.new(0, 130, 0, 76),
 		Color3.fromRGB(60, 65, 80),
@@ -202,6 +210,8 @@ function RaidController.ShowRaidHud(session: RaidSessionState)
 	)
 	wireGadgetBtn.TextSize = 10
 	wireGadgetBtn.ZIndex = 52
+	wireGadgetBtn.Active = wireCount > 0
+	wireGadgetBtn.AutoButtonColor = wireCount > 0
 
 	local abortBtn = UIComponents.CreateButton(
 		hud,
@@ -317,6 +327,13 @@ function RaidController.DeploySmoke()
 	local gadgetFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.UseRaidGadget)
 	local res = gadgetFn:InvokeServer("tool_smoke_capsule")
 	if res and res.success then
+		if smokeGadgetBtn then
+			local current = math.max(0, tonumber(string.match(smokeGadgetBtn.Text, "%((%d+)%)")) or 1)
+			local remaining = math.max(0, current - 1)
+			smokeGadgetBtn.Text = string.format("💨 Smoke [Q] (%d)", remaining)
+			smokeGadgetBtn.Active = remaining > 0
+			smokeGadgetBtn.AutoButtonColor = remaining > 0
+		end
 		HUDController.ShowToast("Smoke Deployed", res.message, "Success")
 	else
 		HUDController.ShowToast("Gadget Unavailable", res.message or "Cannot deploy smoke", "Warning")
@@ -327,6 +344,11 @@ function RaidController.DeployBypassWire()
 	local gadgetFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.UseRaidGadget)
 	local res = gadgetFn:InvokeServer("tool_lockpick_wire")
 	if res and res.success then
+		if wireGadgetBtn then
+			wireGadgetBtn.Text = "⚡ Wire [E] (0)"
+			wireGadgetBtn.Active = false
+			wireGadgetBtn.AutoButtonColor = false
+		end
 		HUDController.ShowToast("Bypass Wire Set", res.message, "Success")
 	else
 		HUDController.ShowToast("Gadget Unavailable", res.message or "Cannot deploy bypass wire", "Warning")
