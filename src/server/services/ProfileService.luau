@@ -468,6 +468,11 @@ function ProfileService.LoadProfile(player: Player): PlayerProfile
 
 	-- Process limited offline income after the profile is safely attached to this session.
 	processOfflineIncome(player, result.profile)
+	-- Persist the offline-income timestamp/payout immediately so an abrupt server
+	-- crash cannot replay the same offline interval on the next join.
+	if not ProfileService.SaveProfile(player) then
+		warn(string.format("[ProfileService] Initial post-load save failed for %s; autosave/unload retries remain active.", player.Name))
+	end
 
 	print(string.format("[ProfileService] Loaded profile for %s (UserId: %d, Cash: $%d, Items: %d, MockMode: %s)",
 		player.Name, userId, result.profile.currencies.Cash, #result.profile.inventory, tostring(isMockMode)))
