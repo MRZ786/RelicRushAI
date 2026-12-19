@@ -160,6 +160,18 @@ check(
     "Readiness must remain false until required subsystems initialize.",
 )
 check(
+    "Server publishes a profile snapshot after successful load",
+    "notifyProfileLoaded(player, profile)" in profile
+    and "RemoteRegistry.Events.ProfileUpdated" in profile,
+    "The client must be notified when a real player profile finishes loading.",
+)
+check(
+    "Client retries the initial profile fetch",
+    "maxAttempts = 15" in read("src/client/init.client.luau")
+    and "getProfileFn:InvokeServer()" in read("src/client/init.client.luau"),
+    "A transient nil profile response must not permanently leave the HUD uninitialized.",
+)
+check(
     "Critical startup errors block the server",
     "if criticalFailure then" in server
     and 'game:SetAttribute("RelicRushServerReady", true)' in server,
