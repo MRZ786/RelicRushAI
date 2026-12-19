@@ -332,6 +332,13 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		dupUrnOk == false,
 		"Allowed looting urn on cooldown")
 
+	local cashBeforeInvalidUrns = expProfile.currencies.Cash
+	local invalidUrnHighOk = ExplorationService.LootTreasureUrn(exploreMock, 4)
+	local invalidUrnFractionalOk = ExplorationService.LootTreasureUrn(exploreMock, 1.5)
+	assertTest("Check 23d: Treasure Urn Index Bounds (Only 1 Through 3)",
+		invalidUrnHighOk == false and invalidUrnFractionalOk == false and expProfile.currencies.Cash == cashBeforeInvalidUrns,
+		"Invalid or fractional urn indexes generated currency")
+
 	-- Check 24: All 6 Authoritative Relic 3D Models & Auras
 	local relicDefIds = {
 		"relic_scavenger_compass",
@@ -1155,11 +1162,16 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 
 	-- Check 79: Tutorial Skip & Onboarding Bonus Payout ($200 Cash, 25 Shards)
 	local preSkipCash = tutProfile.currencies.Cash
+	local preSkipShards = tutProfile.currencies.RelicShards
 	local skipOk, skipMsg = InteractionService.SkipTutorial(tutMockPlayer)
 	local postSkipCash = tutProfile.currencies.Cash
-	assertTest("Check 79: Tutorial Skip & Onboarding Bonus Payout ($200 Cash, 25 Shards)",
-		skipOk == true and tutProfile.completedTutorial == true and tutProfile.tutorialStep == 9 and postSkipCash == (preSkipCash + 200),
-		"Tutorial skip failed or bonus not awarded: " .. tostring(skipMsg))
+	local postSkipShards = tutProfile.currencies.RelicShards
+	local repeatSkipOk, _ = InteractionService.SkipTutorial(tutMockPlayer)
+	assertTest("Check 79: Tutorial Skip & One-Time Onboarding Bonus ($200 Cash, 25 Shards)",
+		skipOk == true and tutProfile.completedTutorial == true and tutProfile.tutorialStep == 9
+		and postSkipCash == (preSkipCash + 200) and postSkipShards == (preSkipShards + 25)
+		and repeatSkipOk == true and tutProfile.currencies.Cash == postSkipCash and tutProfile.currencies.RelicShards == postSkipShards,
+		"Tutorial skip reward was missing, duplicated, or profile progression did not complete: " .. tostring(skipMsg))
 
 	-- Check 80: Collection Milestones Catalog Integrity (10 Tiers)
 	local mCount = #MilestoneDefinitions.All
