@@ -6,6 +6,7 @@
 
 local Workspace = game:GetService("Workspace")
 local EnvironmentProps = require(script.Parent.EnvironmentProps)
+local WorldCoordinates = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("WorldCoordinates"))
 
 local WhisperingWildsBuilder = {}
 
@@ -50,13 +51,23 @@ function WhisperingWildsBuilder.Build(worldFolder: Folder): Folder
 	local wildsFolder = Instance.new("Folder")
 	wildsFolder.Name = "WhisperingWilds"
 
-	local center = Vector3.new(-280, 1, -150)
+	local center = WorldCoordinates.ForgottenWilds.Center
 
 	----------------------------------------------------------------------
 	-- 1. WILDERNESS TERRAIN & MOSS FOUNDATION
 	----------------------------------------------------------------------
 	-- Main Forest Floor
 	createPart(wildsFolder, "WildsFloor", Vector3.new(190, 2, 210), CFrame.new(center + Vector3.new(0, -1, 0)), Color3.fromRGB(38, 52, 36), Enum.Material.Grass)
+
+	-- Continuous Emerald Highway from the arrival threshold to the forest floor.
+	createPart(
+		wildsFolder,
+		"EmeraldHighway",
+		WorldCoordinates.ForgottenWilds.HighwaySize,
+		CFrame.new(WorldCoordinates.ForgottenWilds.HighwayCenter),
+		Color3.fromRGB(65, 75, 58),
+		Enum.Material.Cobblestone
+	)
 
 	-- Rocky Boundary Cliffs & Overgrowth Ridges
 	createPart(wildsFolder, "CliffNorth", Vector3.new(190, 32, 16), CFrame.new(center + Vector3.new(0, 15, -105)), Color3.fromRGB(48, 50, 46), Enum.Material.Slate)
@@ -69,7 +80,7 @@ function WhisperingWildsBuilder.Build(worldFolder: Folder): Folder
 	----------------------------------------------------------------------
 	-- 2. THE EMERALD THRESHOLD (East Border Entrance from Emerald Highway)
 	----------------------------------------------------------------------
-	local gateX = -2985
+	local gateX = WorldCoordinates.ForgottenWilds.ReturnPortal.X
 
 	-- Megalithic Dolmen Archway Entrance
 	EnvironmentProps.CreateDolmenArch(wildsFolder, CFrame.new(gateX, 10.8, 0) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(76, 175, 80))
