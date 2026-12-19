@@ -303,6 +303,9 @@ local function createDefaultProfile(userId: number): PlayerProfile
 			uncollectedTributeShards = 0,
 			lastIncomeTick = os.time(),
 			defenseRating = 10,
+			plotAssigned = false,
+			hasCollectedTribute = false,
+			hasPlacedDefense = false,
 		},
 		discoveredRelics = {},
 		hasSelectedStarter = false,
@@ -430,6 +433,20 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 	raw.baseData.uncollectedTributeShards = tonumber(raw.baseData.uncollectedTributeShards) or 0
 	raw.baseData.lastIncomeTick = tonumber(raw.baseData.lastIncomeTick) or os.time()
 	raw.baseData.defenseRating = tonumber(raw.baseData.defenseRating) or 10
+	if type(raw.baseData.plotAssigned) ~= "boolean" then raw.baseData.plotAssigned = false end
+	if type(raw.baseData.hasCollectedTribute) ~= "boolean" then raw.baseData.hasCollectedTribute = false end
+	if type(raw.baseData.hasPlacedDefense) ~= "boolean" then
+		raw.baseData.hasPlacedDefense = false
+		for _, placedObject in ipairs(raw.baseData.placedObjects) do
+			local item = if type(placedObject) == "table" and type(placedObject.itemId) == "string"
+				then EconomyConfig.GetItem(placedObject.itemId)
+				else nil
+			if item and item.category == "Defense" then
+				raw.baseData.hasPlacedDefense = true
+				break
+			end
+		end
+	end
 	if type(raw.baseData) ~= "table" then raw.baseData = {} end
 	if type(raw.baseData.placedObjects) ~= "table" then raw.baseData.placedObjects = {} end
 
