@@ -672,6 +672,12 @@ function ProfileService.UnloadProfile(player: Player)
 	unloadingProfiles[userId] = true
 
 	local function tryFinalize(): boolean
+		-- If ownership was lost, this local copy is stale and must be discarded;
+		-- never try to release a lease that now belongs to another server.
+		if invalidSessions[userId] then
+			finalizeUnload(userId, sessionToken)
+			return true
+		end
 		if not ProfileService.SaveProfile(player) then
 			return false
 		end
@@ -688,14 +694,18 @@ function ProfileService.UnloadProfile(player: Player)
 	end
 
 	-- Keep the unsaved profile and lock in memory; retry rather than discarding data.
+	-- The bounded interval avoids tight loops while allowing recovery after a prolonged
+	-- DataStore outage. A successful save releases the lease; lost ownership discards
+	-- only this server's stale in-memory copy.
 	task.spawn(function()
-		for attempt = 1, 5 do
+		local attempt = 0
+		while unloadingProfiles[userId] and activeSessions[userId] == sessionToken do
+			attempt += 1
 			task.wait(math.min(5 * attempt, 30))
 			if tryFinalize() then
 				return
 			end
 		end
-		warn(string.format("[ProfileService] Profile for UserId %d remains retained in memory after unload retries.", userId))
 	end)
 end
 
