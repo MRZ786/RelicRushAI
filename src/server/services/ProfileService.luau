@@ -120,6 +120,7 @@ local function createDefaultProfile(userId: number): PlayerProfile
 		showcaseRelicId = nil,
 		relicSynergies = {},
 		collectionMilestonesClaimed = {},
+		dailyQuestResetDate = "",
 		lastSavedTimestamp = os.time(),
 	}
 end
@@ -165,6 +166,12 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 	ensureTableField(raw, "baseVaultStorage", defaults.baseVaultStorage)
 	ensureTableField(raw, "relicSynergies", defaults.relicSynergies)
 	ensureTableField(raw, "collectionMilestonesClaimed", defaults.collectionMilestonesClaimed)
+
+	if raw.dailyQuestResetDate == nil then
+		raw.dailyQuestResetDate = ""
+	elseif type(raw.dailyQuestResetDate) ~= "string" then
+		error(string.format("[ProfileService] Invalid daily quest reset date for UserId %d.", userId))
+	end
 
 	if version < CURRENT_SCHEMA_VERSION then
 		-- Preserve the existing legacy migration rule for minimum starting cash.
