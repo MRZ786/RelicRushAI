@@ -60,8 +60,16 @@ function HeistController.OpenBriefing()
 		6
 	)
 
+	local profileFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.GetPlayerProfile)
+	local profile = profileFn:InvokeServer()
+	local smokeCount = if profile and profile.ownedTools then (profile.ownedTools["tool_smoke_capsule"] or 0) else 0
+	local hasSmokeCapsule = smokeCount > 0
+
 	UIComponents.CreateLabel(gadgetInfo, "Tactical Infiltration Tool:", UDim2.new(1, -20, 0, 20), UDim2.new(0, 10, 0, 8), 12, theme.AccentBlue).Font = Enum.Font.GothamBold
-	UIComponents.CreateLabel(gadgetInfo, "Alchemical Smoke Capsule equipped (Press [Q] during heist to suppress lasers for 10s)", UDim2.new(1, -20, 0, 20), UDim2.new(0, 10, 0, 30), 11, theme.TextSecondary)
+	local gadgetDescription = if hasSmokeCapsule
+		then string.format("Smoke Capsule available: %d owned. Press [Q] to consume one and suppress sensors for 10s.", smokeCount)
+		else "No Smoke Capsule owned. You can still infiltrate without a gadget, or buy one from Brimstone Bob."
+	UIComponents.CreateLabel(gadgetInfo, gadgetDescription, UDim2.new(1, -20, 0, 20), UDim2.new(0, 10, 0, 30), 11, theme.TextSecondary)
 
 	-- Infiltration Launch Button
 	UIComponents.CreateButton(
@@ -72,7 +80,8 @@ function HeistController.OpenBriefing()
 		Color3.fromRGB(180, 40, 40),
 		function()
 			local startFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.StartHeist)
-			local res = startFn:InvokeServer(heistDef.heistId, "tool_smoke_capsule")
+			local chosenTool = if hasSmokeCapsule then "tool_smoke_capsule" else nil
+			local res = startFn:InvokeServer(heistDef.heistId, chosenTool)
 
 			if res and res.success then
 				dimmer:Destroy()
