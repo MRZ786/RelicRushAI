@@ -197,7 +197,7 @@ def main() -> None:
     if 'QuestService.RecordEvent(infiltrator, "raid_started")' not in base_service or 'QuestService.RecordEvent(infiltrator, "raid_extracted")' not in base_service:
         fail("Base raid start/extraction are not connected to quest events.")
     exploration_source = (SRC / "server" / "services" / "ExplorationService.luau").read_text(encoding="utf-8")
-    if 'QuestService.RecordEvent(player, "node_harvested")' not in exploration_source:
+    if 'QuestService.RecordEvent(player, "node_harvested", nodeInfo.zoneId)' not in exploration_source:
         fail("Relic node harvest is not connected to daily quest events.")
 
     base = (SRC / "server" / "services" / "BaseService.luau").read_text(encoding="utf-8")
