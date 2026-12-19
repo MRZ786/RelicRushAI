@@ -17,6 +17,7 @@ local player = Players.LocalPlayer
 local CommonTypes = require(ReplicatedStorage:WaitForChild("RelicRush"):WaitForChild("types"):WaitForChild("CommonTypes"))
 local NetworkUtil = require(ReplicatedStorage:WaitForChild("RelicRush"):WaitForChild("network"):WaitForChild("NetworkUtil"))
 local RemoteRegistry = require(ReplicatedStorage:WaitForChild("RelicRush"):WaitForChild("network"):WaitForChild("RemoteRegistry"))
+local WorldCoordinates = require(ReplicatedStorage:WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("WorldCoordinates"))
 local SoundEffects = require(ReplicatedStorage:WaitForChild("RelicRush"):WaitForChild("audio"):WaitForChild("SoundEffects"))
 
 local HUDController = require(script.controllers.HUDController)
@@ -187,21 +188,24 @@ task.spawn(function()
 			local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if hrp then
 				local pos = hrp.Position
+				local bounds = WorldCoordinates.RegionDetection
 				local rName = "Forgotten Market"
 				local rSub = "Sanctum Base District"
 
-				if pos.Y > 75 and pos.X > 150 then
+				if pos.X >= bounds.Hollow.minX and pos.Y >= bounds.Hollow.minY then
 					rName = "Celestial Rift"
 					rSub = "Astral Void & Crown Spire"
-				elseif pos.X > 300 and pos.Z > 300 then
+				elseif pos.Z >= bounds.Sunken.minZ
+					and pos.X >= bounds.Sunken.minX and pos.X <= bounds.Sunken.maxX then
 					rName = "Sunken Vault"
 					rSub = "Submerged Catacombs & Fortress"
-				elseif pos.X < -120 then
-					rName = "Forgotten Wilds"
-					rSub = "Overgrown Forest Ruins"
-				elseif pos.Z < -100 then
+				elseif pos.Z <= bounds.Ashen.maxZ
+					and pos.X >= bounds.Ashen.minX and pos.X <= bounds.Ashen.maxX then
 					rName = "Ashen Domain"
 					rSub = "Scorched Imperial Ruins"
+				elseif pos.X <= bounds.Wilds.maxX then
+					rName = "Forgotten Wilds"
+					rSub = "Overgrown Forest Ruins"
 				end
 
 				if rName ~= lastDetectedRegion then
