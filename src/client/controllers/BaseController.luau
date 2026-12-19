@@ -20,6 +20,7 @@ local HUDController = require(script.Parent.HUDController)
 
 type PlayerProfile = CommonTypes.PlayerProfile
 type RivalBaseInfo = CommonTypes.RivalBaseInfo
+type RelicInstance = CommonTypes.RelicInstance
 
 local BaseController = {}
 
