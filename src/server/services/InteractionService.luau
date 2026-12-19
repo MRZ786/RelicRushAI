@@ -62,7 +62,7 @@ function InteractionService.SelectStarterRelic(
 		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
 		local relicDef = RelicDefinitions.Get(relicDefId)
 		local rName = if relicDef then relicDef.name else relicDefId
-		notif:FireClient(player, "Starter Relic Chosen", "You bonded with " .. rName .. "!", "Success")
+		NetworkUtil.FireClient(notif, player, "Starter Relic Chosen", "You bonded with " .. rName .. "!", "Success")
 
 		return true, "Starter relic acquired and equipped.", profile
 	end)
@@ -83,10 +83,10 @@ function InteractionService.InteractNPC(player: Player, npcName: string): (boole
 		if not hasDiscovered then
 			profile.currencies.RelicShards += 15
 			EconomyService.SyncProfileToClient(player)
-			notif:FireClient(player, "Antiquarian's Insight", "Valeria analyzed your artifacts and rewarded +15 Relic Shards!", "Success")
+			NetworkUtil.FireClient(notif, player, "Antiquarian's Insight", "Valeria analyzed your artifacts and rewarded +15 Relic Shards!", "Success")
 			return true, "Valeria deciphered an ancient curio for you (+15 Shards).", { shards = 15 }
 		else
-			notif:FireClient(player, "Antiquarian Valeria", "'The excavation in the Wilds unearthed ancient sandstone tablets... keep exploring, seeker.'", "Info")
+			NetworkUtil.FireClient(notif, player, "Antiquarian Valeria", "'The excavation in the Wilds unearthed ancient sandstone tablets... keep exploring, seeker.'", "Info")
 			return true, "Valeria shared ancient archaeological wisdom.", nil
 		end
 
@@ -95,10 +95,10 @@ function InteractionService.InteractNPC(player: Player, npcName: string): (boole
 		if profile.currencies.RelicShards >= 10 then
 			profile.currencies.RelicShards -= 10
 			EconomyService.SyncProfileToClient(player)
-			notif:FireClient(player, "Alchemical Elixir Brewed", "Ignis infused a draught of shadow-essence for 10 Shards!", "Success")
+			NetworkUtil.FireClient(notif, player, "Alchemical Elixir Brewed", "Ignis infused a draught of shadow-essence for 10 Shards!", "Success")
 			return true, "Ignis brewed an alchemical draught (-10 Shards).", { brewed = true }
 		else
-			notif:FireClient(player, "Alchemist Ignis", "'Bring me 10 Relic Shards, seeker, and I shall distill you essence of the deep void.'", "Info")
+			NetworkUtil.FireClient(notif, player, "Alchemist Ignis", "'Bring me 10 Relic Shards, seeker, and I shall distill you essence of the deep void.'", "Info")
 			return true, "Ignis requires 10 Relic Shards to distill an elixir.", nil
 		end
 
@@ -109,13 +109,13 @@ function InteractionService.InteractNPC(player: Player, npcName: string): (boole
 		if firstTalk then
 			profile.currencies.Cash += 25
 			EconomyService.SyncProfileToClient(player)
-			notif:FireClient(player, "Forgemaster's Favor", "Torvald granted you +25 Cash for tending the settlement hearth!", "Success")
+			NetworkUtil.FireClient(notif, player, "Forgemaster's Favor", "Torvald granted you +25 Cash for tending the settlement hearth!", "Success")
 			return true, "Torvald granted +25 Cash.", { cash = 25 }
 		else
 			local tierMsg = if profile.baseData.tier >= 2
 				then "'That workshop of yours does honor to the iron hearth. Forge ahead!'"
 				else "'Upgrade your workbench to Tier 2 in the Base District, seeker. Real craftsmanship requires an anvil.'"
-			notif:FireClient(player, "Torvald the Blacksmith", tierMsg, "Info")
+			NetworkUtil.FireClient(notif, player, "Torvald the Blacksmith", tierMsg, "Info")
 			return true, tierMsg, nil
 		end
 
@@ -127,11 +127,11 @@ function InteractionService.InteractNPC(player: Player, npcName: string): (boole
 			profile.currencies.Cash += 50
 			profile.currencies.RelicShards += 25
 			EconomyService.SyncProfileToClient(player)
-			notif:FireClient(player, "Praetorian Commission", "Tribune Aurelius granted you an Imperial Reconnaissance Bounty (+50 Cash, +25 Shards)!", "Success")
+			NetworkUtil.FireClient(notif, player, "Praetorian Commission", "Tribune Aurelius granted you an Imperial Reconnaissance Bounty (+50 Cash, +25 Shards)!", "Success")
 			return true, "Tribune Aurelius commissioned your reconnaissance (+50 Cash, +25 Shards).", { cash = 50, shards = 25 }
 		else
 			local msg = "'The imperial treasury stands locked to the east. Investigate the sunken aqueduct steps if you seek the lost catacombs.'"
-			notif:FireClient(player, "Tribune Aurelius", msg, "Info")
+			NetworkUtil.FireClient(notif, player, "Tribune Aurelius", msg, "Info")
 			return true, msg, nil
 		end
 
@@ -143,11 +143,11 @@ function InteractionService.InteractNPC(player: Player, npcName: string): (boole
 			profile.currencies.Cash += 30
 			profile.currencies.RelicShards += 40
 			EconomyService.SyncProfileToClient(player)
-			notif:FireClient(player, "Verdant Blessing", "Keeper Sylva granted you the favor of the Ironwood (+30 Cash, +40 Shards)!", "Success")
+			NetworkUtil.FireClient(notif, player, "Verdant Blessing", "Keeper Sylva granted you the favor of the Ironwood (+30 Cash, +40 Shards)!", "Success")
 			return true, "Keeper Sylva granted the favor of the Ironwood (+30 Cash, +40 Shards).", { cash = 30, shards = 40 }
 		else
 			local msg = "'To the north lies the Shrine of Shifting Sands. The Ancient Hourglass awaits one whose spirit defies the pull of time.'"
-			notif:FireClient(player, "Keeper Sylva", msg, "Info")
+			NetworkUtil.FireClient(notif, player, "Keeper Sylva", msg, "Info")
 			return true, msg, nil
 		end
 
@@ -159,11 +159,11 @@ function InteractionService.InteractNPC(player: Player, npcName: string): (boole
 			profile.currencies.Cash += 100
 			profile.currencies.RelicShards += 100
 			EconomyService.SyncProfileToClient(player)
-			notif:FireClient(player, "Astral Awakening", "The Void Echo recognized your arrival atop the Crown Spire (+100 Cash, +100 Shards)!", "Success")
+			NetworkUtil.FireClient(notif, player, "Astral Awakening", "The Void Echo recognized your arrival atop the Crown Spire (+100 Cash, +100 Shards)!", "Success")
 			return true, "Void Echo bestowed celestial starlight (+100 Cash, +100 Shards).", { cash = 100, shards = 100 }
 		else
 			local msg = "'Eight obsidian spires guard the Altar of the Hollow Crown. Commune with the core when your soul is ready for divine reign.'"
-			notif:FireClient(player, "Echo of the Void", msg, "Info")
+			NetworkUtil.FireClient(notif, player, "Echo of the Void", msg, "Info")
 			return true, msg, nil
 		end
 	end
@@ -192,7 +192,7 @@ function InteractionService.CompleteTutorialStep(player: Player, stepNumber: num
 		EconomyService.SyncProfileToClient(player)
 
 		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notif:FireClient(player, "🎓 Tutorial Completed!", "You completed the onboarding journey! Rewarded +$200 Cash & +25 Shards. The open world awaits!", "Success")
+		NetworkUtil.FireClient(notif, player, "🎓 Tutorial Completed!", "You completed the onboarding journey! Rewarded +$200 Cash & +25 Shards. The open world awaits!", "Success")
 
 		return true, "Tutorial completed! Onboarding bonus awarded."
 	end
@@ -212,7 +212,7 @@ function InteractionService.SkipTutorial(player: Player): (boolean, string)
 	EconomyService.SyncProfileToClient(player)
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(player, "Tutorial Skipped", "Onboarding skipped. You have full access to explore, build, and raid!", "Info")
+	NetworkUtil.FireClient(notif, player, "Tutorial Skipped", "Onboarding skipped. You have full access to explore, build, and raid!", "Info")
 
 	return true, "Tutorial skipped."
 end
