@@ -106,6 +106,13 @@ check(
     "A server must never overwrite a profile after losing its session lock.",
 )
 check(
+    "Base placement Vector3 values are DataStore-safe",
+    "serializeProfile" in profile
+    and "Vector3.new(x, y, z)" in profile
+    and "serializedObject.position" in profile,
+    "Runtime Vector3 placement positions must be encoded as numeric x/y/z records.",
+)
+check(
     "Studio mock storage is isolated",
     "RunService:IsStudio()" in profile
     and "In-memory profile storage is forbidden outside Roblox Studio." in profile,
@@ -134,9 +141,9 @@ check(
     "The mutating synthetic-player QA suite must not run in public servers.",
 )
 check(
-    "QA suite includes end-to-end invariant",
-    "Check 100: Full Game Loop Integration & Launch Readiness" in tests,
-    "The expected end-to-end integration check is missing.",
+    "QA suite includes serialization round-trip invariant",
+    "Check 101: DataStore Profile Serialization Round-Trip (Vector3 Base Placement)" in tests,
+    "The expected profile serialization round-trip check is missing.",
 )
 check(
     "Sensitive local configuration is ignored",
