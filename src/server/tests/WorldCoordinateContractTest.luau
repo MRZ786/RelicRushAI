@@ -275,6 +275,134 @@ function WorldCoordinateContractTest.Run(): TestReport
 		end
 	end
 
+	-- Ashen Domain: local city, arrival highway and the preserved global arena/dungeon.
+	local ashenCoordinates = WorldCoordinates.AshenDomain
+	local empire = world:FindFirstChild("EmpireDistrict")
+	check("Ashen Domain builder folder exists", empire ~= nil,
+		"Workspace.RelicRushWorld.EmpireDistrict was not found.")
+	check("Ashen Domain spawn matches shared entrance", nearVector(
+		WorldCoordinates.RegionSpawns.AshenDomain,
+		ashenCoordinates.Entrance
+	), "Ashen Domain region spawn and arrival anchor differ.")
+
+	if empire then
+		local empireGround = empire:FindFirstChild("EmpireGround")
+		check("Ashen Domain ground exists", empireGround ~= nil and empireGround:IsA("BasePart"),
+			"EmpireGround is missing or is not a BasePart.")
+		if empireGround and empireGround:IsA("BasePart") then
+			local expectedGround = ashenCoordinates.Center + Vector3.new(0, -1, 0)
+			check("Ashen Domain ground matches canonical center", nearVector(empireGround.Position, expectedGround),
+				string.format("Expected %s, got %s.", tostring(expectedGround), tostring(empireGround.Position)))
+			check("Ashen Domain ground dimensions", nearVector(empireGround.Size, Vector3.new(180, 2, 220)),
+				string.format("Expected (180, 2, 220), got %s.", tostring(empireGround.Size)))
+		end
+
+		local returnPad = empire:FindFirstChild("ReturnPad_Market")
+		check("Ashen Domain return pad exists", returnPad ~= nil and returnPad:IsA("BasePart"),
+			"ReturnPad_Market is missing or is not a BasePart.")
+		if returnPad and returnPad:IsA("BasePart") then
+			check("Ashen Domain return pad matches canonical anchor", nearVector(returnPad.Position, ashenCoordinates.ReturnPortal),
+				string.format("Expected %s, got %s.", tostring(ashenCoordinates.ReturnPortal), tostring(returnPad.Position)))
+			local returnPrompt = returnPad:FindFirstChild("Prompt_ReturnMarket_Empire")
+			check("Ashen Domain return prompt exists", returnPrompt ~= nil and returnPrompt:IsA("ProximityPrompt"),
+				"Prompt_ReturnMarket_Empire is missing.")
+		end
+
+		local highway = empire:FindFirstChild("NorthernImperialHighway")
+		check("Northern Imperial Highway exists", highway ~= nil and highway:IsA("BasePart"),
+			"NorthernImperialHighway is missing or is not a BasePart.")
+		if highway and highway:IsA("BasePart") then
+			check("Northern Imperial Highway canonical dimensions and center",
+				nearVector(highway.Position, ashenCoordinates.HighwayCenter)
+					and nearVector(highway.Size, ashenCoordinates.HighwaySize),
+				"Highway dimensions or center differ from WorldCoordinates.")
+
+			local highPoint = highway.CFrame:PointToWorldSpace(
+				Vector3.new(0, highway.Size.Y / 2, highway.Size.Z / 2)
+			)
+			local lowPoint = highway.CFrame:PointToWorldSpace(
+				Vector3.new(0, highway.Size.Y / 2, -highway.Size.Z / 2)
+			)
+			if returnPad and returnPad:IsA("BasePart") then
+				check("Imperial Highway meets return-platform surface",
+					math.abs(highPoint.Y - (returnPad.Position.Y + returnPad.Size.Y / 2)) <= 0.05
+						and math.abs(highPoint.Z - ashenCoordinates.ReturnPortal.Z) <= 0.05,
+					"Highway high end does not meet the return platform.")
+			end
+			if empireGround and empireGround:IsA("BasePart") then
+				check("Imperial Highway meets city-ground surface",
+					math.abs(lowPoint.Y - (empireGround.Position.Y + empireGround.Size.Y / 2)) <= 0.05
+						and math.abs(lowPoint.Z - (ashenCoordinates.Center.Z + 105)) <= 0.05,
+					"Highway low end does not meet the city ground.")
+			end
+		end
+
+		check("Imperial Highway has both basalt curbs",
+			empire:FindFirstChild("ImperialHighwayCurbWest") ~= nil
+				and empire:FindFirstChild("ImperialHighwayCurbEast") ~= nil,
+			"One or both Imperial Highway curbs are missing.")
+
+		local annals = empire:FindFirstChild("ImperialAnnalsStele")
+		check("Imperial Annals stele matches canonical interaction anchor",
+			annals ~= nil and annals:IsA("BasePart")
+				and nearVector((annals :: BasePart).Position, ashenCoordinates.LoreStele),
+			"ImperialAnnalsStele is missing or was not moved with the city.")
+
+		local tribute = empire:FindFirstChild("ImperialTributeChest")
+		check("Imperial Tribute chest matches canonical interaction anchor",
+			tribute ~= nil and tribute:IsA("BasePart")
+				and nearVector((tribute :: BasePart).Position, ashenCoordinates.TributeCache),
+			"ImperialTributeChest is missing or was not moved with the city.")
+
+		local avenue = empire:FindFirstChild("AvenuePavement")
+		local empireNodes = empire:FindFirstChild("RelicSpawnNodes")
+		check("Ashen relic nodes are parented to EmpireDistrict",
+			empireNodes ~= nil and empireNodes.Parent == empire,
+			"RelicSpawnNodes must be parented under EmpireDistrict, not its empty alias folder.")
+		local ashenZoneConfig = ZoneLootTables.Get("AshenDomain")
+		if not ashenZoneConfig then
+			check("Ashen Domain loot configuration exists", false, "ZoneLootTables.Get('AshenDomain') returned nil.")
+		elseif empireNodes then
+			for _, nodeDefinition in ipairs(ashenZoneConfig.spawnNodes) do
+				local nodeModel = empireNodes:FindFirstChild(nodeDefinition.nodeId)
+				local nodeBase = nodeModel and nodeModel:FindFirstChild("NodeBase")
+				local nodeExists = nodeBase ~= nil and nodeBase:IsA("BasePart")
+				check("Ashen relic node exists: " .. nodeDefinition.nodeId, nodeExists,
+					"Expected NodeBase under EmpireDistrict.RelicSpawnNodes.")
+				if nodeExists and nodeBase and nodeBase:IsA("BasePart") then
+					check("Ashen relic node uses configured position: " .. nodeDefinition.nodeId,
+						nearVector(nodeBase.Position, nodeDefinition.position),
+						string.format("Expected %s, got %s.", tostring(nodeDefinition.position), tostring(nodeBase.Position)))
+					local prompt = nodeBase:FindFirstChild("ExcavatePrompt")
+					check("Ashen relic node has excavation prompt: " .. nodeDefinition.nodeId,
+						prompt ~= nil and prompt:IsA("ProximityPrompt"),
+						"ExcavatePrompt is missing from NodeBase.")
+					if avenue and avenue:IsA("BasePart") then
+						local relative = avenue.CFrame:PointToObjectSpace(nodeBase.Position)
+						local onAvenue = math.abs(relative.X) <= avenue.Size.X / 2
+							and math.abs(relative.Z) <= avenue.Size.Z / 2
+							and math.abs(relative.Y - (avenue.Size.Y / 2 + 0.4)) <= 0.1
+						check("Ashen relic node is on accessible avenue: " .. nodeDefinition.nodeId,
+							onAvenue, "Node is outside AvenuePavement bounds or is not placed at the surface.")
+					end
+				end
+			end
+		end
+
+		-- These are intentionally global POIs and must never be shifted with the city cluster.
+		local crucible = empire:FindFirstChild("CrucibleFloor")
+		check("Scorched Crucible remains at its global location",
+			crucible ~= nil and crucible:IsA("BasePart")
+				and nearVector((crucible :: BasePart).Position, Vector3.new(0, 0.4, -4500)),
+			"CrucibleFloor is missing or moved with the local city cluster.")
+
+		local catacombsPortal = empire:FindFirstChild("PraetorCatacombsPortal")
+		check("Praetor Catacombs remain at their global location",
+			catacombsPortal ~= nil and catacombsPortal:IsA("BasePart")
+				and nearVector((catacombsPortal :: BasePart).Position, Vector3.new(-1200, 17, -5200)),
+			"PraetorCatacombsPortal is missing or moved with the local city cluster.")
+	end
+
 	print(string.format(
 		"[WorldCoordinateContractTest] COMPLETE — %d passed, %d failed.",
 		report.passed,
