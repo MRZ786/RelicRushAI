@@ -925,6 +925,7 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		}
 	} :: any
 	ProfileService.LoadProfile(mockRaider)
+	BaseService.RegisterQATestPlayer(mockRaider)
 
 	local raidStartOk, _, raidSession = BaseService.StartRaid(mockRaider, testTraveler.UserId)
 	local siphonOk, _, sCash, sShards = BaseService.SiphonCoffer(mockRaider)
@@ -1393,6 +1394,7 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	ProfileService.LoadProfile(targetP)
 	ProfileService.LoadProfile(raiderP)
 	BaseService.RegisterQATestPlayer(targetP)
+	BaseService.RegisterQATestPlayer(raiderP)
 	local raid1Ok, _, _ = BaseService.StartRaid(raiderP, targetP.UserId)
 	local raid2Ok, _, _ = BaseService.StartRaid(raiderP, targetP.UserId)
 	assertTest("Check 94: Raid Cooldown Enforcement Invariant (3-Minute Lockout)",
@@ -1456,6 +1458,7 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	richProfile.baseData.uncollectedTributeCash = 400
 	local siphonRaider = { UserId = 99999923, Name = "TestPlayer_Siphon" } :: any
 	ProfileService.LoadProfile(siphonRaider)
+	BaseService.RegisterQATestPlayer(siphonRaider)
 	local sRaidOk, _, _ = BaseService.StartRaid(siphonRaider, richProfile.playerId)
 	local siphOk, _, sAmt, _ = BaseService.SiphonCoffer(siphonRaider)
 	assertTest("Check 98: Siphon Reward Invariant (Max 25% of Coffer)",
