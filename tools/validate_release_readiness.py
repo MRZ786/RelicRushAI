@@ -495,8 +495,8 @@ check(
     "Lore and cache rewards require a nearby living character",
     "Your character must be present to read this inscription." in exploration_service
     and "Your character must be present to search this cache." in exploration_service
-    and "Too far from {steleData.name}" in exploration_service
-    and "Too far from {cacheData.name}" in exploration_service,
+    and 'string.format("Too far from %s (Distance: %.1f studs).", steleData.name, distance)' in exploration_service
+    and 'string.format("Too far from %s (Distance: %.1f studs).", cacheData.name, distance)' in exploration_service,
     "Remote lore/cache reward calls must reject players without a character or outside the interaction radius.",
 )
 check(
