@@ -4,6 +4,7 @@
 -- Runs on server bootstrap to verify integrity across economy, inventory, heists, world, and persistence.
 
 local HttpService = game:GetService("HttpService")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -31,6 +32,18 @@ local SoundEffects = require(ReplicatedStorage:WaitForChild("RelicRush"):WaitFor
 local VerticalSliceTestRunner = {}
 
 function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number, results: { string } }
+	-- This legacy suite creates synthetic players and exercises profile mutations.
+	-- It may only run in Studio with the in-memory mock store active.
+	if not RunService:IsStudio() then
+		local message = "[FAIL] Refusing to run the mutating QA suite outside Roblox Studio."
+		warn("[VerticalSliceTestRunner] " .. message)
+		return { passed = 0, failed = 1, results = { message } }
+	end
+	if not ProfileService.IsMockMode() then
+		local message = "[FAIL] Refusing to run the mutating QA suite unless ProfileService is in mock mode."
+		warn("[VerticalSliceTestRunner] " .. message)
+		return { passed = 0, failed = 1, results = { message } }
+	end
 	local passed = 0
 	local failed = 0
 	local results = {}
