@@ -134,6 +134,8 @@ export type PlayerProfile = {
 	rebirthData: RebirthData,               -- Optional rebirth progression
 	tutorialStep: number,
 	completedTutorial: boolean,
+	dailyQuestDay: number,
+	dailyRelicNodesHarvested: number,
 	baseVaultStorage: { RelicInstance },
 	showcaseRelicId: string?,
 	relicSynergies: { string },
