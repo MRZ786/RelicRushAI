@@ -152,16 +152,6 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt,
 		DialogueController.OpenSylvaDialogue(currentProfile)
 	elseif prompt.Name == "Prompt_VoidEcho" then
 		DialogueController.OpenVoidEchoDialogue(currentProfile)
-	elseif prompt.Name == "Prompt_LootUrn" then
-		local urn = prompt.Parent
-		local urnIndex = urn and tonumber(string.match(urn.Name, "^TreasureUrn_(%d+)$"))
-		if urnIndex then
-			local urnFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.LootTreasureUrn)
-			local result = urnFn:InvokeServer(urnIndex)
-			if result and not result.success then
-				HUDController.ShowToast("Treasure Urn", result.message or "Unable to search this urn.", "Info")
-			end
-		end
 	elseif prompt.Name == "ExcavatePrompt" then
 		local nodeModel = prompt.Parent and prompt.Parent.Parent
 		if nodeModel then
