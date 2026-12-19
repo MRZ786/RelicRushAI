@@ -447,7 +447,7 @@ check(
     "toolInventory: { [string]: number }" in types_source
     and "toolInventory = {}" in profile
     and "if type(raw.toolInventory) ~= \"table\" then raw.toolInventory = {} end" in profile
-    and "CURRENT_SCHEMA_VERSION = 4" in profile,
+    and "CURRENT_SCHEMA_VERSION = 5" in profile,
     "The profile schema must persist and migrate purchased raid/heist tool charges.",
 )
 check(
