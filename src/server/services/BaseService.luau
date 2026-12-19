@@ -62,6 +62,26 @@ local function isFiniteInteger(value: number): boolean
 	return isFiniteNumber(value) and value % 1 == 0
 end
 
+local function validatePlayerNearCoffer(player: Player, plotIndex: number): (boolean, string)
+	if RunService:IsStudio() and ProfileService.IsMockMode() and typeof(player) ~= "Instance" then
+		return true, ""
+	end
+
+	local plotFolder = getPlotFolder(plotIndex)
+	local coffer = plotFolder and plotFolder:FindFirstChild("VaultCoffer")
+	local chest = coffer and coffer:FindFirstChild("CofferChest")
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root or not chest or not chest:IsA("BasePart") then
+		return false, "Your character must be at the vault coffer to interact with it."
+	end
+	local distance = (root.Position - chest.Position).Magnitude
+	if distance > 16 then
+		return false, string.format("Move closer to the vault coffer (Distance: %.1f studs).", distance)
+	end
+	return true, ""
+end
+
 -- Plot allocations: [plotIndex] = Player.UserId
 local plotAssignments: { [number]: number } = {}
 local playerSetupTokens: { [number]: Player } = {}
@@ -509,6 +529,11 @@ function BaseService.CollectIncome(player: Player): (boolean, string, number, nu
 		return false, "Profile unavailable.", 0, 0
 	end
 
+	local nearCoffer, proximityMessage = validatePlayerNearCoffer(player, profile.baseData.plotIndex)
+	if not nearCoffer then
+		return false, proximityMessage, 0, 0
+	end
+
 	local collectedCash = profile.baseData.uncollectedTributeCash
 	local collectedShards = profile.baseData.uncollectedTributeShards
 
@@ -623,6 +648,13 @@ function BaseService.SiphonCoffer(infiltrator: Player): (boolean, string, number
 
 	local targetPlayer = getPlayerByUserId(session.targetUserId)
 	local targetProfile = if targetPlayer then ProfileService.GetProfile(targetPlayer) else nil
+
+	if targetProfile then
+		local nearTargetCoffer, proximityMessage = validatePlayerNearCoffer(infiltrator, targetProfile.baseData.plotIndex)
+		if not nearTargetCoffer then
+			return false, "Reach the target vault coffer before siphoning tribute. " .. proximityMessage, 0, 0
+		end
+	end
 
 	local uncollectedCash = if targetProfile then targetProfile.baseData.uncollectedTributeCash else 0
 	local uncollectedShards = if targetProfile then targetProfile.baseData.uncollectedTributeShards else 0
