@@ -411,6 +411,13 @@ check(
     "A player must own a charge before using a raid gadget, and each successful use consumes one.",
 )
 check(
+    "Heist smoke gadget requires a character root before consuming a charge",
+    "local hrp = character and character:FindFirstChild(\"HumanoidRootPart\") :: BasePart?" in heist_service
+    and "Your character is not ready to deploy the smoke capsule." in heist_service
+    and "Check 15b: Heist Gadget Requires a Live Character Root" in tests,
+    "A gadget must not be consumed when it cannot be physically deployed.",
+)
+check(
     "Heist gadget start and deployment validate owned tool charges",
     "profile.toolInventory[chosenTool]" in heist_service
     and "profile.toolInventory[session.chosenTool]" in heist_service
