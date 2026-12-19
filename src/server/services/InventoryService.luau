@@ -353,7 +353,7 @@ function InventoryService.DepositToVault(player: Player, instanceId: string): (b
 
 	-- A relic cannot continue generating passive tribute after it moves into
 	-- vault storage. Clear every matching plinth slot and its physical display.
-	local plotFolder = nil
+	local plotFolder: Instance? = nil
 	for slotIndex = 1, EconomyConfig.BASE_RELIC_SLOTS do
 		if profile.baseData.slottedRelicIds[slotIndex] == instanceId then
 			profile.baseData.slottedRelicIds[slotIndex] = nil
