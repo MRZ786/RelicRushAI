@@ -19,6 +19,14 @@ local RegionSpawns: { [string]: Vector3 } = {
 local WorldCoordinates = {
 	RegionSpawns = RegionSpawns,
 
+	-- Client region badge/ambience bounds derived from the relocated world layout.
+	RegionDetection = {
+		Hollow = { minX = 2500, minY = 200 },
+		Sunken = { minZ = 2500, minX = -1500, maxX = 1500 },
+		Ashen = { maxZ = -2500, minX = -1800, maxX = 1500 },
+		Wilds = { maxX = -2500 },
+	},
+
 	ForgottenWilds = {
 		Center = Vector3.new(-5000, 10, 0),
 		Entrance = Vector3.new(-3000, 12, 0),
