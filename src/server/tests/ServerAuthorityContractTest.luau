@@ -144,6 +144,14 @@ function ServerAuthorityContractTest.Run(): TestReport
 	check("Showcase changes reject callers without an owned profile", showcaseOk == false,
 		"A caller without a loaded profile changed the Sanctum display.")
 
+	local themeOk = BaseService.SetBaseTheme(remoteOnlyPlayer, "GothicFortress")
+	check("Base theme changes reject callers without an owned profile", themeOk == false,
+		"A caller without a loaded profile changed a Sanctum theme.")
+
+	local unlockOk = BaseService.UnlockZone(remoteOnlyPlayer, "SunkenVault")
+	check("Region purchases reject callers without an owned profile", unlockOk == false,
+		"A caller without a loaded profile purchased a region.")
+
 	local nanVector = Vector3.new(0 / 0, 0, 0)
 	local infiniteVector = Vector3.new(math.huge, 0, 0)
 	check("Placement rejects NaN coordinates", BaseService.ValidatePlacement(nanVector) == false,
