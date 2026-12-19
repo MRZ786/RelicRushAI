@@ -267,7 +267,7 @@ local function processOfflineIncome(player: Player, profile: PlayerProfile)
 		task.delay(3, function()
 			if player.Parent then
 				local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-				notif:FireClient(
+				NetworkUtil.FireClient(notif, 
 					player,
 					"Sanctum Tribute Awaits!",
 					string.format("Your base plinths generated $%d Cash and %d Shards while you were away! Collect at your vault coffer.", offlineCash, offlineShards),
