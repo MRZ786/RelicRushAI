@@ -646,8 +646,25 @@ function ExplorationService.Init()
 		return { success = ok, message = msg, data = data }
 	end
 
-	-- Spawn all dynamic relic discovery nodes and start surge cycle
-	task.delay(2.0, function()
+	-- Wait for WorldBuilder to finish creating the actual region folders before
+	-- placing absolute-position relic nodes. A fixed delay can race large world builds.
+	task.spawn(function()
+		local world = Workspace:WaitForChild("RelicRushWorld", 60)
+		if not world then
+			warn("[ExplorationService] Relic node startup aborted: RelicRushWorld was not created.")
+			return
+		end
+
+		local deadline = os.clock() + 60
+		while world:GetAttribute("WorldBuildComplete") ~= true and os.clock() < deadline do
+			task.wait(0.25)
+		end
+
+		if world:GetAttribute("WorldBuildComplete") ~= true then
+			warn("[ExplorationService] Relic node startup aborted: world build did not complete within 60 seconds.")
+			return
+		end
+
 		ExplorationService.SpawnAllZoneNodes()
 		startTreasureSurgeCycle()
 	end)
