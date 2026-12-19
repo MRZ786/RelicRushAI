@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Static release-contract checks for Relic Rush.
+
+This does not replace Roblox Studio playtests. It verifies repository wiring
+and persistence/startup invariants that can be checked without a live server.
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src"
+REGISTRY = SRC / "shared" / "network" / "RemoteRegistry.luau"
+
+
+def fail(message: str) -> None:
+    print(f"[FAIL] {message}")
+    raise SystemExit(1)
+
+
+def section_keys(source: str, section_name: str) -> set[str]:
+    marker = f"{section_name} = {{"
+    start = source.find(marker)
+    if start < 0:
+        fail(f"RemoteRegistry is missing {section_name} section.")
+    end = source.find("\n\t},", start)
+    if end < 0:
+        fail(f"Could not parse RemoteRegistry.{section_name} section.")
+    section = source[start + len(marker):end]
+    return set(re.findall(r'^\s*(\w+)\s*=\s*"[^"]+"', section, re.MULTILINE))
+
+
+def main() -> None:
+    if not REGISTRY.is_file():
+        fail("RemoteRegistry.luau is missing.")
+
+    registry_source = REGISTRY.read_text(encoding="utf-8")
+    remote_functions = section_keys(registry_source, "Functions")
+    remote_events = section_keys(registry_source, "Events")
+
+    files = sorted(SRC.rglob("*.luau"))
+    if not files:
+        fail("No Luau source files were found.")
+
+    referenced_functions: set[str] = set()
+    referenced_events: set[str] = set()
+    function_owners: dict[str, list[str]] = {}
+    direct_server_fireclient: list[str] = []
+
+    for path in files:
+        source = path.read_text(encoding="utf-8")
+        relative = path.relative_to(ROOT).as_posix()
+
+        referenced_functions.update(re.findall(r"RemoteRegistry\.Functions\.(\w+)", source))
+        referenced_events.update(re.findall(r"RemoteRegistry\.Events\.(\w+)", source))
+
+        if relative.startswith("src/server/services/"):
+            for name in re.findall(
+                r"NetworkUtil\.GetFunction\(RemoteRegistry\.Functions\.(\w+)\)",
+                source,
+            ):
+                function_owners.setdefault(name, []).append(relative)
+
+            if re.search(r"(?<!NetworkUtil)\b\w+:FireClient\s*\(", source):
+                direct_server_fireclient.append(relative)
+
+    unknown_functions = sorted(referenced_functions - remote_functions)
+    unknown_events = sorted(referenced_events - remote_events)
+    if unknown_functions:
+        fail("Unknown RemoteFunction references: " + ", ".join(unknown_functions))
+    if unknown_events:
+        fail("Unknown RemoteEvent references: " + ", ".join(unknown_events))
+
+    duplicates = {name: owners for name, owners in function_owners.items() if len(owners) > 1}
+    if duplicates:
+        fail("RemoteFunctions have multiple service owners: " + repr(duplicates))
+
+    unhandled = sorted(remote_functions - set(function_owners))
+    if unhandled:
+        fail("Registered RemoteFunctions have no service handler: " + ", ".join(unhandled))
+
+    if direct_server_fireclient:
+        fail("Server services bypass NetworkUtil.FireClient: " + ", ".join(direct_server_fireclient))
+
+    project_path = ROOT / "default.project.json"
+    try:
+        project = json.loads(project_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        fail(f"default.project.json is invalid: {exc}")
+
+    tree = project.get("tree", {})
+    required_roots = {"Workspace", "Lighting", "ReplicatedStorage", "ServerScriptService", "StarterPlayer"}
+    missing_roots = sorted(required_roots - set(tree))
+    if missing_roots:
+        fail("Rojo project is missing DataModel roots: " + ", ".join(missing_roots))
+
+    profile_source = (SRC / "server" / "services" / "ProfileService.luau").read_text(encoding="utf-8")
+    required_profile_invariants = {
+        "production DataStore fail-closed": "Refusing to start with volatile player data",
+        "session-lock lease acquisition": "acquireSessionLock",
+        "session-lock renewal before saves": "renewSessionLock(userId, sessionToken)",
+        "Vector3 serialization for placed objects": "serializeProfileForDataStore(profile)",
+        "Vector3 restoration on load": "placedObject.position = Vector3.new(x, y, z)",
+    }
+    for label, needle in required_profile_invariants.items():
+        if needle not in profile_source:
+            fail("Profile persistence invariant missing: " + label)
+
+    server_init = (SRC / "server" / "init.server.luau").read_text(encoding="utf-8")
+    if "Automated QA skipped on public production servers." not in server_init:
+        fail("Automated QA is not guarded from public production servers.")
+    if 'Workspace:SetAttribute("RelicRushServerReady", true)' not in server_init:
+        fail("Server readiness flag is not set after successful startup.")
+
+    economy = (SRC / "server" / "services" / "EconomyService.luau").read_text(encoding="utf-8")
+    if "RemoteRegistry.Functions.CompleteTutorialStep" in economy:
+        fail("EconomyService still registers the duplicate tutorial handler.")
+
+    inventory = (SRC / "server" / "services" / "InventoryService.luau").read_text(encoding="utf-8")
+    if "RemoteRegistry.Events.ShowNotification" in inventory:
+        fail("InventoryService references an unregistered ShowNotification event.")
+
+    print("[PASS] Rojo project JSON and required DataModel roots")
+    print(f"[PASS] {len(remote_functions)} RemoteFunctions have exactly one service owner")
+    print(f"[PASS] {len(remote_events)} registered RemoteEvents; all references resolve")
+    print("[PASS] Server event delivery uses NetworkUtil.FireClient")
+    print("[PASS] Production profile persistence, session locks, and Vector3 encoding")
+    print("[PASS] Startup readiness / production QA guards")
+    print("[PASS] Tutorial and milestone notification wiring")
+    print(f"Validated {len(files)} Luau source files.")
+    print("NOTE: Roblox Studio multiplayer/runtime tests remain a separate release gate.")
+
+
+if __name__ == "__main__":
+    main()
