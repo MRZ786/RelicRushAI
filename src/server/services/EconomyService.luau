@@ -243,7 +243,15 @@ function EconomyService.Init()
 
 	local getProfileFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.GetPlayerProfile)
 	getProfileFn.OnServerInvoke = function(player: Player)
-		return ProfileService.GetProfile(player)
+		-- Profile loading can yield on DataStore access during PlayerAdded. Wait briefly
+		-- instead of returning nil and leaving the client permanently uninitialized.
+		local startedAt = os.clock()
+		local profile = ProfileService.GetProfile(player)
+		while not profile and player.Parent ~= nil and os.clock() - startedAt < 15 do
+			task.wait(0.1)
+			profile = ProfileService.GetProfile(player)
+		end
+		return profile
 	end
 
 end
