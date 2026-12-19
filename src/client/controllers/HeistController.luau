@@ -61,7 +61,7 @@ function HeistController.OpenBriefing()
 	)
 
 	UIComponents.CreateLabel(gadgetInfo, "Tactical Infiltration Tool:", UDim2.new(1, -20, 0, 20), UDim2.new(0, 10, 0, 8), 12, theme.AccentBlue).Font = Enum.Font.GothamBold
-	UIComponents.CreateLabel(gadgetInfo, "Alchemical Smoke Capsule equipped (Press [Q] during heist to suppress lasers for 10s)", UDim2.new(1, -20, 0, 20), UDim2.new(0, 10, 0, 30), 11, theme.TextSecondary)
+	UIComponents.CreateLabel(gadgetInfo, "Requires 1 owned Smoke Capsule. Buy for 35 Cash in the Shop or brew one with Ignis for 10 Shards.", UDim2.new(1, -20, 0, 20), UDim2.new(0, 10, 0, 30), 11, theme.TextSecondary)
 
 	-- Infiltration Launch Button
 	UIComponents.CreateButton(
