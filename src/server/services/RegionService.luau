@@ -17,22 +17,27 @@ export type RegionId = CommonTypes.RegionId
 
 local RegionService = {}
 
-local REGION_GATE_PROMPTS: { [string]: { string, string } } = {
-	EmpireDistrict = { "EmpireDistrict", "Prompt_Gate_EmpireDistrict" },
-	AshenDomain = { "EmpireDistrict", "Prompt_Gate_EmpireDistrict" },
-	WhisperingWilds = { "WhisperingWilds", "Prompt_Gate_WhisperingWilds" },
-	ForgottenWilds = { "WhisperingWilds", "Prompt_Gate_WhisperingWilds" },
-	HollowRealm = { "HollowRealm", "Prompt_Gate_HollowRealm" },
-	CelestialRift = { "HollowRealm", "Prompt_Gate_HollowRealm" },
-	SunkenVault = { "SunkenVault", "Prompt_Gate_SunkenVault" },
-	ObsidianVaults = { "SunkenVault", "Prompt_Gate_SunkenVault" },
+type PromptConfig = {
+	folderName: string,
+	promptName: string,
 }
 
-local MARKET_RETURN_PROMPTS = {
-	{ "EmpireDistrict", "Prompt_ReturnMarket_Empire" },
-	{ "WhisperingWilds", "Prompt_ReturnMarket_Wilds" },
-	{ "HollowRealm", "Prompt_ReturnMarket_Hollow" },
-	{ "ObsidianOutpost", "Prompt_ReturnMarket_Vault" },
+local REGION_GATE_PROMPTS: { [string]: PromptConfig } = {
+	EmpireDistrict = { folderName = "EmpireDistrict", promptName = "Prompt_Gate_EmpireDistrict" },
+	AshenDomain = { folderName = "EmpireDistrict", promptName = "Prompt_Gate_EmpireDistrict" },
+	WhisperingWilds = { folderName = "WhisperingWilds", promptName = "Prompt_Gate_WhisperingWilds" },
+	ForgottenWilds = { folderName = "WhisperingWilds", promptName = "Prompt_Gate_WhisperingWilds" },
+	HollowRealm = { folderName = "HollowRealm", promptName = "Prompt_Gate_HollowRealm" },
+	CelestialRift = { folderName = "HollowRealm", promptName = "Prompt_Gate_HollowRealm" },
+	SunkenVault = { folderName = "SunkenVault", promptName = "Prompt_Gate_SunkenVault" },
+	ObsidianVaults = { folderName = "SunkenVault", promptName = "Prompt_Gate_SunkenVault" },
+}
+
+local MARKET_RETURN_PROMPTS: { PromptConfig } = {
+	{ folderName = "EmpireDistrict", promptName = "Prompt_ReturnMarket_Empire" },
+	{ folderName = "WhisperingWilds", promptName = "Prompt_ReturnMarket_Wilds" },
+	{ folderName = "HollowRealm", promptName = "Prompt_ReturnMarket_Hollow" },
+	{ folderName = "ObsidianOutpost", promptName = "Prompt_ReturnMarket_Vault" },
 }
 
 local function isPlayerNearPrompt(player: Player, rootFolder: Instance, promptName: string): boolean
@@ -71,8 +76,8 @@ local function isNearRegionGateway(player: Player, targetRegion: string): boolea
 
 	if targetRegion == "ForgottenMarket" then
 		for _, entry in ipairs(MARKET_RETURN_PROMPTS) do
-			local regionFolder = world:FindFirstChild(entry[1])
-			if regionFolder and isPlayerNearPrompt(player, regionFolder, entry[2]) then
+			local regionFolder = world:FindFirstChild(entry.folderName)
+			if regionFolder and isPlayerNearPrompt(player, regionFolder, entry.promptName) then
 				return true
 			end
 		end
@@ -83,11 +88,11 @@ local function isNearRegionGateway(player: Player, targetRegion: string): boolea
 	if not entry then
 		return false
 	end
-	local regionFolder = world:FindFirstChild("ForgottenMarket")
-	if not regionFolder then
+	local market = world:FindFirstChild("ForgottenMarket")
+	if not market then
 		return false
 	end
-	return isPlayerNearPrompt(player, regionFolder, "Prompt_Gate_" .. entry[1])
+	return isPlayerNearPrompt(player, market, entry.promptName)
 end
 
 
