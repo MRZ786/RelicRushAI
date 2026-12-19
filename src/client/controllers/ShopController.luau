@@ -160,92 +160,93 @@ function ShopController.OpenShop(profile: PlayerProfile)
 
 		local intro = UIComponents.CreateLabel(
 			listScroll,
-			"TACTICAL SUPPLIES — Smoke Capsules are consumed when deployed during a heist. Base decorations and defenses are purchased and placed at your Sanctum Workshop.",
-			UDim2.new(1, -16, 0, 42),
+			"TACTICAL SUPPLIES — Smoke Capsules extend your raid escape window. Bypass Wire reduces Coffer ward protection. Both are consumed on deployment. Base decorations and defenses are purchased at your Sanctum Workshop.",
+			UDim2.new(1, -16, 0, 48),
 			UDim2.new(0, 8, 0, 0),
 			11,
 			theme.TextSecondary
 		)
 		intro.TextWrapped = true
 
-		local itemId = "tool_smoke_capsule"
-		local item = EconomyConfig.GetItem(itemId)
-		if not item then
-			UIComponents.CreateLabel(
-				listScroll,
-				"Smoke Capsules are temporarily unavailable.",
-				UDim2.new(1, -16, 0, 36),
-				UDim2.new(0, 8, 0, 52),
-				12,
-				theme.TextSecondary
-			)
-			return
+		profile.ownedTools = profile.ownedTools or {}
+		local toolIds = { "tool_smoke_capsule", "tool_lockpick_wire" }
+		local rowY = 54
+
+		for _, itemId in ipairs(toolIds) do
+			local item = EconomyConfig.GetItem(itemId)
+			if item then
+				local ownedCount = profile.ownedTools[itemId] or 0
+				local row = UIComponents.CreateRoundedFrame(
+					listScroll,
+					UDim2.new(1, -10, 0, 72),
+					UDim2.new(0, 0, 0, rowY),
+					theme.Surface,
+					6
+				)
+
+				local nameLbl = UIComponents.CreateLabel(
+					row,
+					item.name,
+					UDim2.new(0.58, 0, 0, 22),
+					UDim2.new(0, 12, 0, 8),
+					13,
+					theme.AccentGold
+				)
+				nameLbl.Font = Enum.Font.GothamBold
+
+				local descLbl = UIComponents.CreateLabel(
+					row,
+					string.format("%s  •  Owned: %d", item.description, ownedCount),
+					UDim2.new(0.58, 0, 0, 36),
+					UDim2.new(0, 12, 0, 32),
+					10,
+					theme.TextSecondary
+				)
+				descLbl.TextWrapped = true
+
+				UIComponents.CreateLabel(
+					row,
+					string.format("🪙 %d Cash", item.priceCash),
+					UDim2.new(0.18, 0, 1, 0),
+					UDim2.new(0.60, 0, 0, 0),
+					12,
+					theme.TextPrimary
+				)
+
+				UIComponents.CreateButton(
+					row,
+					"Purchase",
+					UDim2.new(0.18, 0, 0, 36),
+					UDim2.new(0.81, 0, 0.5, -18),
+					theme.AccentGold,
+					function()
+						local key = HttpService:GenerateGUID(false)
+						local buyFnRemote = NetworkUtil.GetFunction(RemoteRegistry.Functions.RequestBuyItem)
+						local result = buyFnRemote:InvokeServer(itemId, key)
+
+						if result and result.success then
+							if result.profile then
+								profile.ownedTools = result.profile.ownedTools or profile.ownedTools
+								profile.currencies = result.profile.currencies or profile.currencies
+							else
+								profile.ownedTools[itemId] = (profile.ownedTools[itemId] or 0) + 1
+							end
+							HUDController.ShowToast(
+								"Supply Purchased",
+								string.format("%s owned: %d", item.name, profile.ownedTools[itemId] or 0),
+								"Success"
+							)
+							renderBuyTab()
+						else
+							HUDController.ShowToast("Purchase Failed", (result and result.message) or "Request failed.", "Warning")
+						end
+					end
+				)
+				rowY += 80
+			end
 		end
 
-		profile.ownedTools = profile.ownedTools or {}
-		local ownedCount = profile.ownedTools[itemId] or 0
-		local row = UIComponents.CreateRoundedFrame(
-			listScroll,
-			UDim2.new(1, -10, 0, 72),
-			UDim2.new(0, 0, 0, 50),
-			theme.Surface,
-			6
-		)
-
-		local nameLbl = UIComponents.CreateLabel(
-			row,
-			item.name,
-			UDim2.new(0.58, 0, 0, 22),
-			UDim2.new(0, 12, 0, 8),
-			14,
-			theme.AccentGold
-		)
-		nameLbl.Font = Enum.Font.GothamBold
-
-		local descLbl = UIComponents.CreateLabel(
-			row,
-			string.format("%s  •  Owned: %d", item.description, ownedCount),
-			UDim2.new(0.58, 0, 0, 34),
-			UDim2.new(0, 12, 0, 32),
-			10,
-			theme.TextSecondary
-		)
-		descLbl.TextWrapped = true
-
-		UIComponents.CreateLabel(
-			row,
-			string.format("🪙 %d Cash", item.priceCash),
-			UDim2.new(0.18, 0, 1, 0),
-			UDim2.new(0.60, 0, 0, 0),
-			12,
-			theme.TextPrimary
-		)
-
-		UIComponents.CreateButton(
-			row,
-			"Purchase",
-			UDim2.new(0.18, 0, 0, 36),
-			UDim2.new(0.81, 0, 0.5, -18),
-			theme.AccentGold,
-			function()
-				local key = HttpService:GenerateGUID(false)
-				local buyFnRemote = NetworkUtil.GetFunction(RemoteRegistry.Functions.RequestBuyItem)
-				local result = buyFnRemote:InvokeServer(itemId, key)
-
-				if result and result.success then
-					if result.profile then
-						profile.ownedTools = result.profile.ownedTools or profile.ownedTools
-						profile.currencies = result.profile.currencies or profile.currencies
-					else
-						profile.ownedTools[itemId] = (profile.ownedTools[itemId] or 0) + 1
-					end
-					HUDController.ShowToast("Supply Purchased", string.format("%s owned: %d", item.name, profile.ownedTools[itemId] or 0), "Success")
-					renderBuyTab()
-				else
-					HUDController.ShowToast("Purchase Failed", (result and result.message) or "Request failed.", "Warning")
-				end
-			end
-		)
+		listScroll.CanvasSize = UDim2.new(0, 0, 0, rowY + 8)
 	end
 
 	local function renderSellTab()
