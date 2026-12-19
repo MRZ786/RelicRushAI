@@ -166,6 +166,115 @@ function WorldCoordinateContractTest.Run(): TestReport
 		end
 	end
 
+	-- Sunken Vault: regional arrival, causeway, fortress and heist relic nodes.
+	local vaultCoordinates = WorldCoordinates.SunkenVault
+	local vault = world:FindFirstChild("ObsidianOutpost")
+	check("Sunken Vault builder folder exists", vault ~= nil,
+		"Workspace.RelicRushWorld.ObsidianOutpost was not found.")
+
+	check("Sunken Vault spawn matches shared entrance", nearVector(
+		WorldCoordinates.RegionSpawns.SunkenVault,
+		vaultCoordinates.Entrance
+	), "Sunken Vault region spawn and arrival anchor differ.")
+
+	if vault then
+		local returnPad = vault:FindFirstChild("ReturnPad_Market")
+		check("Sunken Vault return pad exists", returnPad ~= nil and returnPad:IsA("BasePart"),
+			"ReturnPad_Market is missing or is not a BasePart.")
+		if returnPad and returnPad:IsA("BasePart") then
+			check("Sunken Vault return pad matches canonical anchor", nearVector(returnPad.Position, vaultCoordinates.ReturnPortal),
+				string.format("Expected %s, got %s.", tostring(vaultCoordinates.ReturnPortal), tostring(returnPad.Position)))
+			local returnPrompt = returnPad:FindFirstChild("Prompt_ReturnMarket_Vault")
+			check("Sunken Vault return prompt exists", returnPrompt ~= nil and returnPrompt:IsA("ProximityPrompt"),
+				"Prompt_ReturnMarket_Vault is missing.")
+		end
+
+		local citadelFloor = vault:FindFirstChild("CitadelFloor")
+		check("Sunken Vault citadel floor exists", citadelFloor ~= nil and citadelFloor:IsA("BasePart"),
+			"CitadelFloor is missing or is not a BasePart.")
+		if citadelFloor and citadelFloor:IsA("BasePart") then
+			check("Sunken Vault citadel uses canonical center", nearVector(citadelFloor.Position, vaultCoordinates.Center),
+				string.format("Expected %s, got %s.", tostring(vaultCoordinates.Center), tostring(citadelFloor.Position)))
+			check("Sunken Vault citadel dimensions", nearVector(citadelFloor.Size, Vector3.new(204, 4, 204)),
+				string.format("Expected (204, 4, 204), got %s.", tostring(citadelFloor.Size)))
+		end
+
+		local causeway = vault:FindFirstChild("BastionCauseway")
+		check("Southern Bastion Causeway exists", causeway ~= nil and causeway:IsA("BasePart"),
+			"BastionCauseway is missing or is not a BasePart.")
+		if causeway and causeway:IsA("BasePart") then
+			check("Causeway uses canonical center and dimensions",
+				nearVector(causeway.Position, vaultCoordinates.CausewayCenter)
+					and nearVector(causeway.Size, vaultCoordinates.CausewaySize),
+				"Causeway position or dimensions differ from WorldCoordinates.")
+
+			local causewayStart = causeway.CFrame:PointToWorldSpace(
+				Vector3.new(0, causeway.Size.Y / 2, -causeway.Size.Z / 2)
+			)
+			local causewayEnd = causeway.CFrame:PointToWorldSpace(
+				Vector3.new(0, causeway.Size.Y / 2, causeway.Size.Z / 2)
+			)
+			if returnPad and returnPad:IsA("BasePart") then
+				local returnSurfaceY = returnPad.Position.Y + returnPad.Size.Y / 2
+				check("Causeway meets the return platform", math.abs(causewayStart.Y - returnSurfaceY) <= 0.05
+					and math.abs(causewayStart.Z - vaultCoordinates.ReturnPortal.Z) <= 0.05,
+					"Causeway start does not meet the return platform surface.")
+			end
+
+			local drawbridge = vault:FindFirstChild("DrawbridgeDeck")
+			check("Sunken Vault drawbridge exists", drawbridge ~= nil and drawbridge:IsA("BasePart"),
+				"DrawbridgeDeck is missing or is not a BasePart.")
+			if drawbridge and drawbridge:IsA("BasePart") then
+				local drawbridgeSurfaceY = drawbridge.Position.Y + drawbridge.Size.Y / 2
+				local drawbridgeEdgeZ = drawbridge.Position.Z - drawbridge.Size.Z / 2
+				check("Causeway meets the fortress drawbridge", math.abs(causewayEnd.Y - drawbridgeSurfaceY) <= 0.05
+					and math.abs(causewayEnd.Z - drawbridgeEdgeZ) <= 0.05,
+					"Causeway end does not meet the drawbridge surface.")
+			end
+		end
+
+		check("Causeway has both safety rails",
+			vault:FindFirstChild("CausewayRailWest") ~= nil and vault:FindFirstChild("CausewayRailEast") ~= nil,
+			"One or both Southern Causeway safety rails are missing.")
+
+		local vaultNodesFolder = vault:FindFirstChild("RelicSpawnNodes")
+		check("Sunken Vault relic nodes use the actual builder folder",
+			vaultNodesFolder ~= nil and vaultNodesFolder.Parent == vault,
+			"RelicSpawnNodes must be parented under ObsidianOutpost, not the empty SunkenVault alias.")
+
+		local vaultZoneConfig = ZoneLootTables.Get("SunkenVault")
+		if not vaultZoneConfig then
+			check("Sunken Vault loot configuration exists", false, "ZoneLootTables.Get('SunkenVault') returned nil.")
+		elseif vaultNodesFolder then
+			for _, nodeDefinition in ipairs(vaultZoneConfig.spawnNodes) do
+				local nodeModel = vaultNodesFolder:FindFirstChild(nodeDefinition.nodeId)
+				local nodeBase = nodeModel and nodeModel:FindFirstChild("NodeBase")
+				local nodeExists = nodeBase ~= nil and nodeBase:IsA("BasePart")
+				check("Sunken Vault relic node exists: " .. nodeDefinition.nodeId, nodeExists,
+					"Expected NodeBase under ObsidianOutpost.RelicSpawnNodes.")
+				if nodeExists and nodeBase and nodeBase:IsA("BasePart") then
+					check("Sunken Vault relic node uses configured position: " .. nodeDefinition.nodeId,
+						nearVector(nodeBase.Position, nodeDefinition.position),
+						string.format("Expected %s, got %s.", tostring(nodeDefinition.position), tostring(nodeBase.Position)))
+					local prompt = nodeBase:FindFirstChild("ExcavatePrompt")
+					check("Sunken Vault relic node has excavation prompt: " .. nodeDefinition.nodeId,
+						prompt ~= nil and prompt:IsA("ProximityPrompt"),
+						"ExcavatePrompt is missing from NodeBase.")
+					if citadelFloor and citadelFloor:IsA("BasePart") then
+						local localPosition = nodeBase.Position - citadelFloor.Position
+						local topY = citadelFloor.Position.Y + citadelFloor.Size.Y / 2
+						local withinCitadel = math.abs(localPosition.X) <= citadelFloor.Size.X / 2
+							and math.abs(localPosition.Z) <= citadelFloor.Size.Z / 2
+							and nodeBase.Position.Y >= topY - 0.1
+							and nodeBase.Position.Y <= topY + 2
+						check("Sunken Vault relic node is on accessible citadel floor: " .. nodeDefinition.nodeId,
+							withinCitadel, "Node is outside CitadelFloor bounds or below/above its surface.")
+					end
+				end
+			end
+		end
+	end
+
 	print(string.format(
 		"[WorldCoordinateContractTest] COMPLETE — %d passed, %d failed.",
 		report.passed,
