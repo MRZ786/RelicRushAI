@@ -401,6 +401,23 @@ check(
     "Collection/siphon remotes must require reaching the correct physical coffer.",
 )
 check(
+    "Coffer proximity helper is declared after its local plot-folder resolver",
+    base_service.index("local function getPlotFolder") < base_service.index("local function validatePlayerNearCoffer"),
+    "validatePlayerNearCoffer must close over the local getPlotFolder resolver.",
+)
+check(
+    "Starter relic selection requires Elder Corvus proximity",
+    'validateNPCProximity(player, "ElderCorvus")' in interaction_service
+    and "local NPC_MODEL_BY_NAME" in interaction_service,
+    "The starter relic remote must be gated by the server's Elder Corvus proximity check.",
+)
+check(
+    "Raid loot extraction requires the server-verified perimeter ring",
+    "Reach the perimeter extraction ring" in base_service
+    and "distance < 18 or distance > 30" in base_service,
+    "A raider must leave the sanctum perimeter before collecting a siphoned haul.",
+)
+check(
     "Heist terminal override requires proximity to the physical desk",
     'FindFirstChild("SecurityConsoleDesk", true)' in heist_service
     and "Move closer to the security terminal" in heist_service,
