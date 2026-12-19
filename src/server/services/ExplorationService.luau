@@ -26,6 +26,43 @@ type RelicInstance = CommonTypes.RelicInstance
 
 local ExplorationService = {}
 
+local function validatePlayerDistance(player: Player, position: Vector3, maxDistance: number, label: string): (boolean, string)
+	if RunService:IsStudio() and ProfileService.IsMockMode() and typeof(player) ~= "Instance" then
+		return true, ""
+	end
+
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return false, "Your character must be present to interact with " .. label .. "."
+	end
+	local distance = (root.Position - position).Magnitude
+	if distance > maxDistance then
+		return false, string.format("Move closer to %s (Distance: %.1f studs).", label, distance)
+	end
+	return true, ""
+end
+
+local function validateWorldPartDistance(
+	player: Player,
+	folderName: string,
+	partName: string,
+	maxDistance: number,
+	label: string
+): (boolean, string)
+	if RunService:IsStudio() and ProfileService.IsMockMode() and typeof(player) ~= "Instance" then
+		return true, ""
+	end
+
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	local folder = world and world:FindFirstChild(folderName)
+	local target = folder and folder:FindFirstChild(partName, true)
+	if not target or not target:IsA("BasePart") then
+		return false, label .. " is not available in the world."
+	end
+	return validatePlayerDistance(player, target.Position, maxDistance, label)
+end
+
 -- Dynamic Node Tracking
 local activeNodeCooldowns: { [string]: number } = {} -- [nodeId] = respawnTimestamp
 local nodeInstances: { [string]: Model } = {}
@@ -441,18 +478,9 @@ function ExplorationService.ReadLoreStele(player: Player, steleId: string?): (bo
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
 
-	local isSyntheticStudioPlayer = RunService:IsStudio()
-		and ProfileService.IsMockMode() and typeof(player) ~= "Instance"
-	if not isSyntheticStudioPlayer then
-		local character = player.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if not root then
-			return false, "Your character must be present to read this inscription."
-		end
-		local distance = (root.Position - steleData.pos).Magnitude
-		if distance > 35 then
-			return false, string.format("Too far from %s (Distance: %.1f studs).", steleData.name, distance)
-		end
+	local nearStele, proximityMessage = validatePlayerDistance(player, steleData.pos, 18, steleData.name)
+	if not nearStele then
+		return false, proximityMessage
 	end
 
 	local firstTime = not profile.discoveredLore[id]
@@ -478,18 +506,9 @@ function ExplorationService.LootRegionalCache(player: Player, cacheId: string): 
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
 
-	local isSyntheticStudioPlayer = RunService:IsStudio()
-		and ProfileService.IsMockMode() and typeof(player) ~= "Instance"
-	if not isSyntheticStudioPlayer then
-		local character = player.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if not root then
-			return false, "Your character must be present to search this cache."
-		end
-		local distance = (root.Position - cacheData.pos).Magnitude
-		if distance > 35 then
-			return false, string.format("Too far from %s (Distance: %.1f studs).", cacheData.name, distance)
-		end
+	local nearCache, proximityMessage = validatePlayerDistance(player, cacheData.pos, 18, cacheData.name)
+	if not nearCache then
+		return false, proximityMessage
 	end
 
 	local cdKey = tostring(player.UserId) .. "_" .. cacheId
@@ -560,6 +579,8 @@ function ExplorationService.LootTreasureUrn(player: Player, urnIndex: number): (
 end
 
 function ExplorationService.CommuneHourglassAltar(player: Player): (boolean, string)
+	local near, proximityMessage = validateWorldPartDistance(player, "WhisperingWilds", "HourglassAltar", 18, "the Hourglass Altar")
+	if not near then return false, proximityMessage end
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
 
@@ -591,6 +612,8 @@ function ExplorationService.CommuneHourglassAltar(player: Player): (boolean, str
 end
 
 function ExplorationService.CommuneHollowAltar(player: Player): (boolean, string)
+	local near, proximityMessage = validateWorldPartDistance(player, "HollowRealm", "AltarCore", 18, "the Hollow Altar")
+	if not near then return false, proximityMessage end
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
 
@@ -622,6 +645,8 @@ function ExplorationService.CommuneHollowAltar(player: Player): (boolean, string
 end
 
 function ExplorationService.LootCryptPlinth(player: Player): (boolean, string)
+	local near, proximityMessage = validateWorldPartDistance(player, "EmpireDistrict", "CryptRelicPlinth", 16, "the Imperial Crypt Plinth")
+	if not near then return false, proximityMessage end
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
 
