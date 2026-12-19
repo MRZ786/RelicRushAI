@@ -1395,6 +1395,34 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		hasTributeQuest == true,
 		"RecordEvent failed to trigger quest completion")
 
+	-- Check 100a: DataStore Vector3 Encode/Decode Round Trip
+	local persistenceProfile = ProfileService.GetProfile(mockPlayer)
+	if persistenceProfile then
+		persistenceProfile.baseData.placedObjects = {
+			{
+				placementId = "qa_vector_roundtrip",
+				itemId = "decor_brazier",
+				position = Vector3.new(5, 2, -3),
+				rotationY = 90,
+			}
+		}
+		local serializedProfile = ProfileService.SerializeProfileForDataStore(persistenceProfile)
+		local serializedPosition = serializedProfile.baseData.placedObjects[1].position
+		local restoredProfile = ProfileService.DeserializeProfileFromDataStore(serializedProfile, mockPlayer.UserId)
+		local restoredPosition = restoredProfile.baseData.placedObjects[1].position
+		assertTest("Check 100a: Base Object DataStore Vector3 Round Trip",
+			type(serializedPosition) == "table"
+				and serializedPosition.x == 5
+				and serializedPosition.y == 2
+				and serializedPosition.z == -3
+				and typeof(persistenceProfile.baseData.placedObjects[1].position) == "Vector3"
+				and typeof(restoredPosition) == "Vector3"
+				and restoredPosition == Vector3.new(5, 2, -3),
+				"Vector3 position did not survive DataStore serialization and migration")
+	else
+		assertTest("Check 100a: Base Object DataStore Vector3 Round Trip", false, "Test profile was unavailable")
+	end
+
 	-- Check 100: End-to-End Game Build & Launch Readiness
 	local totalRelics = 0
 	for _ in pairs(RelicDefinitions.GetAll()) do totalRelics += 1 end
