@@ -74,10 +74,21 @@ profileUpdateEvent.OnClientEvent:Connect(function(profile: PlayerProfile)
 end)
 
 local questUpdateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.QuestProgressUpdated)
-questUpdateEvent.OnClientEvent:Connect(function(completedMap: any, claimedMap: any)
+questUpdateEvent.OnClientEvent:Connect(function(
+	completedMap: any,
+	claimedMap: any,
+	dailyRelicNodesHarvested: any?,
+	dailyQuestDay: any?
+)
 	if currentProfile then
 		currentProfile.completedQuests = completedMap
 		currentProfile.claimedQuests = claimedMap
+		if type(dailyRelicNodesHarvested) == "number" then
+			currentProfile.dailyRelicNodesHarvested = dailyRelicNodesHarvested
+		end
+		if type(dailyQuestDay) == "number" then
+			currentProfile.dailyQuestDay = dailyQuestDay
+		end
 		HUDController.UpdateProfile(currentProfile)
 		OnboardingController.UpdateProfile(currentProfile)
 	end
