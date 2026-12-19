@@ -403,6 +403,117 @@ function WorldCoordinateContractTest.Run(): TestReport
 			"PraetorCatacombsPortal is missing or moved with the local city cluster.")
 	end
 
+	-- Celestial Rift: arrival, floating island chain, landmark anchors and exploration nodes.
+	local hollowCoordinates = WorldCoordinates.HollowRealm
+	local hollow = world:FindFirstChild("HollowRealm")
+	check("Hollow Realm builder folder exists", hollow ~= nil,
+		"Workspace.RelicRushWorld.HollowRealm was not found.")
+	check("Celestial Rift spawn matches shared arrival", nearVector(
+		WorldCoordinates.RegionSpawns.CelestialRift,
+		hollowCoordinates.Arrival + Vector3.new(0, 2, 0)
+	), "Celestial Rift region spawn does not align with the arrival island.")
+
+	if hollow then
+		local arrivalIsland = hollow:FindFirstChild("ArrivalIsland")
+		check("Hollow arrival island exists", arrivalIsland ~= nil and arrivalIsland:IsA("BasePart"),
+			"ArrivalIsland is missing or is not a BasePart.")
+		if arrivalIsland and arrivalIsland:IsA("BasePart") then
+			check("Hollow arrival island matches shared anchor", nearVector(arrivalIsland.Position, hollowCoordinates.Arrival),
+				string.format("Expected %s, got %s.", tostring(hollowCoordinates.Arrival), tostring(arrivalIsland.Position)))
+			check("Hollow arrival island dimensions", nearVector(arrivalIsland.Size, Vector3.new(34, 6, 34)),
+				string.format("Expected (34, 6, 34), got %s.", tostring(arrivalIsland.Size)))
+		end
+
+		local returnPortal = hollow:FindFirstChild("ReturnPortal_Market")
+		check("Hollow return portal exists", returnPortal ~= nil and returnPortal:IsA("BasePart"),
+			"ReturnPortal_Market is missing or is not a BasePart.")
+		if returnPortal and returnPortal:IsA("BasePart") then
+			check("Hollow return portal matches shared anchor", nearVector(returnPortal.Position, hollowCoordinates.ReturnPortal),
+				string.format("Expected %s, got %s.", tostring(hollowCoordinates.ReturnPortal), tostring(returnPortal.Position)))
+			local prompt = returnPortal:FindFirstChild("Prompt_ReturnMarket_Hollow")
+			check("Hollow return prompt exists", prompt ~= nil and prompt:IsA("ProximityPrompt"),
+				"Prompt_ReturnMarket_Hollow is missing.")
+		end
+
+		local midIsland = hollow:FindFirstChild("MidIsland")
+		check("Hollow mid island exists", midIsland ~= nil and midIsland:IsA("BasePart"),
+			"MidIsland is missing or is not a BasePart.")
+		if midIsland and midIsland:IsA("BasePart") then
+			local expectedMid = hollowCoordinates.MidIslandCenter + Vector3.new(0, 3, 0)
+			check("Hollow mid island position", nearVector(midIsland.Position, expectedMid),
+				string.format("Expected %s, got %s.", tostring(expectedMid), tostring(midIsland.Position)))
+			check("Hollow mid island dimensions", nearVector(midIsland.Size, Vector3.new(28, 6, 28)),
+				string.format("Expected (28, 6, 28), got %s.", tostring(midIsland.Size)))
+		end
+
+		local apexIsland = hollow:FindFirstChild("ApexIsland")
+		check("Hollow apex island exists", apexIsland ~= nil and apexIsland:IsA("BasePart"),
+			"ApexIsland is missing or is not a BasePart.")
+		if apexIsland and apexIsland:IsA("BasePart") then
+			check("Hollow apex island matches shared anchor", nearVector(apexIsland.Position, hollowCoordinates.ApexIslandCenter),
+				string.format("Expected %s, got %s.", tostring(hollowCoordinates.ApexIslandCenter), tostring(apexIsland.Position)))
+			check("Hollow apex island dimensions", nearVector(apexIsland.Size, Vector3.new(52, 8, 52)),
+				string.format("Expected (52, 8, 52), got %s.", tostring(apexIsland.Size)))
+		end
+
+		local voidCache = hollow:FindFirstChild("VoidEssenceCache")
+		check("Void Essence Cache matches exploration anchor",
+			voidCache ~= nil and voidCache:IsA("BasePart")
+				and nearVector((voidCache :: BasePart).Position, hollowCoordinates.MidIslandCache),
+			"VoidEssenceCache is missing or not at its canonical interaction anchor.")
+
+		local prophecyStele = hollow:FindFirstChild("HollowProphecyStele")
+		check("Hollow Prophecy Stele matches exploration anchor",
+			prophecyStele ~= nil and prophecyStele:IsA("BasePart")
+				and nearVector((prophecyStele :: BasePart).Position, hollowCoordinates.LoreStele),
+			"HollowProphecyStele is missing or not at its canonical interaction anchor.")
+
+		local hollowNodes = hollow:FindFirstChild("RelicSpawnNodes")
+		check("Celestial relic nodes are parented to HollowRealm",
+			hollowNodes ~= nil and hollowNodes.Parent == hollow,
+			"RelicSpawnNodes must be parented under HollowRealm, not the empty alias folder.")
+
+		local celestialZoneConfig = ZoneLootTables.Get("CelestialRift")
+		if not celestialZoneConfig then
+			check("Celestial Rift loot configuration exists", false, "ZoneLootTables.Get('CelestialRift') returned nil.")
+		elseif hollowNodes then
+			for _, nodeDefinition in ipairs(celestialZoneConfig.spawnNodes) do
+				local nodeModel = hollowNodes:FindFirstChild(nodeDefinition.nodeId)
+				local nodeBase = nodeModel and nodeModel:FindFirstChild("NodeBase")
+				local nodeExists = nodeBase ~= nil and nodeBase:IsA("BasePart")
+				check("Celestial relic node exists: " .. nodeDefinition.nodeId, nodeExists,
+					"Expected NodeBase under HollowRealm.RelicSpawnNodes.")
+				if nodeExists and nodeBase and nodeBase:IsA("BasePart") then
+					check("Celestial relic node uses configured position: " .. nodeDefinition.nodeId,
+						nearVector(nodeBase.Position, nodeDefinition.position),
+						string.format("Expected %s, got %s.", tostring(nodeDefinition.position), tostring(nodeBase.Position)))
+					local prompt = nodeBase:FindFirstChild("ExcavatePrompt")
+					check("Celestial relic node has excavation prompt: " .. nodeDefinition.nodeId,
+						prompt ~= nil and prompt:IsA("ProximityPrompt"),
+						"ExcavatePrompt is missing from NodeBase.")
+					local expectedSurface: number? = nil
+					local island: BasePart? = nil
+					if nodeDefinition.nodeId == "celestial_node_1" then
+						island = arrivalIsland :: BasePart?
+					elseif nodeDefinition.nodeId == "celestial_node_2" or nodeDefinition.nodeId == "celestial_node_3" then
+						island = midIsland :: BasePart?
+					else
+						island = apexIsland :: BasePart?
+					end
+					if island then
+						expectedSurface = island.Position.Y + island.Size.Y / 2
+						local localPosition = island.CFrame:PointToObjectSpace(nodeBase.Position)
+						local withinIsland = math.abs(localPosition.X) <= island.Size.X / 2
+							and math.abs(localPosition.Z) <= island.Size.Z / 2
+							and math.abs(nodeBase.Position.Y - expectedSurface - 0.4) <= 0.1
+						check("Celestial relic node is on accessible island: " .. nodeDefinition.nodeId,
+							withinIsland, "Node is outside its assigned island or not positioned at the surface.")
+					end
+				end
+			end
+		end
+	end
+
 	print(string.format(
 		"[WorldCoordinateContractTest] COMPLETE — %d passed, %d failed.",
 		report.passed,
