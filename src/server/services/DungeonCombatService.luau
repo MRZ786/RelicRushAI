@@ -245,7 +245,7 @@ function DungeonCombatService.PlayerAttack(player: Player, targetEntityId: strin
 
 		guardian.currentHealth = math.max(0, guardian.currentHealth - attackDamage)
 		local event = NetworkUtil.GetEvent(RemoteRegistry.Events.CombatDamageDealt)
-		event:FireClient(player, guardian.name, attackDamage, guardian.currentHealth, guardian.maxHealth)
+		NetworkUtil.FireClient(event, player, guardian.name, attackDamage, guardian.currentHealth, guardian.maxHealth)
 
 		if guardian.currentHealth <= 0 then
 			guardian.isAlive = false
@@ -257,7 +257,7 @@ function DungeonCombatService.PlayerAttack(player: Player, targetEntityId: strin
 			end
 
 			local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-			notif:FireClient(player, "🏆 Guardian Vanquished!", string.format("You defeated %s! The treasure vault is now accessible.", guardian.name), "Success")
+			NetworkUtil.FireClient(notif, player, "🏆 Guardian Vanquished!", string.format("You defeated %s! The treasure vault is now accessible.", guardian.name), "Success")
 			return true, string.format("Vanquished %s!", guardian.name), attackDamage
 		end
 
@@ -289,7 +289,7 @@ function DungeonCombatService.PlayerAttack(player: Player, targetEntityId: strin
 				targetHum:TakeDamage(pvpDamage)
 
 				local event = NetworkUtil.GetEvent(RemoteRegistry.Events.CombatDamageDealt)
-				event:FireClient(player, targetPlayer.DisplayName, pvpDamage, math.max(0, targetHum.Health), targetHum.MaxHealth)
+				NetworkUtil.FireClient(event, player, targetPlayer.DisplayName, pvpDamage, math.max(0, targetHum.Health), targetHum.MaxHealth)
 
 				-- Check for Non-Destructive PvP Knockout
 				if targetHum.Health <= 0 then
@@ -298,8 +298,8 @@ function DungeonCombatService.PlayerAttack(player: Player, targetEntityId: strin
 					EconomyService.AddShards(player, 10)
 
 					local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-					notif:FireClient(player, "⚔️ Crucible Victory!", string.format("Defeated %s in the Crucible! Earned $50 Honor Cash & 10 Shards.", targetPlayer.DisplayName), "Success")
-					notif:FireClient(targetPlayer, "🛡️ Crucible Defeat", "Fell in the Crucible. Respawning safely with zero relic or wallet losses.", "Warning")
+					NetworkUtil.FireClient(notif, player, "⚔️ Crucible Victory!", string.format("Defeated %s in the Crucible! Earned $50 Honor Cash & 10 Shards.", targetPlayer.DisplayName), "Success")
+					NetworkUtil.FireClient(notif, targetPlayer, "🛡️ Crucible Defeat", "Fell in the Crucible. Respawning safely with zero relic or wallet losses.", "Warning")
 				end
 
 				return true, string.format("Hit %s for %d PvP damage!", targetPlayer.DisplayName, pvpDamage), pvpDamage
@@ -410,13 +410,13 @@ function DungeonCombatService.Init()
 					if inPvP ~= wasInPvP then
 						playerPvPStates[player.UserId] = inPvP
 						local pvpEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.PvPZoneStateChanged)
-						pvpEvent:FireClient(player, inPvP)
+						NetworkUtil.FireClient(pvpEvent, player, inPvP)
 
 						local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
 						if inPvP then
-							notif:FireClient(player, "⚔️ The Scorched Crucible", "WARNING: Entering Contested PvP Zone. Attacks against rival players enabled!", "Warning")
+							NetworkUtil.FireClient(notif, player, "⚔️ The Scorched Crucible", "WARNING: Entering Contested PvP Zone. Attacks against rival players enabled!", "Warning")
 						else
-							notif:FireClient(player, "🛡️ Protected Zone", "Exited Contested Zone. Attacks against rival players disabled.", "Info")
+							NetworkUtil.FireClient(notif, player, "🛡️ Protected Zone", "Exited Contested Zone. Attacks against rival players disabled.", "Info")
 						end
 					end
 				end
