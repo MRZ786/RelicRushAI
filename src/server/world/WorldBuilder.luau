@@ -352,38 +352,10 @@ function WorldBuilder.Build(heistService: any, explorationService: any?, regionS
 		end
 	end
 
-	-- 11. Connect Market Inhabitant Prompts
-	if interactionService then
-		local valeria = market:FindFirstChild("NPC_AntiquarianValeria")
-		if valeria then
-			local prompt = valeria:FindFirstChildWhichIsA("ProximityPrompt", true)
-			if prompt then
-				prompt.Triggered:Connect(function(player)
-					interactionService.InteractNPC(player, "Valeria")
-				end)
-			end
-		end
-
-		local ignis = market:FindFirstChild("NPC_AlchemistIgnis")
-		if ignis then
-			local prompt = ignis:FindFirstChildWhichIsA("ProximityPrompt", true)
-			if prompt then
-				prompt.Triggered:Connect(function(player)
-					interactionService.InteractNPC(player, "Ignis")
-				end)
-			end
-		end
-
-		local torvald = market:FindFirstChild("NPC_TorvaldBlacksmith")
-		if torvald then
-			local prompt = torvald:FindFirstChildWhichIsA("ProximityPrompt", true)
-			if prompt then
-				prompt.Triggered:Connect(function(player)
-					interactionService.InteractNPC(player, "Torvald")
-				end)
-			end
-		end
-	end
+	-- 11. Market NPC prompts are client UI entry points. Their dialogue buttons
+	-- invoke the server's proximity-validated InteractNPC remote exactly once.
+	-- Do not also execute rewards from Prompt.Triggered or NPCs like Ignis are
+	-- charged twice (once on open, once on confirm).
 
 	-- 12. Connect Dungeon Puzzles, Boss Combat & Treasure Vaults
 	if dungeonCombatService then
