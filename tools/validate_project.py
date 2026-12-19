@@ -98,8 +98,10 @@ def main() -> None:
         fail("Rojo project is missing DataModel roots: " + ", ".join(missing_roots))
 
     profile_source = (SRC / "server" / "services" / "ProfileService.luau").read_text(encoding="utf-8")
-    if "local CURRENT_SCHEMA_VERSION = 4" not in profile_source:
-        fail("Player profile schema version is not incremented for the daily quest fields.")
+    if "local CURRENT_SCHEMA_VERSION = 5" not in profile_source:
+        fail("Player profile schema version is not incremented for the daily quest and owned-item ledgers.")
+    if "ownedItems = {}" not in profile_source or 'if type(raw.ownedItems) ~= "table" then raw.ownedItems = {} end' not in profile_source:
+        fail("Owned tool/consumable counts are not initialized and migrated.")
     if "dailyQuestDay = math.floor(os.time() / 86400)" not in profile_source or "raw.dailyRelicNodesHarvested" not in profile_source:
         fail("Daily quest fields are not initialized and migrated.")
     if "unlockedZones = {}," not in profile_source:
@@ -134,6 +136,21 @@ def main() -> None:
     economy = (SRC / "server" / "services" / "EconomyService.luau").read_text(encoding="utf-8")
     if "RemoteRegistry.Functions.CompleteTutorialStep" in economy:
         fail("EconomyService still registers the duplicate tutorial handler.")
+
+    economy_source = (SRC / "server" / "services" / "EconomyService.luau").read_text(encoding="utf-8")
+    for required in ("profile.ownedItems[itemId] = (profile.ownedItems[itemId] or 0) + 1",
+                     "function EconomyService.ConsumeOwnedItem", "function EconomyService.GrantOwnedItem"):
+        if required not in economy_source:
+            fail("Purchased tool/consumable ownership ledger invariant missing: " + required)
+
+    base_gadgets = (SRC / "server" / "services" / "BaseService.luau").read_text(encoding="utf-8")
+    heist_gadgets = (SRC / "server" / "services" / "HeistService.luau").read_text(encoding="utf-8")
+    if "EconomyService.ConsumeOwnedItem(infiltrator, gadgetItemId)" not in base_gadgets:
+        fail("Raid gadget deployment does not consume an owned item charge.")
+    if "EconomyService.ConsumeOwnedItem(player, toolId)" not in heist_gadgets:
+        fail("Heist gadget deployment does not consume an owned item charge.")
+    if "(profile.ownedItems[chosenTool] or 0) < 1" not in heist_gadgets:
+        fail("Heist start does not require the selected owned gadget.")
 
     inventory = (SRC / "server" / "services" / "InventoryService.luau").read_text(encoding="utf-8")
     if "RemoteRegistry.Events.ShowNotification" in inventory:
