@@ -16,6 +16,30 @@ local EconomyService = require(script.Parent.EconomyService)
 
 local InteractionService = {}
 
+function InteractionService.RecordTutorialMilestone(player: Player, stepNumber: number, shouldSync: boolean?): boolean
+	if type(stepNumber) ~= "number" or stepNumber ~= stepNumber
+		or stepNumber % 1 ~= 0 or stepNumber < 1 or stepNumber > 9 then
+		return false
+	end
+
+	local profile = ProfileService.GetProfile(player)
+	if not profile or profile.completedTutorial then
+		return false
+	end
+
+	profile.tutorialMilestones = profile.tutorialMilestones or {}
+	local key = tostring(stepNumber)
+	if profile.tutorialMilestones[key] == true then
+		return false
+	end
+
+	profile.tutorialMilestones[key] = true
+	if shouldSync ~= false then
+		EconomyService.SyncProfileToClient(player)
+	end
+	return true
+end
+
 function InteractionService.SelectStarterRelic(
 	player: Player,
 	relicDefId: string,
@@ -51,6 +75,9 @@ function InteractionService.SelectStarterRelic(
 
 		InventoryService.EquipRelic(player, instance.instanceId)
 		profile.hasSelectedStarter = true
+		-- The guide conversation leads directly into starter bonding.
+		InteractionService.RecordTutorialMilestone(player, 1, false)
+		InteractionService.RecordTutorialMilestone(player, 2, false)
 		EconomyService.SyncProfileToClient(player)
 
 		local questServiceModule = script.Parent:FindFirstChild("QuestService")
@@ -189,8 +216,22 @@ function InteractionService.CompleteTutorialStep(player: Player, stepNumber: num
 		return true, "Tutorial already completed."
 	end
 
-	if stepNumber <= profile.tutorialStep then
-		return true, string.format("Tutorial step %d is already recorded.", profile.tutorialStep)
+	local savedStep = math.clamp(profile.tutorialStep or 0, 0, 9)
+	if stepNumber <= savedStep then
+		return true, string.format("Tutorial step %d is already recorded.", savedStep)
+	end
+	if stepNumber ~= savedStep + 1 then
+		return false, "Complete the previous tutorial objective first."
+	end
+
+	profile.tutorialMilestones = profile.tutorialMilestones or {}
+	-- Opening the quest journal is a client-only action; the step endpoint is
+	-- invoked by QuestController.Open only after the journal has actually opened.
+	if stepNumber == 8 then
+		profile.tutorialMilestones["8"] = true
+	end
+	if profile.tutorialMilestones[tostring(stepNumber)] ~= true then
+		return false, "The server has not recorded completion of this tutorial objective."
 	end
 
 	profile.tutorialStep = stepNumber
@@ -262,7 +303,7 @@ function InteractionService.Init()
 			return { success = false, message = "Malformed step number." }
 		end
 		local ok, msg = InteractionService.CompleteTutorialStep(player, step)
-		return { success = ok, message = msg }
+		return { success = ok, message = msg, profile = ProfileService.GetProfile(player) }
 	end
 
 	local skipFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.SkipTutorial)
