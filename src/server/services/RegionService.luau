@@ -32,7 +32,7 @@ local MARKET_RETURN_PROMPTS = {
 	{ "EmpireDistrict", "Prompt_ReturnMarket_Empire" },
 	{ "WhisperingWilds", "Prompt_ReturnMarket_Wilds" },
 	{ "HollowRealm", "Prompt_ReturnMarket_Hollow" },
-	{ "SunkenVault", "Prompt_ReturnMarket_Vault" },
+	{ "ObsidianOutpost", "Prompt_ReturnMarket_Vault" },
 }
 
 local function isPlayerNearPrompt(player: Player, rootFolder: Instance, promptName: string): boolean
