@@ -62,25 +62,7 @@ local function isFiniteInteger(value: number): boolean
 	return isFiniteNumber(value) and value % 1 == 0
 end
 
-local function validatePlayerNearCoffer(player: Player, plotIndex: number): (boolean, string)
-	if RunService:IsStudio() and ProfileService.IsMockMode() and typeof(player) ~= "Instance" then
-		return true, ""
-	end
 
-	local plotFolder = getPlotFolder(plotIndex)
-	local coffer = plotFolder and plotFolder:FindFirstChild("VaultCoffer")
-	local chest = coffer and coffer:FindFirstChild("CofferChest")
-	local character = player.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not root or not chest or not chest:IsA("BasePart") then
-		return false, "Your character must be at the vault coffer to interact with it."
-	end
-	local distance = (root.Position - chest.Position).Magnitude
-	if distance > 16 then
-		return false, string.format("Move closer to the vault coffer (Distance: %.1f studs).", distance)
-	end
-	return true, ""
-end
 
 -- Plot allocations: [plotIndex] = Player.UserId
 local plotAssignments: { [number]: number } = {}
@@ -117,6 +99,26 @@ local function getPlotFolder(plotIndex: number): Folder?
 	end
 
 	return nil
+end
+
+local function validatePlayerNearCoffer(player: Player, plotIndex: number): (boolean, string)
+	if RunService:IsStudio() and ProfileService.IsMockMode() and typeof(player) ~= "Instance" then
+		return true, ""
+	end
+
+	local plotFolder = getPlotFolder(plotIndex)
+	local coffer = plotFolder and plotFolder:FindFirstChild("VaultCoffer")
+	local chest = coffer and coffer:FindFirstChild("CofferChest")
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root or not chest or not chest:IsA("BasePart") then
+		return false, "Your character must be at the vault coffer to interact with it."
+	end
+	local distance = (root.Position - chest.Position).Magnitude
+	if distance > 16 then
+		return false, string.format("Move closer to the vault coffer (Distance: %.1f studs).", distance)
+	end
+	return true, ""
 end
 
 local function getPlotCenter(plotIndex: number): Vector3
@@ -742,6 +744,24 @@ function BaseService.ExtractRaid(infiltrator: Player): (boolean, string)
 			hrp.CFrame = CFrame.new(Vector3.new(0, 4, 0))
 		end
 		return true, "Returned safely to Forgotten Market."
+	end
+
+	-- After taking tribute, the raider must reach the same perimeter ring
+	-- shown by RaidController. An abort during infiltration remains available.
+	if session.phase == "CofferBreached"
+		and not (RunService:IsStudio() and ProfileService.IsMockMode() and typeof(infiltrator) ~= "Instance") then
+		local targetPlayer = getPlayerByUserId(session.targetUserId)
+		local targetProfile = if targetPlayer then ProfileService.GetProfile(targetPlayer) else nil
+		local character = infiltrator.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not root or not targetProfile then
+			return false, "Reach the target sanctum perimeter to extract."
+		end
+		local targetCenter = getPlotCenter(targetProfile.baseData.plotIndex or 1)
+		local distance = (root.Position - targetCenter).Magnitude
+		if distance < 18 or distance > 30 then
+			return false, string.format("Reach the perimeter extraction ring (Distance: %.1f studs).", distance)
+		end
 	end
 
 	session.phase = "Escaped"
