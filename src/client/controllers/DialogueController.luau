@@ -171,25 +171,50 @@ end
 function DialogueController.OpenIgnisDialogue(profile: PlayerProfile)
 	local theme = UIComponents.Theme
 	SoundEffects.PlayNPCVoice("Ignis")
-	local dimmer, content = UIComponents.CreateModal("Alchemist Ignis - Arcane Distillation", UDim2.new(0, 520, 0, 290))
 
+	local getProfileFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.GetPlayerProfile)
+	local liveProfile = getProfileFn:InvokeServer() or profile
+	local ownedTools = liveProfile.ownedTools or {}
+	local smokeCount = ownedTools["tool_smoke_capsule"] or 0
+	local shardCount = liveProfile.currencies.RelicShards
+
+	local dimmer, content = UIComponents.CreateModal("Alchemist Ignis - Smoke Distillation", UDim2.new(0, 520, 0, 300))
 	local msg = UIComponents.CreateLabel(
 		content,
-		"Ah, traveler. The cauldron whispers with potential.\n\n" ..
-		"For 10 Relic Shards, I can distill a concentrated vial of shadow-mist.\n" ..
-		"When deployed inside the Obsidian Vaults, it will completely blind sentry optical sensors and laser grids.",
-		UDim2.new(1, 0, 0, 130),
+		string.format(
+			"Ah, traveler. I can distill a real Alchemical Smoke Capsule for 10 Relic Shards.\n\nThe capsule becomes a saved tactical supply: deploy it during a heist or raid to create cover and extend your escape window.\n\nYour Shards: %d  •  Smoke Capsules owned: %d",
+			shardCount,
+			smokeCount
+		),
+		UDim2.new(1, 0, 0, 160),
 		UDim2.new(0, 0, 0, 10),
 		13,
 		theme.TextPrimary
 	)
 	msg.TextWrapped = true
 
-	UIComponents.CreateButton(content, "Brew Draught (10 Shards)", UDim2.new(0, 200, 0, 38), UDim2.new(0.5, -100, 1, -50), theme.AccentGreen, function()
-		local npcFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.InteractNPC)
-		npcFn:InvokeServer("Ignis")
-		dimmer:Destroy()
-	end)
+	UIComponents.CreateButton(
+		content,
+		"Prepare Smoke Capsule (10 Shards)",
+		UDim2.new(0, 0, 0, 38),
+		UDim2.new(0.5, -115, 1, -50),
+		theme.AccentGreen,
+		function()
+			local npcFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.InteractNPC)
+			local result = npcFn:InvokeServer("Ignis")
+			if result and result.success and result.data then
+				local refreshedProfile = getProfileFn:InvokeServer()
+				if refreshedProfile then
+					HUDController.UpdateProfile(refreshedProfile)
+					smokeCount = refreshedProfile.ownedTools and refreshedProfile.ownedTools["tool_smoke_capsule"] or smokeCount + 1
+				end
+				HUDController.ShowToast("Smoke Capsule Prepared", string.format("You now own %d.", smokeCount), "Success")
+				dimmer:Destroy()
+			else
+				HUDController.ShowToast("Cannot Prepare Capsule", (result and result.message) or "You need 10 Relic Shards.", "Warning")
+			end
+		end
+	)
 end
 
 function DialogueController.OpenTorvaldDialogue(profile: PlayerProfile)
