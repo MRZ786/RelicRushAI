@@ -156,15 +156,21 @@ function InteractionService.InteractNPC(player: Player, npcName: string): (boole
 		end
 
 	elseif npcName == "NPC_AlchemistIgnis" or npcName == "Ignis" then
-		-- Alchemist brews volatile stealth smoke or elixir
+		-- Ignis converts 10 shards into one usable smoke capsule charge.
 		if profile.currencies.RelicShards >= 10 then
 			profile.currencies.RelicShards -= 10
+			local grantOk, grantMessage = EconomyService.GrantOwnedItem(player, "tool_smoke_capsule", 1)
+			if not grantOk then
+				profile.currencies.RelicShards += 10
+				EconomyService.SyncProfileToClient(player)
+				return false, grantMessage, nil
+			end
 			EconomyService.SyncProfileToClient(player)
-			NetworkUtil.FireClient(notif, player, "Alchemical Elixir Brewed", "Ignis infused a draught of shadow-essence for 10 Shards!", "Success")
-			return true, "Ignis brewed an alchemical draught (-10 Shards).", { brewed = true }
+			NetworkUtil.FireClient(notif, player, "Smoke Capsule Brewed", "Ignis distilled one smoke capsule charge for 10 Shards. It can be deployed in an infiltration.", "Success")
+			return true, "Ignis brewed one Smoke Capsule (-10 Shards).", { brewed = true, itemId = "tool_smoke_capsule", quantity = 1 }
 		else
-			NetworkUtil.FireClient(notif, player, "Alchemist Ignis", "'Bring me 10 Relic Shards, seeker, and I shall distill you essence of the deep void.'", "Info")
-			return true, "Ignis requires 10 Relic Shards to distill an elixir.", nil
+			NetworkUtil.FireClient(notif, player, "Alchemist Ignis", "'Bring me 10 Relic Shards, seeker, and I shall distill you one Smoke Capsule.'", "Info")
+			return true, "Ignis requires 10 Relic Shards to brew one Smoke Capsule.", nil
 		end
 
 	elseif npcName == "NPC_TorvaldBlacksmith" or npcName == "Torvald" then
