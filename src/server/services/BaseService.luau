@@ -263,9 +263,9 @@ local function updateSignpostBillboard(plotIndex: number, player: Player?, profi
 	end
 end
 
-function BaseService.AssignPlot(player: Player): number
+function BaseService.AssignPlot(player: Player): number?
 	local profile = ProfileService.GetProfile(player)
-	if not profile then return 1 end
+	if not profile then return nil end
 
 	for idx, uid in pairs(plotAssignments) do
 		if uid == player.UserId then
@@ -273,12 +273,17 @@ function BaseService.AssignPlot(player: Player): number
 		end
 	end
 
-	local assignedIndex = 1
+	local assignedIndex: number? = nil
 	for idx = 1, EconomyConfig.PLOT_COUNT do
 		if not plotAssignments[idx] then
 			assignedIndex = idx
 			break
 		end
+	end
+
+	if not assignedIndex then
+		warn(string.format("[BaseService] No base plots are available for %s.", player.Name))
+		return nil
 	end
 
 	plotAssignments[assignedIndex] = player.UserId
@@ -1836,6 +1841,12 @@ function BaseService.Init()
 			end
 
 			local plotIndex = BaseService.AssignPlot(player)
+			if not plotIndex then
+				playerSetupTokens[userId] = nil
+				player:Kick("This server has no free base plots. Please join another server.")
+				return
+			end
+
 			local plotFolder = getPlotFolder(plotIndex)
 			while not plotFolder and player.Parent and playerSetupTokens[userId] == player and os.clock() < deadline do
 				task.wait(0.1)
