@@ -1430,6 +1430,7 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	ProfileService.LoadProfile(targetP)
 	ProfileService.LoadProfile(raiderP)
 	local raid1Ok, _, _ = BaseService.StartRaid(raiderP, targetP.UserId)
+	BaseService.ExtractRaid(raiderP) -- Clear the first session so the next rejection proves target cooldown.
 	local raid2Ok, _, _ = BaseService.StartRaid(raiderP, targetP.UserId)
 	assertTest("Check 94: Raid Cooldown Enforcement Invariant (3-Minute Lockout)",
 		raid1Ok == true and raid2Ok == false,
@@ -1486,15 +1487,21 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		"Smoke capsule failed to register active concealment window")
 
 	-- Check 98: Siphon Reward Invariant (Max 25% of Coffer)
-	local richProfile = ProfileService.LoadProfile({ UserId = 99999922, Name = "TestPlayer_Rich" } :: any)
+	local richPlayer = { UserId = 99999922, Name = "TestPlayer_Rich", DisplayName = "Rich Test Target" } :: any
+	local richProfile = ProfileService.LoadProfile(richPlayer)
+	BaseService.AssignPlot(richPlayer)
 	richProfile.baseData.uncollectedTributeCash = 400
-	local siphonRaider = { UserId = 99999923, Name = "TestPlayer_Siphon" } :: any
+	local siphonRaider = { UserId = 99999923, Name = "TestPlayer_Siphon", DisplayName = "Siphon Test Player" } :: any
 	ProfileService.LoadProfile(siphonRaider)
+	setMockCharacterPosition(siphonRaider, Vector3.new(0, 0, 0))
 	local sRaidOk, _, _ = BaseService.StartRaid(siphonRaider, richProfile.playerId)
+	local siphonAtCoffer = setMockAtPlotObject(siphonRaider, richProfile, "CofferChest")
 	local siphOk, _, sAmt, _ = BaseService.SiphonCoffer(siphonRaider)
 	assertTest("Check 98: Siphon Reward Invariant (Max 25% of Coffer)",
-		sRaidOk == true and siphOk == true and sAmt <= 100,
+		sRaidOk == true and siphonAtCoffer and siphOk == true and sAmt <= 100,
 		"Siphoned amount exceeded 25% coffer limit: " .. tostring(sAmt))
+	setMockAtPlotPerimeter(siphonRaider, richProfile)
+	BaseService.ExtractRaid(siphonRaider)
 
 	-- Check 99: Quest Progress Event Trigger & Auto-Evaluation
 	local evtPlayer = { UserId = 99999924, Name = "TestPlayer_Evt" } :: any
