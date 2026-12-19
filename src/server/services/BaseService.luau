@@ -1609,6 +1609,10 @@ function BaseService.UnlockZone(player: Player, zoneId: string): (boolean, strin
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Profile unavailable." end
 
+	if zoneId == "ForgottenWilds" and (not profile.hasSelectedStarter or #profile.inventory < 1) then
+		return false, "Bond with a starter relic before unlocking the Forgotten Wilds."
+	end
+
 	if profile.unlockedZones[zoneId] then
 		return false, "Zone is already unlocked."
 	end
