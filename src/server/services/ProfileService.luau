@@ -29,6 +29,7 @@ local ProfileService = {}
 local activeProfiles: { [number]: PlayerProfile } = {}
 local activeSessions: { [number]: string } = {}
 local loadingProfiles: { [number]: boolean } = {}
+local unloadingProfiles: { [number]: boolean } = {}
 local isMockMode = false
 
 -- Fallback in-memory store for Studio sessions where DataStore API is disabled
@@ -718,15 +719,30 @@ end
 
 function ProfileService.UnloadProfile(player: Player)
 	local userId = player.UserId
-	local saved = ProfileService.SaveProfile(player)
-	local sessionToken = activeSessions[userId]
-	if saved and sessionToken and not isMockMode then
-		if not releaseSessionLock(userId, sessionToken) then
-			warn(string.format("[ProfileService] Failed to release session lock for %s; it will expire safely.", player.Name))
+	if unloadingProfiles[userId] then
+		while unloadingProfiles[userId] do
+			task.wait(0.05)
 		end
+		return
 	end
-	activeProfiles[userId] = nil
-	activeSessions[userId] = nil
+
+	unloadingProfiles[userId] = true
+	local ok, err = pcall(function()
+		local saved = ProfileService.SaveProfile(player)
+		local sessionToken = activeSessions[userId]
+		if saved and sessionToken and not isMockMode then
+			if not releaseSessionLock(userId, sessionToken) then
+				warn(string.format("[ProfileService] Failed to release session lock for %s; it will expire safely.", player.Name))
+			end
+		end
+		activeProfiles[userId] = nil
+		activeSessions[userId] = nil
+	end)
+	unloadingProfiles[userId] = nil
+
+	if not ok then
+		warn(string.format("[ProfileService] Unexpected unload failure for %s: %s", player.Name, tostring(err)))
+	end
 end
 
 function ProfileService.Init()
@@ -756,12 +772,31 @@ function ProfileService.Init()
 		end
 	end)
 
-	-- Graceful server shutdown
+	-- Graceful server shutdown. Roblox gives BindToClose callbacks 30 seconds;
+	-- flush players concurrently so one slow DataStore request cannot block the rest.
 	game:BindToClose(function()
-		print("[ProfileService] Server shutting down, saving profiles and releasing session locks...")
-		for _, player in ipairs(Players:GetPlayers()) do
-			ProfileService.UnloadProfile(player)
+		local playersToSave = Players:GetPlayers()
+		local pendingSaves = #playersToSave
+		print(string.format("[ProfileService] Server shutting down; flushing %d profiles concurrently.", pendingSaves))
+		if pendingSaves == 0 then
+			return
 		end
+
+		local allSaved = Instance.new("BindableEvent")
+		for _, player in ipairs(playersToSave) do
+			local playerToSave = player
+			task.spawn(function()
+				ProfileService.UnloadProfile(playerToSave)
+				pendingSaves -= 1
+				if pendingSaves == 0 then
+					allSaved:Fire()
+				end
+			end)
+		end
+
+		allSaved.Event:Wait()
+		allSaved:Destroy()
+		print("[ProfileService] Shutdown profile flush completed.")
 	end)
 end
 
