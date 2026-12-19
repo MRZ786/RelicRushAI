@@ -188,9 +188,12 @@ function EconomyService.BuyShopItem(player: Player, itemId: string, idempotencyK
 	local success, message = TransactionService.Process(player, idempotencyKey, "BuyShopItem:" .. itemId, function()
 		profile.currencies.Cash -= shopItem.priceCash
 
-		-- If it's a decoration item, add to available placed/inventory
-		if shopItem.category == "Decoration" then
-			-- Record as unlocked decoration in baseData
+		-- Tool and consumable purchases create authoritative owned charges.
+		-- These counts are persisted and decremented by the server when deployed.
+		if shopItem.category == "Tool" or shopItem.category == "Consumable" then
+			profile.ownedItems[itemId] = (profile.ownedItems[itemId] or 0) + 1
+		elseif shopItem.category == "Decoration" then
+			-- Record an unlocked decoration for placement through BaseService.
 			table.insert(profile.baseData.placedObjects, {
 				placementId = game:GetService("HttpService"):GenerateGUID(false),
 				itemId = itemId,
@@ -209,6 +212,48 @@ function EconomyService.BuyShopItem(player: Player, itemId: string, idempotencyK
 	end)
 
 	return success, message
+end
+
+function EconomyService.GrantOwnedItem(player: Player, itemId: string, quantity: number?): (boolean, string)
+	local definition = EconomyConfig.GetItem(itemId)
+	if not definition or (definition.category ~= "Tool" and definition.category ~= "Consumable") then
+		return false, "Item is not a grantable tool or consumable."
+	end
+
+	local profile = ProfileService.GetProfile(player)
+	if not profile then
+		return false, "Profile unavailable."
+	end
+
+	local amount = if type(quantity) == "number" then math.floor(quantity) else 1
+	if amount < 1 or amount > 100 then
+		return false, "Invalid item grant quantity."
+	end
+
+	profile.ownedItems[itemId] = (profile.ownedItems[itemId] or 0) + amount
+	EconomyService.SyncProfileToClient(player)
+	return true, string.format("Granted %d %s.", amount, definition.name)
+end
+
+function EconomyService.ConsumeOwnedItem(player: Player, itemId: string): (boolean, string)
+	local profile = ProfileService.GetProfile(player)
+	if not profile then
+		return false, "Profile unavailable."
+	end
+
+	local ownedCount = profile.ownedItems[itemId] or 0
+	if ownedCount < 1 then
+		return false, string.format("You do not own a %s.", itemId)
+	end
+
+	if ownedCount == 1 then
+		profile.ownedItems[itemId] = nil
+	else
+		profile.ownedItems[itemId] = ownedCount - 1
+	end
+
+	EconomyService.SyncProfileToClient(player)
+	return true, "Item charge consumed."
 end
 
 function EconomyService.SyncProfileToClient(player: Player)
