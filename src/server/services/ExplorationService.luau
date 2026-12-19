@@ -322,7 +322,7 @@ function ExplorationService.HarvestRelicNode(player: Player, nodeId: string): (b
 		EconomyService.SyncProfileToClient(player)
 
 		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notif:FireClient(
+		NetworkUtil.FireClient(notif, 
 			player,
 			"Backpack Full — Salvaged!",
 			string.format("Backpack full! Salvaged %s [%s] into +$%d Cash and +%d Shards!", awardedDef.name, chosenRarity, salvageCash, shardYield),
@@ -336,7 +336,7 @@ function ExplorationService.HarvestRelicNode(player: Player, nodeId: string): (b
 		EconomyService.SyncProfileToClient(player)
 
 		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notif:FireClient(
+		NetworkUtil.FireClient(notif, 
 			player,
 			"Relic Discovered!",
 			string.format("Uncovered %s [%s]! (+%d Shards). Added to your collection.", awardedDef.name, chosenRarity, shardYield),
@@ -453,9 +453,9 @@ function ExplorationService.ReadLoreStele(player: Player, steleId: string?): (bo
 		profile.currencies.Cash += steleData.rewardCash
 		profile.currencies.RelicShards += steleData.rewardShards
 		EconomyService.SyncProfileToClient(player)
-		notif:FireClient(player, "Chronicles Deciphered!", string.format("Discovered %s (+%d Cash, +%d Shards)!", steleData.name, steleData.rewardCash, steleData.rewardShards), "Success")
+		NetworkUtil.FireClient(notif, player, "Chronicles Deciphered!", string.format("Discovered %s (+%d Cash, +%d Shards)!", steleData.name, steleData.rewardCash, steleData.rewardShards), "Success")
 	else
-		notif:FireClient(player, steleData.name, "'" .. steleData.loreText .. "'", "Info")
+		NetworkUtil.FireClient(notif, player, steleData.name, "'" .. steleData.loreText .. "'", "Info")
 	end
 
 	return true, "Lore deciphered."
@@ -481,7 +481,7 @@ function ExplorationService.LootRegionalCache(player: Player, cacheId: string): 
 	if os.time() - lastLooted < cacheData.cooldown then
 		local remaining = cacheData.cooldown - (os.time() - lastLooted)
 		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notif:FireClient(player, "Cache Depleted", string.format("%s was recently looted. Refills in %ds.", cacheData.name, remaining), "Info")
+		NetworkUtil.FireClient(notif, player, "Cache Depleted", string.format("%s was recently looted. Refills in %ds.", cacheData.name, remaining), "Info")
 		return false, "Cache on cooldown."
 	end
 
@@ -493,7 +493,7 @@ function ExplorationService.LootRegionalCache(player: Player, cacheId: string): 
 	EconomyService.SyncProfileToClient(player)
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(player, "Treasure Secured!", string.format("Looted %s: +%d Cash, +%d Relic Shards!", cacheData.name, rewardCash, cacheData.shards), "Success")
+	NetworkUtil.FireClient(notif, player, "Treasure Secured!", string.format("Looted %s: +%d Cash, +%d Relic Shards!", cacheData.name, rewardCash, cacheData.shards), "Success")
 
 	return true, string.format("Looted %s (+%d Cash, +%d Shards).", cacheData.name, rewardCash, cacheData.shards)
 end
@@ -507,7 +507,7 @@ function ExplorationService.LootTreasureUrn(player: Player, urnIndex: number): (
 	if os.time() - lastLooted < 60 then
 		local remaining = 60 - (os.time() - lastLooted)
 		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notif:FireClient(player, "Urn Empty", string.format("This urn was recently looted. Refills in %ds.", remaining), "Info")
+		NetworkUtil.FireClient(notif, player, "Urn Empty", string.format("This urn was recently looted. Refills in %ds.", remaining), "Info")
 		return false, "Urn on cooldown."
 	end
 
@@ -517,7 +517,7 @@ function ExplorationService.LootTreasureUrn(player: Player, urnIndex: number): (
 	EconomyService.SyncProfileToClient(player)
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(player, "Salvage Found!", string.format("Searched ancient urn and salvaged %d Cash!", rewardCash), "Success")
+	NetworkUtil.FireClient(notif, player, "Salvage Found!", string.format("Searched ancient urn and salvaged %d Cash!", rewardCash), "Success")
 
 	return true, string.format("Salvaged %d Cash.", rewardCash)
 end
