@@ -218,7 +218,7 @@ function EconomyService.SyncProfileToClient(player: Player)
 	end
 
 	local updateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.ProfileUpdated)
-	updateEvent:FireClient(player, profile)
+	NetworkUtil.FireClient(updateEvent, player, profile)
 end
 
 function EconomyService.Init()
