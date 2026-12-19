@@ -149,14 +149,14 @@ local ZoneConfigurations: { [CommonTypes.WorldZoneId]: ZoneConfig } = {
 			Mythic = 5,   -- The Hollow Crown drop chance!
 			Cursed = 5,
 		},
-		gatewayPosition = Vector3.new(220, 105, -150),
-		returnPortalPosition = Vector3.new(220, 105, -135),
+		gatewayPosition = WorldCoordinates.HollowRealm.Arrival,
+		returnPortalPosition = WorldCoordinates.HollowRealm.ReturnPortal,
 		spawnNodes = {
-			{ nodeId = "celestial_node_1", position = Vector3.new(245, 105, -175), description = "Astral Bridgehead Islet" },
-			{ nodeId = "celestial_node_2", position = Vector3.new(290, 108, -195), description = "Void Crystal Cluster" },
-			{ nodeId = "celestial_node_3", position = Vector3.new(260, 112, -230), description = "Forcefield Light Nexus" },
-			{ nodeId = "celestial_node_4", position = Vector3.new(310, 114, -250), description = "Ethereal Echo Dais" },
-			{ nodeId = "celestial_node_5", position = Vector3.new(280, 118, -280), description = "Apex Crown Spire Altar" },
+			{ nodeId = "celestial_node_1", position = WorldCoordinates.HollowRealm.RelicNodes[1], description = "Astral Bridgehead Islet" },
+			{ nodeId = "celestial_node_2", position = WorldCoordinates.HollowRealm.RelicNodes[2], description = "Void Crystal Cluster" },
+			{ nodeId = "celestial_node_3", position = WorldCoordinates.HollowRealm.RelicNodes[3], description = "Forcefield Light Nexus" },
+			{ nodeId = "celestial_node_4", position = WorldCoordinates.HollowRealm.RelicNodes[4], description = "Ethereal Echo Dais" },
+			{ nodeId = "celestial_node_5", position = WorldCoordinates.HollowRealm.RelicNodes[5], description = "Apex Crown Spire Altar" },
 		},
 	},
 }
