@@ -144,6 +144,10 @@ def main() -> None:
         fail("Starter relic selection must not grant the paid Sunken Vault region for free.")
     if "Purchase permanent Sunken Vault access for $350" not in region_source:
         fail("Sunken Vault purchase lock/message is missing.")
+    if 'if regionId == "ForgottenWilds" or regionId == "WhisperingWilds" then' not in region_source:
+        fail("Forgotten Wilds must validate starter bond before saved unlock flags.")
+    if 'if zoneId == "ForgottenWilds" and (not profile.hasSelectedStarter' not in base:
+        fail("Zero-cost Zone Map requests can bypass the Forgotten Wilds starter gate.")
 
     interaction = (SRC / "server" / "services" / "InteractionService.luau").read_text(encoding="utf-8")
     if "validateNPCProximity(player, npcName)" not in interaction:
