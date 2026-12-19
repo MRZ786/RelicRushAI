@@ -891,7 +891,7 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	local preRaidPermanentCount = #travProfile.inventory
 
 	mockRaider = {
-		UserId = 99999905,
+		UserId = 99999906,
 		Name = "MockRaider",
 		DisplayName = "Shadow Raider",
 		Character = {
@@ -1123,7 +1123,7 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 
 	-- Check 77: Quest Evaluation & Server Duplicate Claim Prevention
 	local questMockPlayer = {
-		UserId = 99999908,
+		UserId = 99999926,
 		Name = "TestPlayer_Quest",
 		DisplayName = "Quest Tester",
 	} :: any
@@ -1141,7 +1141,7 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 
 	-- Check 78: 9-Step Tutorial Progression & Step Saving
 	local tutMockPlayer = {
-		UserId = 99999909,
+		UserId = 99999927,
 		Name = "TestPlayer_Tutorial",
 		DisplayName = "Tutorial Tester",
 	} :: any
