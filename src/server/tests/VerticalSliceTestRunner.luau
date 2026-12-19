@@ -1618,12 +1618,14 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	local raidExtractedQuest = evtProfile.completedQuests["quest_vault_breach"] == true
 	local dailyRaidQuest = evtProfile.completedQuests["daily_rival_raid"] == true
 
-	QuestService.RecordEvent(evtPlayer, "node_harvested", "ForgottenWilds")
+	QuestService.RecordEvent(evtPlayer, "node_harvested", "AshenDomain")
 	local dailyOneNode = evtProfile.dailyRelicNodesHarvested == 1
 		and evtProfile.completedQuests["daily_wilds_harvest"] ~= true
-	QuestService.RecordEvent(evtPlayer, "node_harvested")
+	local wildsQuestWaitsForWilds = evtProfile.completedQuests["quest_wilds_discovery"] ~= true
+	QuestService.RecordEvent(evtPlayer, "node_harvested", "ForgottenWilds")
 	local dailyTwoNodes = evtProfile.dailyRelicNodesHarvested == 2
 		and evtProfile.completedQuests["daily_wilds_harvest"] == true
+	local wildsQuestCompletedByWildsNode = evtProfile.completedQuests["quest_wilds_discovery"] == true
 
 	QuestService.ClaimReward(evtPlayer, "daily_wilds_harvest", "qa_daily_harvest_claim")
 	QuestService.ClaimReward(evtPlayer, "daily_rival_raid", "qa_daily_raid_claim")
@@ -1634,10 +1636,11 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		and evtProfile.claimedQuests["daily_wilds_harvest"] == nil
 		and evtProfile.claimedQuests["daily_rival_raid"] == nil
 
-	assertTest("Check 99b: Raid Events and Daily Harvest/Raid Reset",
+	assertTest("Check 99b: Raid Events, Region-Aware Wilds Quest, and Daily Reset",
 		raidStartedQuest and raidExtractedQuest and dailyRaidQuest
-			and dailyOneNode and dailyTwoNodes and dailyResetWorks,
-		"Raid quest events, two-node daily target, or daily reset did not behave correctly")
+			and dailyOneNode and dailyTwoNodes and dailyResetWorks
+			and wildsQuestWaitsForWilds and wildsQuestCompletedByWildsNode,
+		"Raid events, region-specific Wilds progression, two-node daily target, or daily reset failed")
 
 	-- Check 100a: DataStore Vector3 Encode/Decode Round Trip
 	local persistenceProfile = ProfileService.GetProfile(mockPlayer)
