@@ -247,7 +247,7 @@ function EconomyService.Init()
 		-- instead of returning nil and leaving the client permanently uninitialized.
 		local startedAt = os.clock()
 		local profile = ProfileService.GetProfile(player)
-		while not profile and player.Parent ~= nil and os.clock() - startedAt < 15 do
+		while not profile and player.Parent ~= nil and os.clock() - startedAt < 30 do
 			task.wait(0.1)
 			profile = ProfileService.GetProfile(player)
 		end
