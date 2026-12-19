@@ -29,6 +29,7 @@ local activeSessions: { [number]: string } = {}
 local activePlayerRefs: { [number]: Player } = {}
 local loadingProfiles: { [number]: boolean } = {}
 local invalidSessions: { [number]: boolean } = {}
+local unloadingProfiles: { [number]: boolean } = {}
 local isMockMode = false
 
 -- Fallback in-memory store for Studio sessions where DataStore API is disabled
@@ -345,6 +346,9 @@ end
 
 function ProfileService.LoadProfile(player: Player): PlayerProfile
 	local userId = player.UserId
+	if unloadingProfiles[userId] then
+		error(string.format("[ProfileService] Previous profile session for UserId %d is still saving and releasing.", userId))
+	end
 	if invalidSessions[userId] then
 		error(string.format("[ProfileService] Previous session for UserId %d lost its persistent lease and is still being released.", userId))
 	end
@@ -564,6 +568,7 @@ local function finalizeUnload(userId: number, sessionToken: string)
 	activeSessions[userId] = nil
 	activePlayerRefs[userId] = nil
 	invalidSessions[userId] = nil
+	unloadingProfiles[userId] = nil
 end
 
 function ProfileService.SaveProfile(player: Player): boolean
@@ -655,6 +660,7 @@ function ProfileService.UnloadProfile(player: Player)
 		activePlayerRefs[userId] = nil
 		loadingProfiles[userId] = nil
 		invalidSessions[userId] = nil
+		unloadingProfiles[userId] = nil
 		return
 	end
 	if not sessionToken then
@@ -662,6 +668,8 @@ function ProfileService.UnloadProfile(player: Player)
 		activePlayerRefs[userId] = nil
 		return
 	end
+
+	unloadingProfiles[userId] = true
 
 	local function tryFinalize(): boolean
 		if not ProfileService.SaveProfile(player) then
