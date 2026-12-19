@@ -175,41 +175,30 @@ function EconomyService.BuyShopItem(player: Player, itemId: string, idempotencyK
 	if not shopItem then
 		return false, "Item does not exist in catalog."
 	end
-
-	local profile = ProfileService.GetProfile(player)
-	if not profile then
-		return false, "Profile unavailable."
+	if itemId ~= "tool_smoke_capsule" or shopItem.category ~= "Tool" then
+		if shopItem.category == "Decoration" or shopItem.category == "Defense" then
+			return false, "Base items must be purchased and placed through your Sanctum Workshop."
+		end
+		return false, "This item is not currently available for purchase. No Cash was charged."
 	end
 
-	local success, message = TransactionService.Process(player, idempotencyKey, "BuyShopItem:" .. itemId, function()
-		-- The balance check must be inside the transaction operation. A check
-		-- before Process() can race with another purchase using a different key.
+	return TransactionService.Process(player, idempotencyKey, "BuyShopItem:" .. itemId, function()
+		local profile = ProfileService.GetProfile(player)
+		if not profile then
+			return false, "Profile unavailable.", nil
+		end
+
 		if profile.currencies.Cash < shopItem.priceCash then
 			return false, string.format("Insufficient Cash (Cost: %d, You have: %d).", shopItem.priceCash, profile.currencies.Cash), nil
 		end
+
+		profile.ownedTools = profile.ownedTools or {}
 		profile.currencies.Cash -= shopItem.priceCash
-
-		-- If it's a decoration item, add to available placed/inventory
-		if shopItem.category == "Decoration" then
-			-- Record as unlocked decoration in baseData
-			table.insert(profile.baseData.placedObjects, {
-				placementId = game:GetService("HttpService"):GenerateGUID(false),
-				itemId = itemId,
-				position = Vector3.new(0, 1, 0),
-				rotationY = 0,
-			})
-		end
-
+		profile.ownedTools[itemId] = (profile.ownedTools[itemId] or 0) + 1
 		EconomyService.SyncProfileToClient(player)
-		local questServiceModule = script.Parent:FindFirstChild("QuestService")
-		if questServiceModule then
-			local QuestService = require(questServiceModule :: ModuleScript) :: any
-			QuestService.RecordEvent(player, "item_purchased")
-		end
-		return true, string.format("Purchased %s for %d Cash.", shopItem.name, shopItem.priceCash), nil
-	end)
 
-	return success, message
+		return true, string.format("Purchased %s. You now own %d.", shopItem.name, profile.ownedTools[itemId]), profile.ownedTools[itemId]
+	end)
 end
 
 function EconomyService.SyncProfileToClient(player: Player)
