@@ -54,10 +54,22 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	print("  RELIC RUSH: 20-POINT AUTOMATED QA TEST SUITE    ")
 	print("==================================================")
 
+	local mockPlayerHrp = Instance.new("Part")
+	mockPlayerHrp.Name = "HumanoidRootPart"
+	mockPlayerHrp.CFrame = CFrame.new(0, 3, 0)
 	local mockPlayer = {
 		UserId = 99999901,
 		Name = "TestPlayer_QA",
 		DisplayName = "QA Tester",
+		Character = {
+			HumanoidRootPart = mockPlayerHrp,
+			FindFirstChild = function(self: any, name: string)
+				if name == "HumanoidRootPart" then
+					return mockPlayerHrp
+				end
+				return nil
+			end,
+		},
 	} :: any
 	local worldContainer: Instance? = nil
 	local mockHrp: any = nil
@@ -260,6 +272,18 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	-- Check 15: Security Terminal Override Hack
 	local hackOk, _ = HeistService.HackSecurityTerminal(mockPlayer)
 	assertTest("Check 15: Security Terminal Override", hackOk == true and session ~= nil and session.lasersDisabledUntil ~= nil and session.lasersDisabledUntil > os.clock(), "Terminal override failed")
+
+	-- Check 15b: A gadget must not be consumed when the character has no valid root part.
+	local noRootPlayer = { UserId = 99999929, Name = "TestPlayer_NoRoot" } :: any
+	local noRootProfile = ProfileService.LoadProfile(noRootPlayer)
+	noRootProfile.toolInventory["tool_smoke_capsule"] = 1
+	local noRootStartOk, _, _ = HeistService.StartHeist(noRootPlayer, "heist_obsidian_outpost", "tool_smoke_capsule")
+	local noRootUseOk, _ = HeistService.UseHeistTool(noRootPlayer)
+	local noRootChargePreserved = noRootProfile.toolInventory["tool_smoke_capsule"] == 1
+	HeistService.AbortHeist(noRootPlayer, false)
+	assertTest("Check 15b: Heist Gadget Requires a Live Character Root",
+		noRootStartOk == true and noRootUseOk == false and noRootChargePreserved,
+		"Smoke capsule was consumed or reported success without a valid character root")
 
 	-- Check 16: Smoke Gadget Deployment & Alarm Suppression
 	local toolOk, _ = HeistService.UseHeistTool(mockPlayer)
@@ -1575,6 +1599,7 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	BaseService.ReleasePlot(mockPlayer)
 	BaseService.ClearQATestPlayers()
 	mockHrp:Destroy()
+	mockPlayerHrp:Destroy()
 
 	print("==================================================")
 	print(string.format("  QA SUITE COMPLETE: %d Passed, %d Failed", passed, failed))
