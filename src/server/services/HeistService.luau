@@ -22,7 +22,16 @@ type HeistSessionState = CommonTypes.HeistSessionState
 
 local HeistService = {}
 
+-- The published world contains one shared Obsidian Chalice objective. Only one
+-- player may own that world interaction at a time.
 local activeSessions: { [number]: HeistSessionState } = {}
+local activeHeistOwner: number? = nil
+
+local function releaseHeistOwnership(userId: number)
+	if activeHeistOwner == userId then
+		activeHeistOwner = nil
+	end
+end
 
 -- World positions
 local HUB_SPAWN_POSITION = Vector3.new(0, 5, 52)
@@ -111,6 +120,14 @@ function HeistService.StartHeist(player: Player, heistId: string, chosenTool: st
 		return false, "Player already has an active heist session.", nil
 	end
 
+	if activeHeistOwner and activeHeistOwner ~= player.UserId then
+		local ownerSession = activeSessions[activeHeistOwner]
+		if ownerSession then
+			return false, "The Obsidian Chalice is currently part of another player's active heist. Try again when that mission ends.", nil
+		end
+		releaseHeistOwnership(activeHeistOwner)
+	end
+
 	local nearVance, proximityMessage = validateWorldProximity(player, "ForgottenMarket", "NPC_VanceShadow", 18)
 	if not nearVance then
 		return false, proximityMessage, nil
@@ -153,6 +170,7 @@ function HeistService.StartHeist(player: Player, heistId: string, chosenTool: st
 	}
 
 	activeSessions[player.UserId] = session
+	activeHeistOwner = player.UserId
 
 	setChaliceModelVisible(true)
 
@@ -376,6 +394,7 @@ function HeistService.InteractObjective(player: Player): (boolean, string, Heist
 
 			setChaliceModelVisible(true)
 			activeSessions[player.UserId] = nil
+			releaseHeistOwnership(player.UserId)
 
 			local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.HeistStateChanged)
 			NetworkUtil.FireClient(stateEvent, player, session)
@@ -498,6 +517,7 @@ function HeistService.ExtractHeist(player: Player, extractionPointId: string): (
 	}
 
 	activeSessions[player.UserId] = nil
+	releaseHeistOwnership(player.UserId)
 
 	local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.HeistStateChanged)
 	NetworkUtil.FireClient(stateEvent, player, session)
@@ -524,6 +544,7 @@ function HeistService.AbortHeist(player: Player, isDeath: boolean?): (boolean, s
 
 	setChaliceModelVisible(true)
 	activeSessions[player.UserId] = nil
+	releaseHeistOwnership(player.UserId)
 
 	local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.HeistStateChanged)
 	NetworkUtil.FireClient(stateEvent, player, session)
@@ -608,7 +629,14 @@ function HeistService.Init()
 	end
 
 	Players.PlayerRemoving:Connect(function(player)
-		activeSessions[player.UserId] = nil
+		local session = activeSessions[player.UserId]
+		if session then
+			if session.objectiveSecured then
+				setChaliceModelVisible(true)
+			end
+			activeSessions[player.UserId] = nil
+			releaseHeistOwnership(player.UserId)
+		end
 	end)
 end
 
