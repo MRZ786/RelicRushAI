@@ -4,6 +4,7 @@
 -- rotating celestial treasure surges, lore steles, and regional caches across all 4 world zones.
 
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local CommonTypes = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("types"):WaitForChild("CommonTypes"))
@@ -440,11 +441,17 @@ function ExplorationService.ReadLoreStele(player: Player, steleId: string?): (bo
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
 
-	if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
-		local hrp = player.Character.HumanoidRootPart :: BasePart
-		local dist = (hrp.Position - steleData.pos).Magnitude
-		if dist > 35 then
-			return false, string.format("Too far from %s (Distance: %.1f studs).", steleData.name, dist)
+	local isSyntheticStudioPlayer = RunService:IsStudio()
+		and ProfileService.IsMockMode() and typeof(player) ~= "Instance"
+	if not isSyntheticStudioPlayer then
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not root then
+			return false, "Your character must be present to read this inscription."
+		end
+		local distance = (root.Position - steleData.pos).Magnitude
+		if distance > 35 then
+			return false, string.format("Too far from %s (Distance: %.1f studs).", steleData.name, distance)
 		end
 	end
 
@@ -471,11 +478,17 @@ function ExplorationService.LootRegionalCache(player: Player, cacheId: string): 
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
 
-	if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
-		local hrp = player.Character.HumanoidRootPart :: BasePart
-		local dist = (hrp.Position - cacheData.pos).Magnitude
-		if dist > 35 then
-			return false, string.format("Too far from %s (Distance: %.1f studs).", cacheData.name, dist)
+	local isSyntheticStudioPlayer = RunService:IsStudio()
+		and ProfileService.IsMockMode() and typeof(player) ~= "Instance"
+	if not isSyntheticStudioPlayer then
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not root then
+			return false, "Your character must be present to search this cache."
+		end
+		local distance = (root.Position - cacheData.pos).Magnitude
+		if distance > 35 then
+			return false, string.format("Too far from %s (Distance: %.1f studs).", cacheData.name, distance)
 		end
 	end
 
