@@ -113,6 +113,31 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		return true
 	end
 
+	local function setMockAtPlotObject(player: any, profile: any, objectName: string): boolean
+		local plotIndex = profile and profile.baseData and profile.baseData.plotIndex
+		if type(plotIndex) ~= "number" then
+			return false
+		end
+		local plotName = "BasePlot_" .. tostring(plotIndex)
+		local plot = worldContainer and worldContainer:FindFirstChild(plotName, true)
+		local target = plot and plot:FindFirstChild(objectName, true)
+		if not target or not target:IsA("BasePart") then
+			return false
+		end
+		setMockCharacterPosition(player, target.Position)
+		return true
+	end
+
+	local function setMockAtPlotPerimeter(player: any, profile: any): boolean
+		local plotIndex = profile and profile.baseData and profile.baseData.plotIndex
+		local center = if type(plotIndex) == "number" then EconomyConfig.PLOT_COORDINATES[plotIndex] else nil
+		if not center then
+			return false
+		end
+		setMockCharacterPosition(player, center + Vector3.new(22, 3, 0))
+		return true
+	end
+
 	do
 	-- Check 1: Required Remote Contracts Exist
 	local expectedFunctions = {
@@ -417,6 +442,10 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	} :: any
 
 	travProfile = ProfileService.LoadProfile(testTraveler)
+	local travelerPlotIndex = BaseService.AssignPlot(testTraveler)
+	assertTest("Check 26a: Traveler receives a unique personal plot",
+		travelerPlotIndex >= 1 and travelerPlotIndex <= EconomyConfig.PLOT_COUNT,
+		"Traveler plot allocation failed")
 	local canMarket, _ = RegionService.CanAccessRegion(testTraveler, "ForgottenMarket")
 	local canEmpireBefore, _ = RegionService.CanAccessRegion(testTraveler, "EmpireDistrict")
 	local canWildsBefore, _ = RegionService.CanAccessRegion(testTraveler, "WhisperingWilds")
@@ -929,23 +958,39 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	} :: any
 	ProfileService.LoadProfile(mockRaider)
 
+	setMockCharacterPosition(mockRaider, Vector3.new(0, 0, 0))
 	local raidStartOk, _, raidSession = BaseService.StartRaid(mockRaider, testTraveler.UserId)
+	local raiderAtCoffer = setMockAtPlotObject(mockRaider, travProfile, "CofferChest")
 	local siphonOk, _, sCash, sShards = BaseService.SiphonCoffer(mockRaider)
 	local postRaidPermanentCount = #travProfile.inventory
 
 	assertTest("Check 60: Low-Risk Base Raiding (Coffer Siphoned, Permanent Relics Safe)",
-		raidStartOk == true and siphonOk == true and sCash > 0
+		raidStartOk == true and raiderAtCoffer and siphonOk == true and sCash > 0
 		and postRaidPermanentCount == preRaidPermanentCount
 		and travProfile.baseData.uncollectedTributeCash < 400,
 		"Base raiding failed or violated permanent relic safety invariant")
 
-	-- Check 60b: Empty Coffer Exploit Prevention (A raid must not generate free currency)
-	travProfile.baseData.uncollectedTributeCash = 0
-	travProfile.baseData.uncollectedTributeShards = 0
-	local emptyRaidOk, _, _ = BaseService.StartRaid(mockRaider, testTraveler.UserId)
+	local raiderAtPerimeter = setMockAtPlotPerimeter(mockRaider, travProfile)
+	local firstRaidExtracted = BaseService.ExtractRaid(mockRaider)
+	assertTest("Check 60a: Raider must extract at the target plot perimeter",
+		raiderAtPerimeter and firstRaidExtracted == true,
+		"Raid extraction perimeter validation failed")
+
+	-- Check 60b: Empty Coffer Exploit Prevention (A raid must not generate free currency).
+	local emptyTarget = {
+		UserId = 99999925,
+		Name = "EmptyCofferTarget",
+		DisplayName = "Empty Coffer",
+	} :: any
+	local emptyTargetProfile = ProfileService.LoadProfile(emptyTarget)
+	BaseService.AssignPlot(emptyTarget)
+	emptyTargetProfile.baseData.uncollectedTributeCash = 0
+	emptyTargetProfile.baseData.uncollectedTributeShards = 0
+	local emptyRaidOk, _, _ = BaseService.StartRaid(mockRaider, emptyTarget.UserId)
+	local emptyRaiderAtCoffer = setMockAtPlotObject(mockRaider, emptyTargetProfile, "CofferChest")
 	local emptySiphonOk, _, emptyCash, emptyShards = BaseService.SiphonCoffer(mockRaider)
 	assertTest("Check 60b: Empty Coffer Exploit Prevention (Zero Free Currency Generated)",
-		emptySiphonOk == false and emptyCash == 0 and emptyShards == 0,
+		emptyRaidOk == true and emptyRaiderAtCoffer and emptySiphonOk == false and emptyCash == 0 and emptyShards == 0,
 		"Exploit detected: Empty coffer yielded free currency!")
 
 	-- Check 61: BaseDistrict vs ForgottenMarket Hierarchy Resolution
@@ -1112,13 +1157,15 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 
 	-- Check 74: Low-Risk Siphoning Invariant with Defense Rating Mitigation
 	custProfile.baseData.uncollectedTributeCash = 1000
+	local raiderAtCustCoffer = setMockAtPlotObject(mockRaider, custProfile, "CofferChest")
 	local siphonOk, _, sCash, _ = BaseService.SiphonCoffer(mockRaider)
 	assertTest("Check 74: Vault Coffer Breach with Defense Ward Siphon Mitigation",
-		siphonOk == true and sCash > 0 and sCash < 250 and decoySession.phase == "CofferBreached",
+		raiderAtCustCoffer and siphonOk == true and sCash > 0 and sCash < 250 and decoySession.phase == "CofferBreached",
 		"Defense wards failed to mitigate siphon yield or transition phase to CofferBreached")
 
 	-- Check 75: Raid Extraction & Bounty Safe Escape
 	local preExtractCash = ProfileService.GetProfile(mockRaider).currencies.Cash
+	setMockAtPlotPerimeter(mockRaider, custProfile)
 	local extractOk, extractMsg = BaseService.ExtractRaid(mockRaider)
 	local postExtractCash = ProfileService.GetProfile(mockRaider).currencies.Cash
 	assertTest("Check 75: Safe Extraction & Server-Authoritative Haul Banking",
