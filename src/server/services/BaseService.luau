@@ -736,38 +736,61 @@ function BaseService.UseRaidGadget(infiltrator: Player, gadgetItemId: string): (
 		return false, "No active raid infiltration session."
 	end
 
-	local now = os.time()
-	if gadgetItemId == "tool_smoke_capsule" then
-		session.smokeActiveUntil = now + 8
-		local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-		NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
-
-		if infiltrator.Character and infiltrator.Character:FindFirstChild("HumanoidRootPart") then
-			local hrp = infiltrator.Character.HumanoidRootPart :: BasePart
-			local smoke = Instance.new("Part")
-			smoke.Name = "SmokeCloud"
-			smoke.Size = Vector3.new(16, 6, 16)
-			smoke.CFrame = hrp.CFrame
-			smoke.Color = Color3.fromRGB(80, 80, 95)
-			smoke.Material = Enum.Material.Smoke
-			smoke.Transparency = 0.5
-			smoke.Anchored = true
-			smoke.CanCollide = false
-			smoke.Parent = Workspace
-			task.delay(8, function()
-				if smoke then smoke:Destroy() end
-			end)
-		end
-
-		return true, "Smoke Capsule deployed! Sentry totems blinded for 8 seconds."
-	elseif gadgetItemId == "tool_lockpick_wire" then
-		session.bypassWireActive = true
-		local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-		NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
-		return true, "Bypass Wire Set active! Lock-cracking speed doubled."
+	local toolDefinition = EconomyConfig.GetItem(gadgetItemId)
+	if not toolDefinition or toolDefinition.category ~= "Tool" then
+		return false, "Unknown raid gadget."
 	end
 
-	return false, "Unknown raid gadget."
+	local profile = ProfileService.GetProfile(infiltrator)
+	if not profile then
+		return false, "Player profile unavailable."
+	end
+	local charges = profile.toolInventory and profile.toolInventory[gadgetItemId] or 0
+	if type(charges) ~= "number" or charges < 1 then
+		return false, string.format("No %s charge available. Purchase one from Brimstone Bob.", toolDefinition.name)
+	end
+
+	local now = os.time()
+	if gadgetItemId == "tool_smoke_capsule" then
+		local character = infiltrator.Character
+		local hrp = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not hrp then
+			return false, "Your character must be present to deploy a smoke capsule."
+		end
+
+		session.smokeActiveUntil = now + 8
+		local smoke = Instance.new("Part")
+		smoke.Name = "SmokeCloud"
+		smoke.Size = Vector3.new(16, 6, 16)
+		smoke.CFrame = hrp.CFrame
+		smoke.Color = Color3.fromRGB(80, 80, 95)
+		smoke.Material = Enum.Material.Smoke
+		smoke.Transparency = 0.5
+		smoke.Anchored = true
+		smoke.CanCollide = false
+		smoke.Parent = Workspace
+		task.delay(8, function()
+			if smoke then smoke:Destroy() end
+		end)
+	elseif gadgetItemId == "tool_lockpick_wire" then
+		session.bypassWireActive = true
+	else
+		return false, "This tool cannot be used as a raid gadget."
+	end
+
+	profile.toolInventory[gadgetItemId] = math.max(0, charges - 1)
+	if profile.toolInventory[gadgetItemId] == 0 then
+		profile.toolInventory[gadgetItemId] = nil
+	end
+	EconomyService.SyncProfileToClient(infiltrator)
+
+	local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
+	NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
+
+	if gadgetItemId == "tool_smoke_capsule" then
+		return true, "Smoke Capsule deployed! Sentry totems blinded for 8 seconds."
+	end
+	return true, "Bypass Wire Set activated! Lock-cracking speed doubled."
 end
 
 function BaseService.TriggerDecoyTrap(infiltrator: Player): (boolean, string)
