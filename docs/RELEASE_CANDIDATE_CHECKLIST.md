@@ -16,7 +16,7 @@ Open the latest `.rbxlx` build in Roblox Studio. Do not publish it over the prod
 
 - [ ] Server starts with `RelicRushServerReady = true`.
 - [ ] Output contains `[ProfileService] Studio QA isolation enabled; using an in-memory store.`.
-- [ ] The vertical-slice runner completes with **0 failed assertions** (the current runner contains 128 assertion calls).
+- [ ] The vertical-slice runner completes with **0 failed assertions** (the current runner contains 129 assertion calls).
 - [ ] The Output window has no uncaught red errors after the QA suite and world builders finish.
 - [ ] The character spawns at the Forgotten Market spawn and can move, jump, and interact.
 - [ ] HUD appears with loaded Cash, Shards, inventory, quests, and region label.
