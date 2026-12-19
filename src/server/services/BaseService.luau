@@ -1836,7 +1836,7 @@ function BaseService.Rebirth(player: Player): (boolean, string)
 		return false, "Profile unavailable."
 	end
 
-	return TransactionService.Process(player, nil, "Rebirth", function()
+	local success, message = TransactionService.Process(player, nil, "Rebirth", function()
 		local discoveredCount = 0
 		for _ in pairs(profile.discoveredRelics) do
 			discoveredCount += 1
@@ -1904,6 +1904,8 @@ function BaseService.Rebirth(player: Player): (boolean, string)
 			math.floor(profile.rebirthData.prestigeMultiplier * 100 - 100)
 		), profile.rebirthData
 	end)
+
+	return success, message
 end
 
 -- =============================================================================
