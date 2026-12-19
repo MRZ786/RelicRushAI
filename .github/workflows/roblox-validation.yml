@@ -1,0 +1,45 @@
+name: Roblox project validation
+
+on:
+  push:
+    branches:
+      - main
+      - "codex/**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Static contracts and Rojo build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      # rokit.toml pins the Rojo CLI version used by this build.
+      - name: Install project toolchain
+        uses: CompeyDev/setup-rokit@v0.2.1
+
+      - name: Confirm toolchain
+        run: rojo --version
+
+      - name: Validate source contracts
+        run: python3 tools/validate_project.py
+
+      - name: Build Roblox place artifact
+        run: |
+          mkdir -p "$RUNNER_TEMP/relic-rush-build"
+          rojo build default.project.json --output "$RUNNER_TEMP/relic-rush-build/RelicRush.rbxlx"
+          test -s "$RUNNER_TEMP/relic-rush-build/RelicRush.rbxlx"
+          stat -c "Rojo build artifact: %n (%s bytes)" "$RUNNER_TEMP/relic-rush-build/RelicRush.rbxlx"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RelicRush-Rojo-build
+          path: ${{ runner.temp }}/relic-rush-build/RelicRush.rbxlx
+          if-no-files-found: error
+          retention-days: 7
