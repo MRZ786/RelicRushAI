@@ -355,12 +355,12 @@ check(
 check(
     "Tutorial objective milestones are connected to authoritative gameplay events",
     "RecordTutorialMilestone(player, 3, false)" in region_service
-    and "RecordTutorialMilestone(player, 4, false)" in exploration_service
+    and "RecordTutorialMilestone(player, 4)" in exploration_service
     and "RecordTutorialMilestone(player, 5)" in base_service
     and "RecordTutorialMilestone(player, 6, false)" in base_service
     and "RecordTutorialMilestone(player, 7, false)" in base_service
-    and "RecordTutorialMilestone(player, 9, false)" in base_service
-    and "RecordTutorialMilestone(player, 9, false)" in heist_service,
+    and "RecordTutorialMilestone(infiltrator, 9)" in base_service
+    and "RecordTutorialMilestone(player, 9)" in heist_service,
     "Wilds travel, excavation, base return, relic slotting, tribute collection, and defense/heist actions must record objectives.",
 )
 check(
