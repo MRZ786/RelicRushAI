@@ -170,62 +170,68 @@ local function createDefaultProfile(userId: number): PlayerProfile
 end
 
 local function migrateProfile(raw: any, userId: number): PlayerProfile
-	if not raw or type(raw) ~= "table" then
+	if type(raw) ~= "table" then
 		return createDefaultProfile(userId)
 	end
 
-	local version = raw.schemaVersion or 0
+	local version = if type(raw.schemaVersion) == "number" then raw.schemaVersion else 0
 	if version < CURRENT_SCHEMA_VERSION then
 		raw.schemaVersion = CURRENT_SCHEMA_VERSION
-		
-		-- Ensure starting cash is at least $500 for legacy profiles with less
-		raw.currencies = raw.currencies or {}
-		if (raw.currencies.Cash or 0) < EconomyConfig.STARTING_CASH then
-			raw.currencies.Cash = EconomyConfig.STARTING_CASH
-		end
-		raw.currencies.RelicShards = raw.currencies.RelicShards or 0
-
-		raw.inventory = raw.inventory or {}
-		raw.baseData = raw.baseData or {}
-		raw.baseData.plotId = raw.baseData.plotId or ("plot_" .. tostring(userId))
-		raw.baseData.plotIndex = raw.baseData.plotIndex or 1
-		raw.baseData.tier = raw.baseData.tier or 1
-		raw.baseData.placedObjects = raw.baseData.placedObjects or {}
-
-		-- Initialize 10 slots if absent
-		if not raw.baseData.slottedRelicIds then
-			raw.baseData.slottedRelicIds = {}
-			for i = 1, EconomyConfig.BASE_RELIC_SLOTS do
-				raw.baseData.slottedRelicIds[i] = nil
-			end
-		end
-
-		raw.baseData.uncollectedTributeCash = raw.baseData.uncollectedTributeCash or 0
-		raw.baseData.uncollectedTributeShards = raw.baseData.uncollectedTributeShards or 0
-		raw.baseData.lastIncomeTick = raw.baseData.lastIncomeTick or os.time()
-		raw.baseData.defenseRating = raw.baseData.defenseRating or 10
-
-		raw.unlockedZones = raw.unlockedZones or { ["ForgottenWilds"] = true }
-		raw.rebirthData = raw.rebirthData or { rebirthCount = 0, prestigeMultiplier = 1.0, totalRebirthSpentCash = 0 }
-		raw.collectionMilestonesClaimed = raw.collectionMilestonesClaimed or {}
 	end
 
-	-- Ensure all sub-tables are populated
-	if not raw.baseData.slottedRelicIds then
-		raw.baseData.slottedRelicIds = {}
-		for i = 1, EconomyConfig.BASE_RELIC_SLOTS do
-			raw.baseData.slottedRelicIds[i] = nil
-		end
+	-- Normalize every persisted table even when a record claims the latest
+	-- schema. This protects the loader from interrupted/partial legacy writes.
+	if type(raw.currencies) ~= "table" then raw.currencies = {} end
+	if type(raw.currencies.Cash) ~= "number" then
+		raw.currencies.Cash = EconomyConfig.STARTING_CASH
+	elseif version < CURRENT_SCHEMA_VERSION and raw.currencies.Cash < EconomyConfig.STARTING_CASH then
+		raw.currencies.Cash = EconomyConfig.STARTING_CASH
 	end
-	if raw.baseData.uncollectedTributeCash == nil then raw.baseData.uncollectedTributeCash = 0 end
-	if raw.baseData.uncollectedTributeShards == nil then raw.baseData.uncollectedTributeShards = 0 end
-	if not raw.unlockedZones then raw.unlockedZones = { ["ForgottenWilds"] = true } end
-	if not raw.rebirthData then raw.rebirthData = { rebirthCount = 0, prestigeMultiplier = 1.0, totalRebirthSpentCash = 0 } end
-	if not raw.collectionMilestonesClaimed then raw.collectionMilestonesClaimed = {} end
+	if type(raw.currencies.RelicShards) ~= "number" then
+		raw.currencies.RelicShards = EconomyConfig.STARTING_SHARDS
+	end
+
+	if type(raw.inventory) ~= "table" then raw.inventory = {} end
+	if type(raw.baseData) ~= "table" then raw.baseData = {} end
+	if type(raw.baseData.plotId) ~= "string" then raw.baseData.plotId = "plot_" .. tostring(userId) end
+	if type(raw.baseData.plotIndex) ~= "number" then raw.baseData.plotIndex = 1 end
+	if type(raw.baseData.tier) ~= "number" then raw.baseData.tier = 1 end
+	if type(raw.baseData.placedObjects) ~= "table" then raw.baseData.placedObjects = {} end
+	if type(raw.baseData.slottedRelicIds) ~= "table" then raw.baseData.slottedRelicIds = {} end
+	if type(raw.baseData.uncollectedTributeCash) ~= "number" then raw.baseData.uncollectedTributeCash = 0 end
+	if type(raw.baseData.uncollectedTributeShards) ~= "number" then raw.baseData.uncollectedTributeShards = 0 end
+	if type(raw.baseData.lastIncomeTick) ~= "number" then raw.baseData.lastIncomeTick = os.time() end
+	if type(raw.baseData.defenseRating) ~= "number" then raw.baseData.defenseRating = 10 end
+
+	if type(raw.discoveredRelics) ~= "table" then raw.discoveredRelics = {} end
+	if type(raw.completedQuests) ~= "table" then raw.completedQuests = {} end
+	if type(raw.claimedQuests) ~= "table" then raw.claimedQuests = {} end
+	if type(raw.discoveredLore) ~= "table" then raw.discoveredLore = {} end
+	if type(raw.discoveredCaches) ~= "table" then raw.discoveredCaches = {} end
+	if type(raw.unlockedRegions) ~= "table" then
+		raw.unlockedRegions = { ["ForgottenMarket"] = true, ["ForgottenWilds"] = true }
+	end
+	if type(raw.unlockedZones) ~= "table" then
+		raw.unlockedZones = { ["ForgottenWilds"] = true }
+	end
+	if type(raw.rebirthData) ~= "table" then
+		raw.rebirthData = { rebirthCount = 0, prestigeMultiplier = 1.0, totalRebirthSpentCash = 0 }
+	end
+	if type(raw.rebirthData.rebirthCount) ~= "number" then raw.rebirthData.rebirthCount = 0 end
+	if type(raw.rebirthData.prestigeMultiplier) ~= "number" then raw.rebirthData.prestigeMultiplier = 1.0 end
+	if type(raw.rebirthData.totalRebirthSpentCash) ~= "number" then raw.rebirthData.totalRebirthSpentCash = 0 end
+	if type(raw.baseVaultStorage) ~= "table" then raw.baseVaultStorage = {} end
+	if type(raw.relicSynergies) ~= "table" then raw.relicSynergies = {} end
+	if type(raw.collectionMilestonesClaimed) ~= "table" then raw.collectionMilestonesClaimed = {} end
+	if type(raw.tutorialStep) ~= "number" then raw.tutorialStep = 0 end
+	if type(raw.completedTutorial) ~= "boolean" then raw.completedTutorial = false end
+	if type(raw.hasSelectedStarter) ~= "boolean" then raw.hasSelectedStarter = false end
+	if type(raw.completedHeistsCount) ~= "number" then raw.completedHeistsCount = 0 end
+	if type(raw.lastSavedTimestamp) ~= "number" then raw.lastSavedTimestamp = os.time() end
+	if type(raw.playerId) ~= "number" then raw.playerId = userId end
 
 	return raw :: PlayerProfile
 end
-
 local function deserializeProfile(raw: any, userId: number): PlayerProfile
 	local profile = migrateProfile(raw, userId)
 	for _, placedObject in ipairs(profile.baseData.placedObjects) do
