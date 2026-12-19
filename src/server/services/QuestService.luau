@@ -16,10 +16,33 @@ local TransactionService = require(script.Parent.TransactionService)
 
 local QuestService = {}
 
+local DAILY_QUEST_IDS = {
+	"daily_wilds_harvest",
+	"daily_rival_raid",
+}
+
+local function getUtcDateKey(): string
+	return os.date("!%Y-%m-%d")
+end
+
+local function resetDailyQuestProgress(profile: CommonTypes.PlayerProfile)
+	local today = getUtcDateKey()
+	if profile.dailyQuestResetDate == today then
+		return
+	end
+
+	for _, questId in ipairs(DAILY_QUEST_IDS) do
+		profile.completedQuests[questId] = nil
+		profile.claimedQuests[questId] = nil
+	end
+	profile.dailyQuestResetDate = today
+end
+
 function QuestService.EvaluateQuests(player: Player)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return end
 
+	resetDailyQuestProgress(profile)
 	local changed = false
 
 	-- Quest 1: The Calling
@@ -95,12 +118,7 @@ function QuestService.EvaluateQuests(player: Player)
 		changed = true
 	end
 
-	-- Daily: Daily Excavation
-	if relicCount >= 2 and not profile.completedQuests["daily_wilds_harvest"] then
-		profile.completedQuests["daily_wilds_harvest"] = true
-		changed = true
-	end
-
+	-- Daily objectives are completed by their same-day gameplay events below.
 	-- Repeatable: Tithe
 	if hasSlotted and not profile.completedQuests["repeatable_tribute_collect"] then
 		profile.completedQuests["repeatable_tribute_collect"] = true
@@ -116,6 +134,8 @@ end
 function QuestService.RecordEvent(player: Player, eventName: string)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return end
+
+	resetDailyQuestProgress(profile)
 
 	if eventName == "income_collected" then
 		profile.completedQuests["quest_tribute_tithe"] = true
