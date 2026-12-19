@@ -28,6 +28,7 @@ local ProfileService = {}
 
 local activeProfiles: { [number]: PlayerProfile } = {}
 local activeSessions: { [number]: string } = {}
+local loadingProfiles: { [number]: boolean } = {}
 local isMockMode = false
 
 -- Fallback in-memory store for Studio sessions where DataStore API is disabled
@@ -561,7 +562,7 @@ function ProfileService.UpdateProfile(player: Player, updater: (PlayerProfile) -
 	return true
 end
 
-function ProfileService.LoadProfile(player: Player): PlayerProfile
+local function loadProfileInternal(player: Player): PlayerProfile
 	local userId = player.UserId
 	local existingProfile = activeProfiles[userId]
 	if existingProfile then
@@ -636,6 +637,41 @@ function ProfileService.LoadProfile(player: Player): PlayerProfile
 		0, tostring(isMockMode)))
 
 	return profile
+end
+
+function ProfileService.LoadProfile(player: Player): PlayerProfile
+	local userId = player.UserId
+	local existingProfile = activeProfiles[userId]
+	if existingProfile then
+		return existingProfile
+	end
+
+	-- PlayerAdded and the startup GetPlayers sweep can observe the same player.
+	-- Serialize those calls so one server never attempts two lock acquisitions for
+	-- the same UserId while the first DataStore read is still yielding.
+	if loadingProfiles[userId] then
+		while loadingProfiles[userId] do
+			if typeof(player) == "Instance" and player.Parent ~= Players then
+				return createDefaultProfile(userId)
+			end
+			task.wait(0.05)
+		end
+
+		local loadedProfile = activeProfiles[userId]
+		if loadedProfile then
+			return loadedProfile
+		end
+	end
+
+	loadingProfiles[userId] = true
+	local ok, result = pcall(loadProfileInternal, player)
+	loadingProfiles[userId] = nil
+
+	if not ok then
+		error("[ProfileService] Unexpected profile load failure: " .. tostring(result), 0)
+	end
+
+	return result :: PlayerProfile
 end
 
 function ProfileService.SaveProfile(player: Player): boolean
