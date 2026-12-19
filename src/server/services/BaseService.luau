@@ -17,6 +17,7 @@ local RemoteRegistry = require(game:GetService("ReplicatedStorage"):WaitForChild
 local ProfileService = require(script.Parent.ProfileService)
 local TransactionService = require(script.Parent.TransactionService)
 local EconomyService = require(script.Parent.EconomyService)
+local QuestService = require(script.Parent.QuestService)
 local RelicMeshBuilder = require(script.Parent.Parent.world.RelicMeshBuilder)
 local EnvironmentProps = require(script.Parent.Parent.world.EnvironmentProps)
 
@@ -397,6 +398,7 @@ function BaseService.SlotRelic(player: Player, slotIndex: number, instanceId: st
 	end
 
 	EconomyService.SyncProfileToClient(player)
+	QuestService.EvaluateQuests(player)
 	local relicDef = RelicDefinitions.Get(targetInstance.definitionId)
 	local relicName = if relicDef then relicDef.name else "Relic"
 
@@ -456,6 +458,7 @@ function BaseService.CollectIncome(player: Player): (boolean, string, number, nu
 	profile.baseData.uncollectedTributeShards = 0
 
 	EconomyService.SyncProfileToClient(player)
+	QuestService.RecordEvent(player, "income_collected")
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
 	NetworkUtil.FireClient(notif, 
@@ -536,6 +539,7 @@ function BaseService.StartRaid(infiltrator: Player, targetUserId: number): (bool
 
 	local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
 	NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
+	QuestService.RecordEvent(infiltrator, "raid_started")
 
 	return true, "Infiltration started! Reach the central Vault Coffer before the timer runs out.", session
 end
@@ -657,6 +661,9 @@ function BaseService.ExtractRaid(infiltrator: Player): (boolean, string)
 		return false, "No active raid session."
 	end
 
+	local completedSuccessfulSiphon = session.phase == "CofferBreached"
+		and (session.siphonedCash > 0 or session.siphonedShards > 0)
+
 	if session.phase == "CofferBreached" then
 		local playerPosition = getCharacterPosition(infiltrator)
 		if not playerPosition then
@@ -681,6 +688,10 @@ function BaseService.ExtractRaid(infiltrator: Player): (boolean, string)
 	if infiltrator.Character and infiltrator.Character:FindFirstChild("HumanoidRootPart") then
 		local hrp = infiltrator.Character.HumanoidRootPart :: BasePart
 		hrp.CFrame = CFrame.new(Vector3.new(0, 4, 0))
+	end
+
+	if completedSuccessfulSiphon then
+		QuestService.RecordEvent(infiltrator, "raid_extracted")
 	end
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
@@ -1416,6 +1427,7 @@ function BaseService.PlaceObject(
 
 		updateSignpostBillboard(plotIndex, player, profile)
 		EconomyService.SyncProfileToClient(player)
+		QuestService.EvaluateQuests(player)
 		return true, string.format("Placed %s successfully in your sanctum!", item.name), profile.baseData
 	end)
 end
@@ -1571,6 +1583,7 @@ function BaseService.UpgradeBase(player: Player, idempotencyKey: string?): (bool
 		BaseService.ApplyVisualUpgrade(plotIndex, nextTier)
 		updateSignpostBillboard(plotIndex, player, profile)
 		EconomyService.SyncProfileToClient(player)
+		QuestService.EvaluateQuests(player)
 
 		return true, string.format("Sanctum successfully upgraded to Tier %d!", nextTier), profile.baseData
 	end)
