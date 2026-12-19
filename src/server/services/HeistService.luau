@@ -164,21 +164,24 @@ function HeistService.UseHeistTool(player: Player): (boolean, string)
 	end
 
 	if session.chosenTool == "tool_smoke_capsule" then
-		session.smokeActiveUntil = os.clock() + 10
-		if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
-			local hrp = player.Character.HumanoidRootPart :: BasePart
-			local smoke = Instance.new("Smoke")
-			smoke.Name = "AlchemicalSmoke"
-			smoke.Color = Color3.fromRGB(180, 210, 230)
-			smoke.Size = 6
-			smoke.RiseVelocity = 3
-			smoke.Parent = hrp
-			task.delay(10, function()
-				if smoke and smoke.Parent then
-					smoke:Destroy()
-				end
-			end)
+		local character = player.Character
+		local hrp = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not hrp then
+			return false, "Your character is not ready to deploy the smoke capsule."
 		end
+
+		session.smokeActiveUntil = os.clock() + 10
+		local smoke = Instance.new("Smoke")
+		smoke.Name = "AlchemicalSmoke"
+		smoke.Color = Color3.fromRGB(180, 210, 230)
+		smoke.Size = 6
+		smoke.RiseVelocity = 3
+		smoke.Parent = hrp
+		task.delay(10, function()
+			if smoke and smoke.Parent then
+				smoke:Destroy()
+			end
+		end)
 	elseif session.chosenTool == "tool_lockpick_wire" then
 		session.lasersDisabledUntil = os.clock() + 20
 	else
