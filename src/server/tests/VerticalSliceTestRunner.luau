@@ -172,6 +172,11 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	assertTest("Check 5b: Placement Out-of-Bounds Rejection", BaseService.ValidatePlacement(invalidPos) == false, "Out-of-bounds allowed")
 	assertTest("Check 5c: Placement Height Check", BaseService.ValidatePlacement(invalidHeight) == false, "Excessive height allowed")
 
+	local nanPlacement = Vector3.new(0 / 0, 0, 0)
+	assertTest("Check 5d: Non-Finite Base Placement Rejected",
+		BaseService.ValidatePlacement(nanPlacement) == false,
+		"NaN position bypassed base placement boundaries")
+
 	-- Check 6: Transaction Idempotency Interception
 	local testKey = "qa_idempotency_key_001"
 	local counter = 0
@@ -1159,6 +1164,13 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	assertTest("Check 78: 9-Step Tutorial Progression & Server Step Saving",
 		step1Ok == true and step2Ok == true and step3Ok == true and tutProfile.tutorialStep == 3 and tutProfile.completedTutorial == false,
 		"Tutorial steps failed to advance or persist on server")
+
+	local invalidTutorialStepOk = InteractionService.CompleteTutorialStep(tutMockPlayer, 10)
+	local fractionalTutorialStepOk = InteractionService.CompleteTutorialStep(tutMockPlayer, 3.5)
+	assertTest("Check 78b: Tutorial Step Bounds (Integer 1 Through 9)",
+		invalidTutorialStepOk == false and fractionalTutorialStepOk == false
+		and tutProfile.tutorialStep == 3 and tutProfile.completedTutorial == false,
+		"Tutorial endpoint accepted an out-of-range or fractional step")
 
 	-- Check 79: Tutorial Skip & Onboarding Bonus Payout ($200 Cash, 25 Shards)
 	local preSkipCash = tutProfile.currencies.Cash
