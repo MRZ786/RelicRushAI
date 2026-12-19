@@ -701,6 +701,7 @@ function ExplorationService.CommuneHollowAltar(player: Player): (boolean, string
 		profile.currencies.RelicShards += 50
 	end
 	EconomyService.SyncProfileToClient(player)
+	QuestService.EvaluateQuests(player)
 	return true, "Hollow Crown Altar communion completed."
 end
 
