@@ -1573,14 +1573,59 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	setMockAtPlotPerimeter(siphonRaider, richProfile)
 	BaseService.ExtractRaid(siphonRaider)
 
-	-- Check 99: Quest Progress Event Trigger & Auto-Evaluation
-	local evtPlayer = { UserId = 99999924, Name = "TestPlayer_Evt" } :: any
+	-- Check 99: Quest Progress Event Trigger, Daily Reset, and Repeatable Rewards.
+	local evtPlayer = {
+		UserId = 99999924,
+		Name = "TestPlayer_Evt",
+		DisplayName = "Quest Event Tester",
+	} :: any
 	local evtProfile = ProfileService.LoadProfile(evtPlayer)
+	evtProfile.dailyQuestDay = math.floor(os.time() / 86400)
+	evtProfile.dailyRelicNodesHarvested = 0
+
 	QuestService.RecordEvent(evtPlayer, "income_collected")
 	local hasTributeQuest = evtProfile.completedQuests["quest_tribute_tithe"] == true
-	assertTest("Check 99: Quest Progress Event Trigger & Auto-Evaluation",
-		hasTributeQuest == true,
-		"RecordEvent failed to trigger quest completion")
+	local repeatableReady = evtProfile.completedQuests["repeatable_tribute_collect"] == true
+	local firstTitheCash = evtProfile.currencies.Cash
+	local firstRepeatableClaim = QuestService.ClaimReward(evtPlayer, "repeatable_tribute_collect", "qa_repeatable_tithe_1")
+	local firstTitheClaimed = evtProfile.claimedQuests["repeatable_tribute_collect"] == true
+
+	QuestService.RecordEvent(evtPlayer, "income_collected")
+	local repeatableRearmed = evtProfile.completedQuests["repeatable_tribute_collect"] == true
+		and evtProfile.claimedQuests["repeatable_tribute_collect"] == nil
+	local secondRepeatableClaim = QuestService.ClaimReward(evtPlayer, "repeatable_tribute_collect", "qa_repeatable_tithe_2")
+	assertTest("Check 99: Tribute Event and Repeatable Tithe Re-Arming",
+		hasTributeQuest and repeatableReady and firstRepeatableClaim == true
+			and firstTitheClaimed and repeatableRearmed and secondRepeatableClaim == true
+			and evtProfile.currencies.Cash > firstTitheCash,
+		"Income collection did not complete the tithe quest or re-arm its repeatable reward")
+
+	QuestService.RecordEvent(evtPlayer, "raid_started")
+	local raidStartedQuest = evtProfile.completedQuests["quest_shadow_infiltration"] == true
+	QuestService.RecordEvent(evtPlayer, "raid_extracted")
+	local raidExtractedQuest = evtProfile.completedQuests["quest_vault_breach"] == true
+	local dailyRaidQuest = evtProfile.completedQuests["daily_rival_raid"] == true
+
+	QuestService.RecordEvent(evtPlayer, "node_harvested")
+	local dailyOneNode = evtProfile.dailyRelicNodesHarvested == 1
+		and evtProfile.completedQuests["daily_wilds_harvest"] ~= true
+	QuestService.RecordEvent(evtPlayer, "node_harvested")
+	local dailyTwoNodes = evtProfile.dailyRelicNodesHarvested == 2
+		and evtProfile.completedQuests["daily_wilds_harvest"] == true
+
+	QuestService.ClaimReward(evtPlayer, "daily_wilds_harvest", "qa_daily_harvest_claim")
+	QuestService.ClaimReward(evtPlayer, "daily_rival_raid", "qa_daily_raid_claim")
+	evtProfile.dailyQuestDay -= 1
+	QuestService.RecordEvent(evtPlayer, "node_harvested")
+	local dailyResetWorks = evtProfile.dailyRelicNodesHarvested == 1
+		and evtProfile.completedQuests["daily_wilds_harvest"] ~= true
+		and evtProfile.claimedQuests["daily_wilds_harvest"] == nil
+		and evtProfile.claimedQuests["daily_rival_raid"] == nil
+
+	assertTest("Check 99b: Raid Events and Daily Harvest/Raid Reset",
+		raidStartedQuest and raidExtractedQuest and dailyRaidQuest
+			and dailyOneNode and dailyTwoNodes and dailyResetWorks,
+		"Raid quest events, two-node daily target, or daily reset did not behave correctly")
 
 	-- Check 100a: DataStore Vector3 Encode/Decode Round Trip
 	local persistenceProfile = ProfileService.GetProfile(mockPlayer)
