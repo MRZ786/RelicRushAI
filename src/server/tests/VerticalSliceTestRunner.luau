@@ -475,6 +475,42 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		canWildsAfter == true and canWildsAliasAfter == true and canEmpireAfter == true and canHollowAfter == true,
 		"Regions failed to unlock after meeting verified prerequisites")
 
+	-- Check 26c: Dungeon remotes must validate access, target proximity, and vault proximity.
+	local dungeonTestPlayer = {
+		UserId = 99999926,
+		Name = "DungeonSecurityTester",
+		DisplayName = "Dungeon Security Tester",
+	} :: any
+	local dungeonTestProfile = ProfileService.LoadProfile(dungeonTestPlayer)
+	dungeonTestProfile.hasSelectedStarter = true
+	InventoryService.AddRelic(dungeonTestPlayer, "relic_scavenger_compass")
+	local dungeonAccess, _ = RegionService.CanAccessRegion(dungeonTestPlayer, "WhisperingWilds")
+	setMockCharacterPosition(dungeonTestPlayer, Vector3.new(0, 12, 52))
+	local farPuzzleOk, _ = DungeonCombatService.InteractPuzzle(dungeonTestPlayer, "Dungeon_Wilds_Crypt", "Earth")
+	local farGuardianOk, _ = DungeonCombatService.PlayerAttack(dungeonTestPlayer, "Guardian_DruidGolem")
+	local atEarthRune = setMockAtWorldObject(dungeonTestPlayer, "CryptRune_Earth")
+	local nearbyPuzzleOk, _, _ = DungeonCombatService.InteractPuzzle(dungeonTestPlayer, "Dungeon_Wilds_Crypt", "Earth")
+	local atGuardian = setMockAtWorldObject(dungeonTestPlayer, "Guardian_DruidGolem_Model")
+	local guardianKillOk = false
+	if atGuardian then
+		for _ = 1, 12 do
+			local attackOk, attackMessage = DungeonCombatService.PlayerAttack(dungeonTestPlayer, "Guardian_DruidGolem")
+			if attackOk and string.find(attackMessage, "Vanquished", 1, true) then
+				guardianKillOk = true
+				break
+			end
+		end
+	end
+	setMockCharacterPosition(dungeonTestPlayer, Vector3.new(0, 12, 52))
+	local remoteVaultClaimOk, _ = DungeonCombatService.ClaimDungeonTreasure(dungeonTestPlayer, "Dungeon_Wilds_Crypt")
+	local atDruidSarcophagus = setMockAtWorldObject(dungeonTestPlayer, "DruidSarcophagus")
+	local nearbyVaultClaimOk, _ = DungeonCombatService.ClaimDungeonTreasure(dungeonTestPlayer, "Dungeon_Wilds_Crypt")
+	assertTest("Check 26c: Dungeon Access, Puzzle, Guardian, and Vault Proximity",
+		dungeonAccess == true and farPuzzleOk == false and farGuardianOk == false
+			and atEarthRune and nearbyPuzzleOk == true and guardianKillOk
+			and atDruidSarcophagus and remoteVaultClaimOk == false and nearbyVaultClaimOk == true,
+		"Dungeon remote bypassed an unlock, puzzle, combat-range, or reward-vault distance check")
+
 	-- Check 27: Region Travel Teleportation & Position Invariants (Expanded Universe Coordinates)
 	local travelEmpireOk, _ = RegionService.TravelToRegion(testTraveler, "EmpireDistrict")
 	local posAfterEmpire = testTraveler.Character.HumanoidRootPart.CFrame.Position
