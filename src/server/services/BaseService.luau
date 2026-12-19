@@ -391,7 +391,7 @@ function BaseService.CollectIncome(player: Player): (boolean, string, number, nu
 	EconomyService.SyncProfileToClient(player)
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(
+	NetworkUtil.FireClient(notif, 
 		player,
 		"Tribute Collected!",
 		string.format("Collected +$%d Cash and +%d Relic Shards from your base coffer!", collectedCash, collectedShards),
@@ -459,10 +459,10 @@ function BaseService.StartRaid(infiltrator: Player, targetUserId: number): (bool
 	end
 
 	local raidAlert = NetworkUtil.GetEvent(RemoteRegistry.Events.BaseRaidAlert)
-	raidAlert:FireClient(targetPlayer, infiltrator.DisplayName, targetProfile.baseData.uncollectedTributeCash)
+	NetworkUtil.FireClient(raidAlert, targetPlayer, infiltrator.DisplayName, targetProfile.baseData.uncollectedTributeCash)
 
 	local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-	raidStateEvent:FireClient(infiltrator, session)
+	NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
 
 	return true, "Infiltration started! Reach the central Vault Coffer before the timer runs out.", session
 end
@@ -478,7 +478,7 @@ function BaseService.SiphonCoffer(infiltrator: Player): (boolean, string, number
 		session.phase = "Repelled"
 		activeRaids[infiltrator.UserId] = nil
 		local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-		raidStateEvent:FireClient(infiltrator, session)
+		NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
 		return false, "Raid time limit expired! Wards repelled you.", 0, 0
 	end
 
@@ -496,14 +496,14 @@ function BaseService.SiphonCoffer(infiltrator: Player): (boolean, string, number
 		activeRaids[infiltrator.UserId] = nil
 
 		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notif:FireClient(
+		NetworkUtil.FireClient(notif, 
 			infiltrator,
 			"Vault Coffer Empty",
 			"The vault coffer had no uncollected tribute! The owner recently emptied it.",
 			"Info"
 		)
 		local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-		raidStateEvent:FireClient(infiltrator, session)
+		NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
 		return false, "Vault coffer was empty; no tribute available to siphon.", 0, 0
 	end
 
@@ -529,7 +529,7 @@ function BaseService.SiphonCoffer(infiltrator: Player): (boolean, string, number
 		if targetPlayer then
 			EconomyService.SyncProfileToClient(targetPlayer)
 			local alert = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-			alert:FireClient(
+			NetworkUtil.FireClient(alert, 
 				targetPlayer,
 				"Sanctum Breached!",
 				string.format("A shadow raider breached your Vault Coffer and siphoned $%d Cash and %d Shards from uncollected tribute!", siphonedCash, siphonedShards),
@@ -550,10 +550,10 @@ function BaseService.SiphonCoffer(infiltrator: Player): (boolean, string, number
 	end
 
 	local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-	raidStateEvent:FireClient(infiltrator, session)
+	NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(
+	NetworkUtil.FireClient(notif, 
 		infiltrator,
 		"Coffer Siphoned!",
 		string.format("Raid successful! Siphoned +$%d Cash and +%d Shards from uncollected tribute. Escape to plot boundary!", siphonedCash, siphonedShards),
@@ -575,7 +575,7 @@ function BaseService.ExtractRaid(infiltrator: Player): (boolean, string)
 
 	session.phase = "Escaped"
 	local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-	raidStateEvent:FireClient(infiltrator, session)
+	NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
 
 	activeRaids[infiltrator.UserId] = nil
 
@@ -585,7 +585,7 @@ function BaseService.ExtractRaid(infiltrator: Player): (boolean, string)
 	end
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(
+	NetworkUtil.FireClient(notif, 
 		infiltrator,
 		"Raid Extraction Complete",
 		string.format("Safely escaped with %d Cash and %d Shards!", session.siphonedCash, session.siphonedShards),
@@ -605,7 +605,7 @@ function BaseService.UseRaidGadget(infiltrator: Player, gadgetItemId: string): (
 	if gadgetItemId == "tool_smoke_capsule" then
 		session.smokeActiveUntil = now + 8
 		local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-		raidStateEvent:FireClient(infiltrator, session)
+		NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
 
 		if infiltrator.Character and infiltrator.Character:FindFirstChild("HumanoidRootPart") then
 			local hrp = infiltrator.Character.HumanoidRootPart :: BasePart
@@ -628,7 +628,7 @@ function BaseService.UseRaidGadget(infiltrator: Player, gadgetItemId: string): (
 	elseif gadgetItemId == "tool_lockpick_wire" then
 		session.bypassWireActive = true
 		local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-		raidStateEvent:FireClient(infiltrator, session)
+		NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
 		return true, "Bypass Wire Set active! Lock-cracking speed doubled."
 	end
 
@@ -645,14 +645,14 @@ function BaseService.TriggerDecoyTrap(infiltrator: Player): (boolean, string)
 	session.deadlineTime = math.max(os.time() + 5, session.deadlineTime - 10)
 
 	local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-	raidStateEvent:FireClient(infiltrator, session)
+	NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(infiltrator, "⚡ DECOY DETONATED!", "You cracked a Gilded Decoy Coffer! Arcane shocks triggered full base alarm!", "Warning")
+	NetworkUtil.FireClient(notif, infiltrator, "⚡ DECOY DETONATED!", "You cracked a Gilded Decoy Coffer! Arcane shocks triggered full base alarm!", "Warning")
 
 	local targetPlayer = Players:GetPlayerByUserId(session.targetUserId)
 	if targetPlayer then
-		notif:FireClient(targetPlayer, "🛡️ DECOY TRAP TRIGGERED!", string.format("%s was fooled by your Gilded Decoy Coffer!", infiltrator.DisplayName), "Success")
+		NetworkUtil.FireClient(notif, targetPlayer, "🛡️ DECOY TRAP TRIGGERED!", string.format("%s was fooled by your Gilded Decoy Coffer!", infiltrator.DisplayName), "Success")
 	end
 
 	return true, "Decoy trap triggered."
@@ -1713,10 +1713,10 @@ function BaseService.Init()
 					activeRaids[infiltratorUserId] = nil
 
 					local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-					notif:FireClient(infiltrator, "Raid Expired", "Base wards activated and repelled you!", "Warning")
+					NetworkUtil.FireClient(notif, infiltrator, "Raid Expired", "Base wards activated and repelled you!", "Warning")
 
 					local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-					raidStateEvent:FireClient(infiltrator, session)
+					NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
 
 					if infiltrator.Character and infiltrator.Character:FindFirstChild("HumanoidRootPart") then
 						local hrp = infiltrator.Character.HumanoidRootPart :: BasePart
@@ -1762,7 +1762,7 @@ function BaseService.Init()
 								session.deadlineTime = math.max(now + 5, session.deadlineTime - 8)
 								if targetPlayer then
 									local alert = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-									alert:FireClient(targetPlayer, "🚨 DEFENSE ALARM!", string.format("Intruder %s was detected by your Arcane Sentries!", infiltrator.DisplayName), "Warning")
+									NetworkUtil.FireClient(alert, targetPlayer, "🚨 DEFENSE ALARM!", string.format("Intruder %s was detected by your Arcane Sentries!", infiltrator.DisplayName), "Warning")
 								end
 							end
 						else
@@ -1770,7 +1770,7 @@ function BaseService.Init()
 						end
 
 						local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-						raidStateEvent:FireClient(infiltrator, session)
+						NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
 					end
 				end
 			end
@@ -1812,7 +1812,7 @@ function BaseService.Init()
 						profile.baseData.lastIncomeTick = os.time()
 
 						local incomeEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.BaseIncomeTick)
-						incomeEvent:FireClient(player, profile.baseData.uncollectedTributeCash, profile.baseData.uncollectedTributeShards, cashRate, shardsRate)
+						NetworkUtil.FireClient(incomeEvent, player, profile.baseData.uncollectedTributeCash, profile.baseData.uncollectedTributeShards, cashRate, shardsRate)
 					end
 				end
 			end
