@@ -394,6 +394,17 @@ function WorldBuilder.Build(heistService: any, explorationService: any?, regionS
 				end)
 			end
 		end
+
+		-- Reaching Vance and opening the heist briefing is the ninth tutorial milestone.
+		local vance = market:FindFirstChild("NPC_VanceShadow")
+		if vance then
+			local prompt = vance:FindFirstChildWhichIsA("ProximityPrompt", true)
+			if prompt then
+				prompt.Triggered:Connect(function(player)
+					interactionService.RecordTutorialMilestone(player, "tutorial_started_heist")
+				end)
+			end
+		end
 	end
 
 	-- 12. Connect Dungeon Puzzles, Boss Combat & Treasure Vaults
