@@ -202,10 +202,28 @@ missing_references = sorted(
     for namespace, name in remote_references
     if (name not in (declared_functions if namespace == "Functions" else declared_events))
 )
+
+server_function_wirings: set[str] = set()
+for source_path in (ROOT / "src" / "server").rglob("*.luau"):
+    source_text = source_path.read_text(encoding="utf-8")
+    server_function_wirings.update(
+        re.findall(r"NetworkUtil\\.GetFunction\\(RemoteRegistry\\.Functions\\.([A-Za-z_][A-Za-z0-9_]*)\\)", source_text)
+    )
+missing_handlers = sorted(declared_functions - server_function_wirings)
 check(
     "All RemoteRegistry references are declared",
     not missing_references,
     "Missing registry entries: " + ", ".join(missing_references),
+)
+check(
+    "Every registered RemoteFunction has a server handler",
+    not missing_handlers,
+    "Missing server handlers: " + ", ".join(missing_handlers),
+)
+check(
+    "QA suite verifies RemoteFunction handlers at runtime",
+    "Check 1c: Every RemoteFunction Has a Server Handler" in tests,
+    "The runtime RemoteFunction handler assertion is missing.",
 )
 
 print(f"\nRelease guard: {checks - len(failures)}/{checks} checks passed.")
