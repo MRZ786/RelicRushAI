@@ -4,8 +4,6 @@
 -- This runner avoids legacy mock-player tests whose fixtures predate server proximity validation.
 
 local RunService = game:GetService("RunService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-
 local ProfileService = require(script.Parent.Parent.services.ProfileService)
 local WorldCoordinateContractTest = require(script.Parent.WorldCoordinateContractTest)
 local ServerAuthorityContractTest = require(script.Parent.ServerAuthorityContractTest)
