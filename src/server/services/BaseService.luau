@@ -283,7 +283,7 @@ end
 
 function BaseService.AssignPlot(player: Player): number
 	local profile = ProfileService.GetProfile(player)
-	if not profile then return 1 end
+	if not profile then return 0 end
 
 	for idx, uid in pairs(plotAssignments) do
 		if uid == player.UserId then
@@ -304,14 +304,16 @@ function BaseService.AssignPlot(player: Player): number
 		return 0
 	end
 
+	local plotFolder = getPlotFolder(assignedIndex)
+	if not plotFolder then
+		warn(string.format("[BaseService] Plot folder #%d is not built; refusing allocation for %s.", assignedIndex, player.Name))
+		return 0
+	end
+
 	plotAssignments[assignedIndex] = player.UserId
 	profile.baseData.plotIndex = assignedIndex
-
-	local plotFolder = getPlotFolder(assignedIndex)
-	if plotFolder then
-		ensureBaseInfrastructure(assignedIndex, plotFolder)
-		updateSignpostBillboard(assignedIndex, player, profile)
-	end
+	ensureBaseInfrastructure(assignedIndex, plotFolder)
+	updateSignpostBillboard(assignedIndex, player, profile)
 
 	print(string.format("[BaseService] Allocated Base Plot #%d to %s", assignedIndex, player.Name))
 	return assignedIndex
