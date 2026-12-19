@@ -65,7 +65,7 @@ local LORE_STELES: { [string]: { pos: Vector3, name: string, loreText: string, r
 		rewardShards = 40,
 	},
 	["stele_hollow_prophecy"] = {
-		pos = Vector3.new(280, 116, -256),
+		pos = WorldCoordinates.HollowRealm.LoreStele,
 		name = "The Hollow Prophecy",
 		loreText = "When the eight spires ignite, the Hollow Crown claims its sovereign vessel.",
 		rewardCash = 120,
@@ -91,7 +91,7 @@ local REGIONAL_CACHES: { [string]: { pos: Vector3, name: string, minCash: number
 		cooldown = 120,
 	},
 	["cache_hollow_void"] = {
-		pos = Vector3.new(280, 107, -200),
+		pos = WorldCoordinates.HollowRealm.MidIslandCache,
 		name = "Void Essence Cache",
 		minCash = 60,
 		maxCash = 100,
