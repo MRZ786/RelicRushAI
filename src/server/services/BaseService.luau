@@ -655,16 +655,25 @@ function BaseService.SiphonCoffer(infiltrator: Player): (boolean, string, number
 	local uncollectedShards = targetProfile.baseData.uncollectedTributeShards
 
 	if uncollectedCash <= 0 and uncollectedShards <= 0 then
-		session.phase = "Repelled"
-		session.siphonedCash = 0
-		session.siphonedShards = 0
-		activeRaids[infiltrator.UserId] = nil
+		-- A successful infiltration still pays the documented system-funded
+		-- minimum bounty when the defender has already collected all tribute.
+		local bountyCash = EconomyConfig.RAID_MIN_BOUNTY_CASH
+		local bountyShards = EconomyConfig.RAID_MIN_BOUNTY_SHARDS
+		infProfile.currencies.Cash += bountyCash
+		infProfile.currencies.RelicShards += bountyShards
 
-		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notif:FireClient(infiltrator, "Vault Coffer Empty", "The vault coffer had no uncollected tribute! The owner recently emptied it.", "Info")
+		session.phase = "CofferBreached"
+		session.siphonedCash = bountyCash
+		session.siphonedShards = bountyShards
+		EconomyService.SyncProfileToClient(infiltrator)
+
 		local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
 		raidStateEvent:FireClient(infiltrator, session)
-		return false, "Vault coffer was empty; no tribute available to siphon.", 0, 0
+		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
+		notif:FireClient(infiltrator, "System Raid Bounty",
+			string.format("The target Coffer was empty. The Guild funded a minimum raid bounty of $%d Cash and %d Shards. Reach the perimeter ring to extract.", bountyCash, bountyShards),
+			"Success")
+		return true, "Empty Coffer; system-funded minimum raid bounty granted.", bountyCash, bountyShards
 	end
 
 	local defenseMult = 1.0
@@ -2099,7 +2108,7 @@ function BaseService.Init()
 
 					if infiltrator.Character and infiltrator.Character:FindFirstChild("HumanoidRootPart") then
 						local hrp = infiltrator.Character.HumanoidRootPart :: BasePart
-						hrp.CFrame = CFrame.new(Vector3.new(0, 4, 0))
+						hrp.CFrame = CFrame.new(WorldCoordinates.RegionSpawns.ForgottenMarket + Vector3.new(0, 3, 0))
 					end
 					continue
 				end
