@@ -118,7 +118,7 @@ function QuestService.EvaluateQuests(player: Player)
 
 	if changed then
 		local evt = NetworkUtil.GetEvent(RemoteRegistry.Events.QuestProgressUpdated)
-		evt:FireClient(player, profile.completedQuests, profile.claimedQuests)
+		NetworkUtil.FireClient(evt, player, profile.completedQuests, profile.claimedQuests)
 	end
 end
 
@@ -130,21 +130,21 @@ function QuestService.RecordEvent(player: Player, eventName: string)
 		profile.completedQuests["quest_tribute_tithe"] = true
 		profile.completedQuests["repeatable_tribute_collect"] = true
 		local evt = NetworkUtil.GetEvent(RemoteRegistry.Events.QuestProgressUpdated)
-		evt:FireClient(player, profile.completedQuests, profile.claimedQuests)
+		NetworkUtil.FireClient(evt, player, profile.completedQuests, profile.claimedQuests)
 	elseif eventName == "raid_started" then
 		profile.completedQuests["quest_shadow_infiltration"] = true
 		local evt = NetworkUtil.GetEvent(RemoteRegistry.Events.QuestProgressUpdated)
-		evt:FireClient(player, profile.completedQuests, profile.claimedQuests)
+		NetworkUtil.FireClient(evt, player, profile.completedQuests, profile.claimedQuests)
 	elseif eventName == "raid_extracted" then
 		profile.completedQuests["quest_vault_breach"] = true
 		profile.completedQuests["daily_rival_raid"] = true
 		local evt = NetworkUtil.GetEvent(RemoteRegistry.Events.QuestProgressUpdated)
-		evt:FireClient(player, profile.completedQuests, profile.claimedQuests)
+		NetworkUtil.FireClient(evt, player, profile.completedQuests, profile.claimedQuests)
 	elseif eventName == "node_harvested" then
 		profile.completedQuests["quest_wilds_discovery"] = true
 		profile.completedQuests["daily_wilds_harvest"] = true
 		local evt = NetworkUtil.GetEvent(RemoteRegistry.Events.QuestProgressUpdated)
-		evt:FireClient(player, profile.completedQuests, profile.claimedQuests)
+		NetworkUtil.FireClient(evt, player, profile.completedQuests, profile.claimedQuests)
 	end
 
 	QuestService.EvaluateQuests(player)
@@ -179,10 +179,10 @@ function QuestService.ClaimReward(player: Player, questId: string, idempotencyKe
 		EconomyService.SyncProfileToClient(player)
 
 		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notif:FireClient(player, "Quest Completed!", string.format("Claimed +$%d Cash and +%d Shards for '%s'!", quest.rewardCash, quest.rewardShards, quest.title), "Success")
+		NetworkUtil.FireClient(notif, player, "Quest Completed!", string.format("Claimed +$%d Cash and +%d Shards for '%s'!", quest.rewardCash, quest.rewardShards, quest.title), "Success")
 
 		local evt = NetworkUtil.GetEvent(RemoteRegistry.Events.QuestProgressUpdated)
-		evt:FireClient(player, profile.completedQuests, profile.claimedQuests)
+		NetworkUtil.FireClient(evt, player, profile.completedQuests, profile.claimedQuests)
 
 		return true, "Quest reward claimed successfully."
 	end)
