@@ -1,7 +1,7 @@
 --!strict
 -- VerticalSliceTestRunner.luau
--- Authoritative automated QA diagnostic suite validating all 20 critical invariants for Relic Rush
--- Runs on server bootstrap to verify integrity across economy, inventory, heists, world, and persistence.
+-- On-demand Studio QA diagnostic suite for Relic Rush.
+-- Mutates synthetic mock profiles; refuses execution outside Studio + mock DataStore mode.
 
 local HttpService = game:GetService("HttpService")
 local RunService = game:GetService("RunService")
