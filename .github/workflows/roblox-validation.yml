@@ -29,6 +29,30 @@ jobs:
       - name: Validate source contracts
         run: python3 tools/validate_project.py
 
+      - name: Check out the Luau compiler
+        uses: actions/checkout@v4
+        with:
+          repository: luau-lang/luau
+          ref: 0.751
+          path: .tools/luau
+
+      - name: Build Luau syntax compiler
+        run: |
+          cmake -S .tools/luau -B .tools/luau/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build .tools/luau/build --target Luau.Compile.CLI -j 2
+          compiler="$(find .tools/luau/build -type f -name 'luau-compile' -perm -111 -print -quit)"
+          test -n "$compiler"
+          echo "LUAU_COMPILER=$compiler" >> "$GITHUB_ENV"
+
+      - name: Compile every Luau source file
+        run: |
+          count=0
+          while IFS= read -r -d '' source_file; do
+            "$LUAU_COMPILER" "$source_file" > /dev/null
+            count=$((count + 1))
+          done < <(find src -type f -name '*.luau' -print0)
+          echo "Syntax-compiled $count Luau files."
+
       - name: Build Roblox place artifact
         run: |
           mkdir -p "$RUNNER_TEMP/relic-rush-build"
