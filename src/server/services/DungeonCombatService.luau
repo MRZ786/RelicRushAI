@@ -34,6 +34,70 @@ export type GuardianData = {
 
 local DungeonCombatService = {}
 
+local PUZZLE_TARGETS: { [string]: { [string]: string } } = {
+	Dungeon_Wilds_Crypt = {
+		Earth = "CryptRune_Earth",
+		Water = "CryptRune_Water",
+		Flora = "CryptRune_Flora",
+		Sun = "CryptRune_Sun",
+	},
+	Dungeon_Ashen_Catacombs = {
+		["1"] = "PressurePlate_1",
+		["2"] = "PressurePlate_2",
+		["3"] = "PressurePlate_3",
+	},
+	Dungeon_Hollow_Sanctum = {
+		["1"] = "AstralLightPlate1",
+		["2"] = "AstralLightPlate2",
+		["3"] = "AstralLightPlate3",
+		["4"] = "AstralLightPlate4",
+	},
+}
+
+local DUNGEON_TREASURE_OBJECTS = {
+	Dungeon_Wilds_Crypt = "DruidSarcophagus",
+	Dungeon_Ashen_Catacombs = "PraetorSarcophagus",
+	Dungeon_Hollow_Sanctum = "SingularityReliquary",
+}
+
+local function isFiniteInteger(value: number): boolean
+	return value == value and value > -math.huge and value < math.huge and value % 1 == 0
+end
+
+local function validateDungeonObjectProximity(player: Player, targetName: string, maxDistance: number): (boolean, string)
+	if RunService:IsStudio() and ProfileService.IsMockMode() and typeof(player) ~= "Instance" then
+		return true, "Studio mock QA."
+	end
+
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return false, "Your character must be present at this dungeon interaction."
+	end
+
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	local target = world and world:FindFirstChild(targetName, true)
+	if not target then
+		return false, "This dungeon interaction is not currently available."
+	end
+
+	local targetPosition: Vector3?
+	if target:IsA("BasePart") then
+		targetPosition = target.Position
+	elseif target:IsA("Model") then
+		targetPosition = target:GetPivot().Position
+	end
+	if not targetPosition then
+		return false, "This dungeon interaction has no valid world position."
+	end
+
+	local distance = (root.Position - targetPosition).Magnitude
+	if distance > maxDistance then
+		return false, string.format("Move closer to %s (Distance: %.1f studs).", targetName, distance)
+	end
+	return true, ""
+end
+
 -- 3 Signature Regional Dungeons
 local DUNGEONS = {
 	["Dungeon_Wilds_Crypt"] = {
@@ -130,6 +194,20 @@ function DungeonCombatService.InteractPuzzle(player: Player, dungeonId: string, 
 	if not dungeon then
 		return false, "Unknown dungeon complex.", false
 	end
+	if type(puzzleElement) ~= "string" then
+		return false, "Invalid dungeon puzzle input.", false
+	end
+
+	local targetsForDungeon = PUZZLE_TARGETS[dungeonId]
+	local targetName = targetsForDungeon and targetsForDungeon[puzzleElement]
+	if not targetName then
+		return false, "Invalid rune or pressure-plate identifier.", false
+	end
+
+	local nearPuzzle, proximityMessage = validateDungeonObjectProximity(player, targetName, 18)
+	if not nearPuzzle then
+		return false, proximityMessage, false
+	end
 
 	local uId = player.UserId
 
@@ -154,7 +232,10 @@ function DungeonCombatService.InteractPuzzle(player: Player, dungeonId: string, 
 
 	elseif dungeonId == "Dungeon_Ashen_Catacombs" then
 		-- Timed Pressure Plates (Plates 1, 2, 3 must all be triggered within 18s)
-		local plateNum = tonumber(puzzleElement) or 1
+		local plateNum = tonumber(puzzleElement)
+		if not plateNum or not isFiniteInteger(plateNum) or plateNum < 1 or plateNum > 3 then
+			return false, "Pressure plate must be numbered 1 through 3.", false
+		end
 		local now = os.time()
 		local expiry = dungeon.plateTimers[uId] or 0
 
@@ -181,7 +262,10 @@ function DungeonCombatService.InteractPuzzle(player: Player, dungeonId: string, 
 
 	elseif dungeonId == "Dungeon_Hollow_Sanctum" then
 		-- Levitating Crystal Light-Path (Step on plates 1 to 4)
-		local stepNum = tonumber(puzzleElement) or 1
+		local stepNum = tonumber(puzzleElement)
+		if not stepNum or not isFiniteInteger(stepNum) or stepNum < 1 or stepNum > 4 then
+			return false, "Astral light plate must be numbered 1 through 4.", false
+		end
 		local cur = dungeon.lightPathIndex[uId] or 1
 
 		if stepNum == cur then
@@ -316,6 +400,15 @@ end
 function DungeonCombatService.ClaimDungeonTreasure(player: Player, dungeonId: string): (boolean, string)
 	local dungeon = DUNGEONS[dungeonId]
 	if not dungeon then return false, "Unknown dungeon." end
+
+	local treasureObject = DUNGEON_TREASURE_OBJECTS[dungeonId]
+	if not treasureObject then
+		return false, "Unknown dungeon treasure vault."
+	end
+	local nearTreasure, proximityMessage = validateDungeonObjectProximity(player, treasureObject, 18)
+	if not nearTreasure then
+		return false, proximityMessage
+	end
 
 	local uId = player.UserId
 	if not dungeon.bossDefeated[uId] then
