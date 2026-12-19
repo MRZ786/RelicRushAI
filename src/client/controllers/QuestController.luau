@@ -11,6 +11,7 @@ local RemoteRegistry = require(ReplicatedStorage:WaitForChild("RelicRush"):WaitF
 local SoundEffects = require(ReplicatedStorage:WaitForChild("RelicRush"):WaitForChild("audio"):WaitForChild("SoundEffects"))
 local UIComponents = require(script.Parent.Parent.ui.UIComponents)
 local HUDController = require(script.Parent.HUDController)
+local OnboardingController = require(script.Parent.OnboardingController)
 
 type PlayerProfile = CommonTypes.PlayerProfile
 type QuestDefinition = CommonTypes.QuestDefinition
@@ -57,6 +58,10 @@ function QuestController.Open(profile: PlayerProfile?)
 		activeDimmer = nil
 	end)
 	activeDimmer = dimmer
+	-- Step 8 completes only when the player actually opens the quest journal.
+	task.defer(function()
+		OnboardingController.AdvanceStep(8)
+	end)
 
 	dimmer.Destroying:Connect(function()
 		if activeDimmer == dimmer then
