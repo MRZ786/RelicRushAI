@@ -15,14 +15,34 @@ permissions:
 
 jobs:
   source-invariants:
-    name: Source structure and safety invariants
+    name: Source structure, safety, and Rojo build
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Run release-readiness guards
+
+      - name: Run release-readiness source guards
         run: python tools/validate_release_readiness.py
+
+      - name: Set up pinned Roblox toolchain
+        uses: CompeyDev/setup-rokit@v0.1.2
+        with:
+          version: "v1.1.0"
+
+      - name: Build Roblox place with Rojo
+        run: |
+          mkdir -p build
+          rojo build default.project.json --output build/RelicRush.rbxlx
+          test -s build/RelicRush.rbxlx
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RelicRush-Rojo-build
+          path: build/RelicRush.rbxlx
+          if-no-files-found: error
