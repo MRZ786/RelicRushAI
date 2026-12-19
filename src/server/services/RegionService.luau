@@ -110,6 +110,14 @@ function RegionService.TravelToRegion(player: Player, targetRegion: string): (bo
 	local profile = ProfileService.GetProfile(player)
 	if profile then
 		profile.unlockedRegions[targetRegion] = true
+
+		local InteractionService = require(script.Parent.InteractionService)
+		if targetRegion == "WhisperingWilds" or targetRegion == "ForgottenWilds" then
+			InteractionService.RecordTutorialMilestone(player, "tutorial_entered_wilds")
+		elseif targetRegion == "ForgottenMarket" and profile.discoveredLore["tutorial_entered_wilds"] then
+			InteractionService.RecordTutorialMilestone(player, "tutorial_returned_to_market")
+		end
+
 		EconomyService.SyncProfileToClient(player)
 
 		local questServiceModule = script.Parent:FindFirstChild("QuestService")
