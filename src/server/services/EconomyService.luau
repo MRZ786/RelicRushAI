@@ -181,11 +181,12 @@ function EconomyService.BuyShopItem(player: Player, itemId: string, idempotencyK
 		return false, "Profile unavailable."
 	end
 
-	if profile.currencies.Cash < shopItem.priceCash then
-		return false, string.format("Insufficient Cash (Cost: %d, You have: %d).", shopItem.priceCash, profile.currencies.Cash)
-	end
-
 	local success, message = TransactionService.Process(player, idempotencyKey, "BuyShopItem:" .. itemId, function()
+		-- The balance check must be inside the transaction operation. A check
+		-- before Process() can race with another purchase using a different key.
+		if profile.currencies.Cash < shopItem.priceCash then
+			return false, string.format("Insufficient Cash (Cost: %d, You have: %d).", shopItem.priceCash, profile.currencies.Cash), nil
+		end
 		profile.currencies.Cash -= shopItem.priceCash
 
 		-- If it's a decoration item, add to available placed/inventory
@@ -247,21 +248,7 @@ function EconomyService.Init()
 		return ProfileService.WaitForProfile(player, 30)
 	end
 
-	local tutFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.CompleteTutorialStep)
-	tutFn.OnServerInvoke = function(player: Player, step: any)
-		local profile = ProfileService.GetProfile(player)
-		if not profile then
-			return { success = false, message = "Profile unavailable." }
-		end
-		if type(step) == "number" and step > profile.tutorialStep then
-			profile.tutorialStep = step
-			if step >= 4 then
-				profile.completedTutorial = true
-			end
-			EconomyService.SyncProfileToClient(player)
-		end
-		return { success = true, tutorialStep = profile.tutorialStep, completedTutorial = profile.completedTutorial }
-	end
+	-- CompleteTutorialStep has one authoritative owner: InteractionService.
 end
 
 return EconomyService
