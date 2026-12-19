@@ -430,7 +430,7 @@ function BaseController.OpenBaseManager(profile: PlayerProfile, initialTab: stri
 		{ name = "Light", key = "light" },
 		{ name = "Defense", key = "defense" },
 		{ name = "Relic Slots", key = "plinths" },
-		{ name = "Style + Zones", key = "style" },
+		{ name = "Style", key = "style" },
 		{ name = "Manage", key = "manage" },
 	}
 
