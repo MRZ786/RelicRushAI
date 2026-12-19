@@ -101,13 +101,11 @@ local function createDefaultProfile(userId: number): PlayerProfile
 		claimedQuests = {},
 		discoveredLore = {},
 		discoveredCaches = {},
+		-- New players begin in the Market. The starter relic unlocks the Wilds.
 		unlockedRegions = {
 			["ForgottenMarket"] = true,
-			["ForgottenWilds"] = true,
 		},
-		unlockedZones = {
-			["ForgottenWilds"] = true,
-		},
+		unlockedZones = {},
 		rebirthData = {
 			rebirthCount = 0,
 			prestigeMultiplier = 1.0,
@@ -159,12 +157,16 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 		raw.baseData.lastIncomeTick = raw.baseData.lastIncomeTick or os.time()
 		raw.baseData.defenseRating = raw.baseData.defenseRating or 10
 
-		raw.unlockedZones = raw.unlockedZones or { ["ForgottenWilds"] = true }
+		raw.unlockedZones = raw.unlockedZones or {}
 		raw.rebirthData = raw.rebirthData or { rebirthCount = 0, prestigeMultiplier = 1.0, totalRebirthSpentCash = 0 }
 		raw.collectionMilestonesClaimed = raw.collectionMilestonesClaimed or {}
 	end
 
 	-- Ensure all sub-tables are populated
+	if not raw.unlockedRegions then
+		raw.unlockedRegions = { ["ForgottenMarket"] = true }
+	end
+	raw.unlockedRegions["ForgottenMarket"] = true
 	if not raw.baseData.slottedRelicIds then
 		raw.baseData.slottedRelicIds = {}
 		for i = 1, EconomyConfig.BASE_RELIC_SLOTS do
@@ -173,7 +175,7 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 	end
 	if raw.baseData.uncollectedTributeCash == nil then raw.baseData.uncollectedTributeCash = 0 end
 	if raw.baseData.uncollectedTributeShards == nil then raw.baseData.uncollectedTributeShards = 0 end
-	if not raw.unlockedZones then raw.unlockedZones = { ["ForgottenWilds"] = true } end
+	if not raw.unlockedZones then raw.unlockedZones = {} end
 	if not raw.rebirthData then raw.rebirthData = { rebirthCount = 0, prestigeMultiplier = 1.0, totalRebirthSpentCash = 0 } end
 	if not raw.collectionMilestonesClaimed then raw.collectionMilestonesClaimed = {} end
 
