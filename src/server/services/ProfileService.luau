@@ -92,16 +92,19 @@ local function initDataStore()
 	-- Read access alone is insufficient: verify that the exact write primitives
 	-- used by profile saves and session locking are available before admitting players.
 	local probeKey = "__write_probe_" .. HttpService:GenerateGUID(false)
-	local profileWriteSuccess, profileWriteError = pcall(function()
-		(result :: GlobalDataStore):SetAsync(probeKey, {
-			createdAt = os.time(),
-			jobId = game.JobId,
-		})
+	local profileWriteSuccess, profileWriteResult = pcall(function()
+		return (result :: GlobalDataStore):UpdateAsync(probeKey, function()
+			return {
+				createdAt = os.time(),
+				jobId = game.JobId,
+				probeToken = probeKey,
+			}
+		end)
 	end)
-	if not profileWriteSuccess then
+	if not profileWriteSuccess or type(profileWriteResult) ~= "table" or profileWriteResult.probeToken ~= probeKey then
 		error(string.format(
-			"[ProfileService] Production profile DataStore write probe failed (%s). Refusing to start.",
-			tostring(profileWriteError)
+			"[ProfileService] Production profile DataStore UpdateAsync probe failed (%s). Refusing to start.",
+			tostring(profileWriteResult)
 		), 0)
 	end
 	pcall(function()
@@ -204,9 +207,54 @@ local function renewSessionLock(userId: number, sessionToken: string): boolean
 	return success and type(result) == "table" and result.token == sessionToken
 end
 
+local function setProfileSessionFence(userId: number, sessionToken: string): boolean
+	local store = dataStore
+	if not store then
+		return false
+	end
+
+	local success, result = pcall(function()
+		return store:UpdateAsync(getSessionLockKey(userId), function(current)
+			local updated = if type(current) == "table" then table.clone(current) else {}
+			updated._sessionToken = sessionToken
+			return updated
+		end)
+	end)
+
+	return success and type(result) == "table" and result._sessionToken == sessionToken
+end
+
+local function clearProfileSessionFence(userId: number, sessionToken: string): boolean
+	local store = dataStore
+	if not store then
+		return false
+	end
+
+	local success, result = pcall(function()
+		return store:UpdateAsync(getSessionLockKey(userId), function(current)
+			if type(current) ~= "table" or current._sessionToken ~= sessionToken then
+				return nil
+			end
+
+			local updated = table.clone(current)
+			updated._sessionToken = nil
+			return updated
+		end)
+	end)
+
+	return success and type(result) == "table" and result._sessionToken == nil
+end
+
 local function releaseSessionLock(userId: number, sessionToken: string): boolean
 	local store = sessionStore
 	if not store then
+		return false
+	end
+
+	-- Clear the profile-store fencing token before releasing the lease. This keeps
+	-- any delayed writer from the old session from overwriting the next owner's data.
+	if not clearProfileSessionFence(userId, sessionToken) then
+		warn(string.format("[ProfileService] Could not clear the profile fencing token for UserId %d; keeping the lease until expiry.", userId))
 		return false
 	end
 
@@ -590,6 +638,13 @@ local function loadProfileInternal(player: Player): PlayerProfile
 		end
 	end
 	activeSessions[userId] = sessionToken
+	if not isMockMode and not setProfileSessionFence(userId, sessionToken) then
+		warn(string.format("[ProfileService] Could not set profile fencing token for %d; refusing to load an unprotected profile.", userId))
+		activeSessions[userId] = nil
+		releaseSessionLock(userId, sessionToken)
+		player:Kick("We couldn't safely open your saved data. Please rejoin.")
+		return createDefaultProfile(userId)
+	end
 
 	local rawData = nil
 	if isMockMode then
@@ -622,6 +677,12 @@ local function loadProfileInternal(player: Player): PlayerProfile
 			player:Kick("We couldn't safely load your saved data. No progress was changed. Please rejoin.")
 			return createDefaultProfile(userId)
 		end
+	end
+
+	-- Remove the internal fencing token before exposing the profile object to game code.
+	if type(rawData) == "table" and rawData._sessionToken ~= nil then
+		rawData = table.clone(rawData)
+		rawData._sessionToken = nil
 	end
 
 	-- A player can leave while DataStore reads yield. Never install or retain a
@@ -705,6 +766,9 @@ local function saveProfileInternal(player: Player): boolean
 			return false
 		end
 
+		local serializedProfile = serializeProfileForDataStore(profile)
+		serializedProfile._sessionToken = sessionToken
+
 		local attempts = 0
 		local success = false
 		local err = nil
@@ -712,7 +776,15 @@ local function saveProfileInternal(player: Player): boolean
 			attempts += 1
 			success, err = pcall(function()
 				local store = dataStore :: GlobalDataStore
-				store:SetAsync("player_" .. tostring(userId), serializeProfileForDataStore(profile))
+				local savedRecord = store:UpdateAsync("player_" .. tostring(userId), function(current)
+					if type(current) ~= "table" or current._sessionToken ~= sessionToken then
+						return nil
+					end
+					return serializedProfile
+				end)
+				if type(savedRecord) ~= "table" or savedRecord._sessionToken ~= sessionToken then
+					error("Profile write rejected because its fencing token is no longer current.")
+				end
 			end)
 			if not success and attempts < 3 then
 				task.wait(1.5 * attempts)
