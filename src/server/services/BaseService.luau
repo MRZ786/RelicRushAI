@@ -29,6 +29,7 @@ local BaseService = {}
 
 -- Plot allocations: [plotIndex] = Player.UserId
 local plotAssignments: { [number]: number } = {}
+local baseInitializationStarted: { [number]: boolean } = {}
 
 -- Active raid sessions: [infiltratorUserId] = RaidSessionState
 local activeRaids: { [number]: RaidSessionState } = {}
@@ -1879,6 +1880,11 @@ function BaseService.Init()
 	-- WorldBuilder runs after service initialization. Never allocate a plot before
 	-- all 20 static plot folders and their base infrastructure exist.
 	local function initializePlayerBase(player: Player)
+		if baseInitializationStarted[player.UserId] then
+			return
+		end
+		baseInitializationStarted[player.UserId] = true
+
 		task.spawn(function()
 			local profile = ProfileService.WaitForProfile(player, 30)
 			if not profile then
@@ -1964,6 +1970,7 @@ function BaseService.Init()
 	end
 
 	Players.PlayerRemoving:Connect(function(player)
+		baseInitializationStarted[player.UserId] = nil
 		BaseService.ReleasePlot(player)
 	end)
 
