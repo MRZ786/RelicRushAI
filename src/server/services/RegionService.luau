@@ -10,6 +10,7 @@ local NetworkUtil = require(game:GetService("ReplicatedStorage"):WaitForChild("R
 local RemoteRegistry = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("network"):WaitForChild("RemoteRegistry"))
 local ProfileService = require(script.Parent.ProfileService)
 local EconomyService = require(script.Parent.EconomyService)
+local InteractionService = require(script.Parent.InteractionService)
 
 export type RegionId = CommonTypes.RegionId
 
@@ -113,6 +114,9 @@ function RegionService.TravelToRegion(player: Player, targetRegion: string): (bo
 	local profile = ProfileService.GetProfile(player)
 	if profile then
 		profile.unlockedRegions[targetRegion] = true
+		if targetRegion == "ForgottenWilds" or targetRegion == "WhisperingWilds" then
+			InteractionService.RecordTutorialMilestone(player, 3, false)
+		end
 		EconomyService.SyncProfileToClient(player)
 
 		local questServiceModule = script.Parent:FindFirstChild("QuestService")
