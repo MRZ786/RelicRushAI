@@ -145,6 +145,29 @@ function ServerAuthorityContractTest.Run(): TestReport
 	check("Showcase changes reject callers without an owned profile", showcaseOk == false,
 		"A caller without a loaded profile changed the Sanctum display.")
 
+	local transactionRuns = 0
+	local firstTxOk = TransactionService.Process(
+		remoteOnlyPlayer,
+		"qa-idempotency-reuse",
+		"QA:FirstAction",
+		function()
+			transactionRuns += 1
+			return true, "First action completed.", nil
+		end
+	)
+	local collisionTxOk = TransactionService.Process(
+		remoteOnlyPlayer,
+		"qa-idempotency-reuse",
+		"QA:DifferentAction",
+		function()
+			transactionRuns += 1
+			return true, "Different action completed.", nil
+		end
+	)
+	check("Idempotency keys cannot be reused across actions",
+		firstTxOk == true and collisionTxOk == false and transactionRuns == 1,
+		"The same idempotency key executed two different actions.")
+
 	local decorationPurchaseOk = EconomyService.BuyShopItem(remoteOnlyPlayer, "decor_market_banner", "qa_decoration_purchase")
 	check("Merchant rejects base decorations", decorationPurchaseOk == false,
 		"A merchant purchase inserted an unplaced decoration into the profile.")
