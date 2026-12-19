@@ -95,7 +95,7 @@ function RegionService.TravelToRegion(player: Player, targetRegion: string): (bo
 	local canAccess, reason = RegionService.CanAccessRegion(player, targetRegion)
 	if not canAccess then
 		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notif:FireClient(player, "Gateway Sealed", reason, "Warning")
+		NetworkUtil.FireClient(notif, player, "Gateway Sealed", reason, "Warning")
 		return false, reason
 	end
 
@@ -123,7 +123,7 @@ function RegionService.TravelToRegion(player: Player, targetRegion: string): (bo
 	end
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(player, "Region Entered", "Traveled to " .. targetRegion .. "!", "Success")
+	NetworkUtil.FireClient(notif, player, "Region Entered", "Traveled to " .. targetRegion .. "!", "Success")
 
 	return true, "Traveled to " .. targetRegion
 end
