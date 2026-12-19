@@ -224,6 +224,18 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	local loadedProfile = ProfileService.LoadProfile(mockPlayer)
 	assertTest("Check 7: Profile Schema v3 Initialized ($500 Starting Cash)", loadedProfile.schemaVersion == 3 and loadedProfile.currencies.Cash >= 500 and loadedProfile.completedQuests ~= nil, "Schema v3 migration failure")
 
+	-- Check 7b: Tutorial completion cannot be forged by sending Step 9 directly.
+	local tutorialCashBefore = loadedProfile.currencies.Cash
+	local tutorialShardsBefore = loadedProfile.currencies.RelicShards
+	local forgedTutorialOk, _ = InteractionService.CompleteTutorialStep(mockPlayer, 9)
+	assertTest("Check 7b: Server-Verified Tutorial Completion Reward",
+		forgedTutorialOk == false
+			and loadedProfile.completedTutorial == false
+			and loadedProfile.tutorialStep == 0
+			and loadedProfile.currencies.Cash == tutorialCashBefore
+			and loadedProfile.currencies.RelicShards == tutorialShardsBefore,
+		"Fresh profile received tutorial completion progress or reward without completing objectives")
+
 	-- Check 8: Inventory Relic Addition & Unique GUIDs
 	local addOk, _, inst1 = InventoryService.AddRelic(mockPlayer, "relic_scavenger_compass")
 	local addOk2, _, inst2 = InventoryService.AddRelic(mockPlayer, "relic_merchants_eye")
