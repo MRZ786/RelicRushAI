@@ -37,6 +37,7 @@ end
 local HUB_SPAWN_POSITION = Vector3.new(0, 5, 52)
 local HEIST_SPAWN_POSITION = Vector3.new(500, 52, 445)
 local VAULT_PEDESTAL_POSITION = Vector3.new(500, 52, 552)
+local HEIST_SETUP_TIMEOUT_SECONDS = 180
 local EXTRACTION_POSITIONS = {
 	["exit_alpha"] = Vector3.new(500, 52, 425), -- Main gate exit
 	["exit_beta"] = Vector3.new(565, 52, 520),  -- Shadow drain exit
@@ -181,6 +182,19 @@ function HeistService.StartHeist(player: Player, heistId: string, chosenTool: st
 
 	local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.HeistStateChanged)
 	NetworkUtil.FireClient(stateEvent, player, session)
+
+	-- A single shared Chalice objective must not remain reserved indefinitely
+	-- when the owner never reaches it. The separate post-pickup extraction timer
+	-- still governs the 60-second escape window.
+	local scheduledSessionId = session.sessionId
+	task.delay(HEIST_SETUP_TIMEOUT_SECONDS, function()
+		local currentSession = activeSessions[player.UserId]
+		if currentSession and currentSession.sessionId == scheduledSessionId and not currentSession.objectiveSecured then
+			HeistService.AbortHeist(player, false)
+			local timeoutNotif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
+			NetworkUtil.FireClient(timeoutNotif, player, "Heist Abandoned", "The infiltration window expired before the chalice was secured. The outpost is available again.", "Warning")
+		end
+	end)
 
 	local notifEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
 	NetworkUtil.FireClient(notifEvent, player, "Heist Begun", "Infiltrate the vault and secure the Obsidian Chalice!", "Info")
