@@ -418,6 +418,22 @@ check(
     "A raider must leave the sanctum perimeter before collecting a siphoned haul.",
 )
 check(
+    "Raid no-session extraction cannot be used as a free teleport",
+    'return false, "No active raid session to extract from."' in base_service,
+    "The raid extraction remote must not teleport players who have no active raid.",
+)
+check(
+    "Heist no-session return requires a physical extraction beacon",
+    "Reach the extraction beacon to return" in heist_service
+    and "local returnPosition = EXTRACTION_POSITIONS[extractionPointId]" in heist_service,
+    "The heist return remote must not teleport inactive players from arbitrary locations.",
+)
+check(
+    "QA regression tests cover no-session teleport prevention",
+    "Check 1f: No-Session Exit Remotes Cannot Teleport From Anywhere" in tests,
+    "No-session raid/heist return behavior must be covered by the Studio regression suite.",
+)
+check(
     "Heist terminal override requires proximity to the physical desk",
     'FindFirstChild("SecurityConsoleDesk", true)' in heist_service
     and "Move closer to the security terminal" in heist_service,
