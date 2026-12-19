@@ -364,12 +364,7 @@ end
 function HeistService.ExtractHeist(player: Player, extractionPointId: string): (boolean, string, any)
 	local session = activeSessions[player.UserId]
 	if not session or session.phase == "Extracted" or session.phase == "Failed" then
-		-- Safe return for non-heist explorers or after-heist visitors
-		if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
-			local hrp = player.Character.HumanoidRootPart :: BasePart
-			hrp.CFrame = CFrame.new(HUB_SPAWN_POSITION + Vector3.new(0, 3, 0))
-		end
-		return true, "Returned safely to Forgotten Market.", nil
+		return false, "No active heist session to extract."
 	end
 
 	if not session.objectiveSecured then
