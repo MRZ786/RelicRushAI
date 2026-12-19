@@ -1832,30 +1832,78 @@ end
 
 function BaseService.Rebirth(player: Player): (boolean, string)
 	local profile = ProfileService.GetProfile(player)
-	if not profile then return false, "Profile unavailable." end
-
-	if profile.currencies.Cash < EconomyConfig.REBIRTH_MIN_CASH then
-		return false, string.format("Rebirth requires at least $%d Cash (You have: $%d).", EconomyConfig.REBIRTH_MIN_CASH, profile.currencies.Cash)
+	if not profile then
+		return false, "Profile unavailable."
 	end
 
-	local count = 0
-	for _, _ in pairs(profile.discoveredRelics) do count += 1 end
-	if count < EconomyConfig.REBIRTH_RELIC_REQUIREMENT then
-		return false, string.format("Rebirth requires discovering at least %d unique relics (Discovered: %d).", EconomyConfig.REBIRTH_RELIC_REQUIREMENT, count)
-	end
+	return TransactionService.Process(player, nil, "Rebirth", function()
+		local discoveredCount = 0
+		for _ in pairs(profile.discoveredRelics) do
+			discoveredCount += 1
+		end
 
-	profile.rebirthData.rebirthCount += 1
-	profile.rebirthData.prestigeMultiplier += EconomyConfig.REBIRTH_PRESTIGE_BONUS
-	profile.rebirthData.totalRebirthSpentCash += profile.currencies.Cash
+		if profile.currencies.Cash < EconomyConfig.REBIRTH_MIN_CASH then
+			return false, string.format(
+				"Rebirth requires at least $%d Cash (You have: $%d).",
+				EconomyConfig.REBIRTH_MIN_CASH,
+				profile.currencies.Cash
+			), nil
+		end
+		if discoveredCount < EconomyConfig.REBIRTH_RELIC_REQUIREMENT then
+			return false, string.format(
+				"Rebirth requires discovering at least %d unique relics (Discovered: %d).",
+				EconomyConfig.REBIRTH_RELIC_REQUIREMENT,
+				discoveredCount
+			), nil
+		end
 
-	profile.currencies.Cash = EconomyConfig.STARTING_CASH
-	profile.unlockedZones = { ["ForgottenWilds"] = true }
-	profile.unlockedRegions = { ["ForgottenMarket"] = true, ["ForgottenWilds"] = true }
+		-- Retained permanently: relics, refinements, vault contents, Codex,
+		-- lore/cache discoveries, collection milestones, architecture theme,
+		-- placed decorations, plinth slots, owned tools and prestige history.
+		profile.rebirthData.rebirthCount += 1
+		profile.rebirthData.prestigeMultiplier += EconomyConfig.REBIRTH_PRESTIGE_BONUS
+		profile.rebirthData.totalRebirthSpentCash += profile.currencies.Cash
 
-	EconomyService.SyncProfileToClient(player)
+		-- Reset exactly the progression advertised in the Rebirth confirmation.
+		profile.currencies.Cash = EconomyConfig.STARTING_CASH
+		profile.completedHeistsCount = 0
+		profile.baseData.tier = 1
+		profile.baseData.uncollectedTributeCash = 0
+		profile.baseData.uncollectedTributeShards = 0
+		profile.baseData.lastIncomeTick = os.time()
+		profile.unlockedZones = { ["ForgottenWilds"] = true }
+		profile.unlockedRegions = {
+			["ForgottenMarket"] = true,
+			["ForgottenWilds"] = true,
+		}
 
-	return true, string.format("Ascended through Rebirth #%d! Permanent +%d%% Prestige Income Multiplier active.",
-		profile.rebirthData.rebirthCount, math.floor(profile.rebirthData.prestigeMultiplier * 100 - 100))
+		-- Recalculate base defense for Tier 1 while preserving placed defenses.
+		local placedDefense = 0
+		for _, placed in ipairs(profile.baseData.placedObjects) do
+			local item = EconomyConfig.GetItem(placed.itemId)
+			if item and item.defenseValue then
+				placedDefense += item.defenseValue
+			end
+		end
+		profile.baseData.defenseRating = 10 + placedDefense
+
+		local plotIndex = profile.baseData.plotIndex or 1
+		BaseService.ApplyVisualUpgrade(plotIndex, 1)
+		BaseService.ApplyBaseTheme(plotIndex, profile.baseData.theme)
+		updateSignpostBillboard(plotIndex, player, profile)
+
+		local root = getCharacterRoot(player)
+		if root then
+			root.CFrame = CFrame.new(WorldCoordinates.RegionSpawns.ForgottenMarket + Vector3.new(0, 3, 0))
+		end
+
+		EconomyService.SyncProfileToClient(player)
+		return true, string.format(
+			"Ascended through Rebirth #%d! Your Sanctum and realm access reset; your relics and +%d%% prestige income remain permanent.",
+			profile.rebirthData.rebirthCount,
+			math.floor(profile.rebirthData.prestigeMultiplier * 100 - 100)
+		), profile.rebirthData
+	end)
 end
 
 -- =============================================================================
