@@ -232,7 +232,7 @@ function InteractionService.InteractNPC(player: Player, npcName: string): (boole
 		-- Ignis converts 10 Relic Shards into one real, persisted Smoke Capsule.
 		if profile.currencies.RelicShards < 10 then
 			notif:FireClient(player, "Alchemist Ignis", "Bring me 10 Relic Shards and I will prepare one Alchemical Smoke Capsule.", "Info")
-			return true, "Ignis requires 10 Relic Shards to prepare a Smoke Capsule.", nil
+			return false, "You need 10 Relic Shards to prepare a Smoke Capsule.", nil
 		end
 
 		profile.ownedTools = profile.ownedTools or {}
