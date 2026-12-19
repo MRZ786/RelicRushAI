@@ -16,6 +16,7 @@ local RemoteRegistry = require(ReplicatedStorage:WaitForChild("RelicRush"):WaitF
 
 local ProfileService = require(script.Parent.ProfileService)
 local EconomyService = require(script.Parent.EconomyService)
+local QuestService = require(script.Parent.QuestService)
 local InventoryService = require(script.Parent.InventoryService)
 local RegionService = require(script.Parent.RegionService)
 
@@ -454,18 +455,21 @@ function DungeonCombatService.ClaimDungeonTreasure(player: Player, dungeonId: st
 		EconomyService.AddCash(player, 150)
 		EconomyService.AddShards(player, 40)
 		InventoryService.AddRelic(player, "relic_shadow_talisman")
+		QuestService.EvaluateQuests(player)
 		return true, "Ancient Druid Sarcophagus unlocked! Awarded $150 Cash, 40 Shards, and Shadow Talisman!"
 
 	elseif dungeonId == "Dungeon_Ashen_Catacombs" then
 		EconomyService.AddCash(player, 220)
 		EconomyService.AddShards(player, 65)
 		InventoryService.AddRelic(player, "relic_merchants_eye")
+		QuestService.EvaluateQuests(player)
 		return true, "Imperial Praetor Sarcophagus opened! Awarded $220 Cash, 65 Shards, and Merchant's Eye!"
 
 	elseif dungeonId == "Dungeon_Hollow_Sanctum" then
 		EconomyService.AddCash(player, 350)
 		EconomyService.AddShards(player, 120)
 		InventoryService.AddRelic(player, "relic_hollow_crown")
+		QuestService.EvaluateQuests(player)
 		return true, "🌌 Reliquary of the Void opened! Awarded $350 Cash, 120 Shards, and The Hollow Crown!"
 	end
 
