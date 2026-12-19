@@ -210,13 +210,14 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		s1 == true and s2 == true and counter == 1 and d1 == 1 and d2 == 1,
 		string.format("Expected 1 execution, got %d", counter))
 
-	-- Check 7: Profile Persistence & Schema v4 Migration ($500 Starting Cash + Tool Inventory)
+	-- Check 7: Profile Persistence & Schema v5 Migration (Tool Charges + Tutorial Milestones)
 	local loadedProfile = ProfileService.LoadProfile(mockPlayer)
 	loadedProfile.toolInventory["tool_smoke_capsule"] = 1
-	assertTest("Check 7: Profile Schema v4 Initialized ($500 Starting Cash + Tool Inventory)",
-		loadedProfile.schemaVersion >= 4 and loadedProfile.currencies.Cash >= 500
-		and loadedProfile.completedQuests ~= nil and type(loadedProfile.toolInventory) == "table",
-		"Schema v4 migration or tool inventory initialization failed")
+	assertTest("Check 7: Profile Schema v5 Initialized (Tools + Tutorial Milestones)",
+		loadedProfile.schemaVersion >= 5 and loadedProfile.currencies.Cash >= 500
+		and loadedProfile.completedQuests ~= nil and type(loadedProfile.toolInventory) == "table"
+		and type(loadedProfile.tutorialMilestones) == "table",
+		"Schema v5 migration or persisted tutorial milestone initialization failed")
 
 	-- Check 8: Inventory Relic Addition & Unique GUIDs
 	local addOk, _, inst1 = InventoryService.AddRelic(mockPlayer, "relic_scavenger_compass")
@@ -343,6 +344,7 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		"Base Tier 3 upgrade did not generate Arcane Sanctuary visuals")
 
 	-- Check 23: Exploration Service & Lore Stele / Treasure Urn Authoritative Mechanics
+	local explorerRoot = { Position = Vector3.new(-82, 23, -53) }
 	local exploreMock = {
 		UserId = 99999903,
 		Name = "TestPlayer_Explorer",
@@ -350,7 +352,7 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		Character = {
 			FindFirstChild = function(self: any, name: string)
 				if name == "HumanoidRootPart" then
-					return { Position = Vector3.new(-82, 23, -53) }
+					return explorerRoot
 				end
 				return nil
 			end
@@ -379,6 +381,14 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	assertTest("Check 23d: Treasure Urn Index Bounds (Only 1 Through 3)",
 		invalidUrnHighOk == false and invalidUrnFractionalOk == false and expProfile.currencies.Cash == cashBeforeInvalidUrns,
 		"Invalid or fractional urn indexes generated currency")
+
+	explorerRoot.Position = Vector3.new(0, 12, 52)
+	local cashBeforeDistantUrn = expProfile.currencies.Cash
+	local distantUrnOk, _ = ExplorationService.LootTreasureUrn(exploreMock, 2)
+	assertTest("Check 23e: Treasure Urns Require Physical Proximity",
+		distantUrnOk == false and expProfile.currencies.Cash == cashBeforeDistantUrn,
+		"Remote treasure urn request awarded currency from outside the overlook")
+	explorerRoot.Position = Vector3.new(-82, 23, -53)
 
 	-- Check 24: All 6 Authoritative Relic 3D Models & Auras
 	local relicDefIds = {
@@ -741,16 +751,17 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		abortOk == true and preAbortInvCount == postAbortInvCount,
 		"Heist abort failed or damaged permanent inventory")
 
-	-- Check 48: Profile Schema V4 Invariants & Complete Data Contract
-	assertTest("Check 48: Profile Schema V4 Data Contract Verification",
+	-- Check 48: Profile Schema V5 Invariants & Complete Data Contract
+	assertTest("Check 48: Profile Schema V5 Data Contract Verification",
 		travProfile.schemaVersion >= 2
 		and travProfile.tutorialStep ~= nil
 		and type(travProfile.completedTutorial) == "boolean"
 		and type(travProfile.baseVaultStorage) == "table"
 		and type(travProfile.relicSynergies) == "table"
 		and type(travProfile.baseData.slottedRelicIds) == "table"
-		and type(travProfile.toolInventory) == "table",
-		"Profile Schema V4 contract missing required persistence fields")
+		and type(travProfile.toolInventory) == "table"
+		and type(travProfile.tutorialMilestones) == "table",
+		"Profile Schema V5 contract missing required persistence fields")
 
 	-- Check 49: Authoritative Onboarding Tutorial Step Synchronization
 	travProfile.tutorialStep = 4
@@ -1220,19 +1231,26 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		DisplayName = "Tutorial Tester",
 	} :: any
 	local tutProfile = ProfileService.LoadProfile(tutMockPlayer)
+	local jumpAheadTutorialOk = InteractionService.CompleteTutorialStep(tutMockPlayer, 9)
+	local jumpAheadBlocked = jumpAheadTutorialOk == false and tutProfile.tutorialStep == 0
+	InteractionService.RecordTutorialMilestone(tutMockPlayer, 1, false)
 	local step1Ok, _ = InteractionService.CompleteTutorialStep(tutMockPlayer, 1)
+	InteractionService.RecordTutorialMilestone(tutMockPlayer, 2, false)
 	local step2Ok, _ = InteractionService.CompleteTutorialStep(tutMockPlayer, 2)
+	InteractionService.RecordTutorialMilestone(tutMockPlayer, 3, false)
 	local step3Ok, _ = InteractionService.CompleteTutorialStep(tutMockPlayer, 3)
-	assertTest("Check 78: 9-Step Tutorial Progression & Server Step Saving",
-		step1Ok == true and step2Ok == true and step3Ok == true and tutProfile.tutorialStep == 3 and tutProfile.completedTutorial == false,
-		"Tutorial steps failed to advance or persist on server")
+	assertTest("Check 78: Server-Verified Sequential 9-Step Tutorial Progression",
+		jumpAheadBlocked and step1Ok == true and step2Ok == true and step3Ok == true
+		and tutProfile.tutorialStep == 3 and tutProfile.completedTutorial == false,
+		"Tutorial accepted a jump-ahead or failed to commit the next server-recorded objective")
 
 	local invalidTutorialStepOk = InteractionService.CompleteTutorialStep(tutMockPlayer, 10)
 	local fractionalTutorialStepOk = InteractionService.CompleteTutorialStep(tutMockPlayer, 3.5)
-	assertTest("Check 78b: Tutorial Step Bounds (Integer 1 Through 9)",
-		invalidTutorialStepOk == false and fractionalTutorialStepOk == false
+	local unverifiedNextStepOk = InteractionService.CompleteTutorialStep(tutMockPlayer, 4)
+	assertTest("Check 78b: Tutorial Bounds and Unverified Objective Rejection",
+		invalidTutorialStepOk == false and fractionalTutorialStepOk == false and unverifiedNextStepOk == false
 		and tutProfile.tutorialStep == 3 and tutProfile.completedTutorial == false,
-		"Tutorial endpoint accepted an out-of-range or fractional step")
+		"Tutorial endpoint accepted an invalid or unverified step")
 
 	-- Check 79: Tutorial Skip & Onboarding Bonus Payout ($200 Cash, 25 Shards)
 	local preSkipCash = tutProfile.currencies.Cash
