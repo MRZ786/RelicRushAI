@@ -351,6 +351,27 @@ function InventoryService.DepositToVault(player: Player, instanceId: string): (b
 		InventoryService.UnequipRelic(player)
 	end
 
+	-- A relic cannot continue generating passive tribute after it moves into
+	-- vault storage. Clear every matching plinth slot and its physical display.
+	local plotFolder = nil
+	for slotIndex = 1, EconomyConfig.BASE_RELIC_SLOTS do
+		if profile.baseData.slottedRelicIds[slotIndex] == instanceId then
+			profile.baseData.slottedRelicIds[slotIndex] = nil
+			if not plotFolder then
+				local world = Workspace:FindFirstChild("RelicRushWorld")
+				local market = world and world:FindFirstChild("ForgottenMarket")
+				local district = market and market:FindFirstChild("BaseDistrict")
+				plotFolder = district and district:FindFirstChild("BasePlot_" .. tostring(profile.baseData.plotIndex))
+			end
+			local plinths = plotFolder and plotFolder:FindFirstChild("RelicPlinthsFolder")
+			local plinth = plinths and plinths:FindFirstChild("Plinth_" .. tostring(slotIndex))
+			local display = plinth and plinth:FindFirstChild("SlottedRelicDisplay")
+			if display then
+				display:Destroy()
+			end
+		end
+	end
+
 	table.remove(profile.inventory, targetIdx)
 	if not profile.baseVaultStorage then
 		profile.baseVaultStorage = {}
