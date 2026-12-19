@@ -27,6 +27,7 @@ local ProfileService = {}
 local activeProfiles: { [number]: PlayerProfile } = {}
 local activeSessions: { [number]: string } = {}
 local activePlayerRefs: { [number]: Player } = {}
+local loadingProfiles: { [number]: boolean } = {}
 local isMockMode = false
 
 -- Fallback in-memory store for Studio sessions where DataStore API is disabled
@@ -305,101 +306,135 @@ function ProfileService.LoadProfile(player: Player): PlayerProfile
 		activePlayerRefs[userId] = player
 		return existingProfile
 	end
-	if activeSessions[userId] then
-		error(string.format("[ProfileService] A profile load is already in progress for UserId %d.", userId))
+
+	-- PlayerAdded and the initial Players:GetPlayers() sweep can overlap.
+	-- Coalesce duplicate loads for the same user within this server.
+	if loadingProfiles[userId] then
+		local deadline = os.clock() + 30
+		while loadingProfiles[userId] and os.clock() < deadline do
+			task.wait(0.1)
+			existingProfile = activeProfiles[userId]
+			if existingProfile then
+				activePlayerRefs[userId] = player
+				return existingProfile
+			end
+		end
+		existingProfile = activeProfiles[userId]
+		if existingProfile then
+			activePlayerRefs[userId] = player
+			return existingProfile
+		end
+		error(string.format("[ProfileService] Timed out waiting for the in-progress profile load for UserId %d.", userId))
 	end
 
-	local sessionToken = HttpService:GenerateGUID(false)
-	local rawData: any = nil
+	if activeSessions[userId] then
+		error(string.format("[ProfileService] Session metadata exists without a loaded profile for UserId %d.", userId))
+	end
 
-	if isMockMode then
-		rawData = mockStore[tostring(userId)]
-	else
-		local store = dataStore
-		if not store then
-			error("[ProfileService] Persistent DataStore is unavailable; refusing to create a volatile profile.")
-		end
+	loadingProfiles[userId] = true
+	local ok, loadResult = pcall(function()
+		local sessionToken = HttpService:GenerateGUID(false)
+		local rawData: any = nil
 
-		local attempts = 0
-		local loadedRecord: any = nil
-		local lockDenied = false
-		local lastError: any = nil
+		if isMockMode then
+			rawData = mockStore[tostring(userId)]
+		else
+			local store = dataStore
+			if not store then
+				error("[ProfileService] Persistent DataStore is unavailable; refusing to create a volatile profile.")
+			end
 
-		while attempts < 3 and not loadedRecord and not lockDenied do
-			attempts += 1
-			local ok, result = pcall(function()
-				return store:UpdateAsync("player_" .. tostring(userId), function(current: any)
-					local now = os.time()
-					local nextRecord: any
+			local attempts = 0
+			local loadedRecord: any = nil
+			local lockDenied = false
+			local lastError: any = nil
 
-					if current == nil then
-						nextRecord = createDefaultProfile(userId)
-					elseif type(current) == "table" then
-						local currentToken = current._sessionToken
-						local currentExpiry = current._sessionExpiresAt
-						local lockIsActive = type(currentToken) == "string"
-							and currentToken ~= sessionToken
-							and (type(currentExpiry) ~= "number" or currentExpiry > now)
+			while attempts < 3 and not loadedRecord and not lockDenied do
+				attempts += 1
+				local requestOk, result = pcall(function()
+					return store:UpdateAsync("player_" .. tostring(userId), function(current: any)
+						local now = os.time()
+						local nextRecord: any
 
-						if lockIsActive then
-							lockDenied = true
+						if current == nil then
+							nextRecord = createDefaultProfile(userId)
+						elseif type(current) == "table" then
+							local currentToken = current._sessionToken
+							local currentExpiry = current._sessionExpiresAt
+							local lockIsActive = type(currentToken) == "string"
+								and currentToken ~= sessionToken
+								and (type(currentExpiry) ~= "number" or currentExpiry > now)
+
+							if lockIsActive then
+								return nil
+							end
+
+							nextRecord = table.clone(current)
+						else
+							-- A corrupt/non-table record must never be replaced with defaults.
 							return nil
 						end
 
-						nextRecord = table.clone(current)
-					else
-						-- A corrupt/non-table record must never be replaced with defaults.
-						lockDenied = true
-						return nil
-					end
-
-					nextRecord._sessionToken = sessionToken
-					nextRecord._sessionExpiresAt = now + SESSION_LOCK_DURATION
-					return nextRecord
+						nextRecord._sessionToken = sessionToken
+						nextRecord._sessionExpiresAt = now + SESSION_LOCK_DURATION
+						return nextRecord
+					end)
 				end)
-			end)
 
-			if ok then
-				loadedRecord = result
-				if not loadedRecord and not lockDenied then
-					lastError = "Profile update was cancelled without an active-session conflict."
+				if requestOk then
+					loadedRecord = result
+					if not loadedRecord then
+						lockDenied = true
+						lastError = "Profile session is already owned or the stored record is invalid."
+					end
+				else
+					lastError = result
 				end
-			else
-				lastError = result
+
+				if not loadedRecord and not lockDenied and attempts < 3 then
+					task.wait(1.5 * attempts)
+				end
 			end
 
-			if not loadedRecord and not lockDenied and attempts < 3 then
-				task.wait(1.5 * attempts)
+			if lockDenied then
+				error(string.format("[ProfileService] Could not acquire profile session for UserId %d: %s", userId, tostring(lastError)))
 			end
+			if not loadedRecord then
+				error(string.format("[ProfileService] Failed to load/lock profile for UserId %d after %d attempts: %s", userId, attempts, tostring(lastError)))
+			end
+			if loadedRecord._sessionToken ~= sessionToken then
+				error(string.format("[ProfileService] Session ownership verification failed for UserId %d.", userId))
+			end
+
+			rawData = table.clone(loadedRecord)
+			rawData._sessionToken = nil
+			rawData._sessionExpiresAt = nil
 		end
 
-		if lockDenied then
-			error(string.format("[ProfileService] Could not acquire profile session for UserId %d. Another server may own this profile, or the stored record is invalid.", userId))
-		end
-		if not loadedRecord then
-			error(string.format("[ProfileService] Failed to load/lock profile for UserId %d after %d attempts: %s", userId, attempts, tostring(lastError)))
-		end
-		if loadedRecord._sessionToken ~= sessionToken then
-			error(string.format("[ProfileService] Session ownership verification failed for UserId %d.", userId))
-		end
+		return {
+			sessionToken = sessionToken,
+			profile = migrateProfile(rawData, userId),
+		}
+	end)
 
-		rawData = table.clone(loadedRecord)
-		rawData._sessionToken = nil
-		rawData._sessionExpiresAt = nil
+	if not ok then
+		loadingProfiles[userId] = nil
+		error(loadResult)
 	end
 
-	local profile = migrateProfile(rawData, userId)
-	activeSessions[userId] = sessionToken
-	activeProfiles[userId] = profile
+	local result = loadResult :: { sessionToken: string, profile: PlayerProfile }
+	activeSessions[userId] = result.sessionToken
+	activeProfiles[userId] = result.profile
 	activePlayerRefs[userId] = player
+	loadingProfiles[userId] = nil
 
-	-- Process limited offline income from slotted relics.
-	processOfflineIncome(player, profile)
+	-- Process limited offline income after the profile is safely attached to this session.
+	processOfflineIncome(player, result.profile)
 
 	print(string.format("[ProfileService] Loaded profile for %s (UserId: %d, Cash: $%d, Items: %d, MockMode: %s)",
-		player.Name, userId, profile.currencies.Cash, #profile.inventory, tostring(isMockMode)))
+		player.Name, userId, result.profile.currencies.Cash, #result.profile.inventory, tostring(isMockMode)))
 
-	return profile
+	return result.profile
 end
 
 local function releaseSessionLock(userId: number, sessionToken: string): boolean
