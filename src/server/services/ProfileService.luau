@@ -248,6 +248,11 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 	end
 
 	local version = raw.schemaVersion or 0
+	-- Normalize containers before version-specific migrations so partial or older
+	-- records cannot cause nil-index errors during player admission.
+	if type(raw.currencies) ~= "table" then raw.currencies = {} end
+	if type(raw.inventory) ~= "table" then raw.inventory = {} end
+	if type(raw.baseData) ~= "table" then raw.baseData = {} end
 	if version < CURRENT_SCHEMA_VERSION then
 		raw.schemaVersion = CURRENT_SCHEMA_VERSION
 		
@@ -283,8 +288,15 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 		raw.collectionMilestonesClaimed = raw.collectionMilestonesClaimed or {}
 	end
 
-	-- Ensure all sub-tables are populated
-	if not raw.baseData.slottedRelicIds then
+	-- Ensure all sub-tables and required scalar fields are populated.
+	raw.currencies.Cash = tonumber(raw.currencies.Cash) or EconomyConfig.STARTING_CASH
+	raw.currencies.RelicShards = tonumber(raw.currencies.RelicShards) or EconomyConfig.STARTING_SHARDS
+	raw.baseData.plotId = raw.baseData.plotId or ("plot_" .. tostring(userId))
+	raw.baseData.plotIndex = tonumber(raw.baseData.plotIndex) or 1
+	raw.baseData.tier = tonumber(raw.baseData.tier) or 1
+	raw.baseData.placedObjects = if type(raw.baseData.placedObjects) == "table" then raw.baseData.placedObjects else {}
+	if type(raw.inventory) ~= "table" then raw.inventory = {} end
+	if type(raw.baseData.slottedRelicIds) ~= "table" then
 		raw.baseData.slottedRelicIds = {}
 		for i = 1, EconomyConfig.BASE_RELIC_SLOTS do
 			raw.baseData.slottedRelicIds[i] = nil
