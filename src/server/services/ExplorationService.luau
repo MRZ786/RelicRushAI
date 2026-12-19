@@ -350,6 +350,10 @@ function ExplorationService.HarvestRelicNode(player: Player, nodeId: string): (b
 		)
 	end
 
+	-- A successful excavation (including full-backpack salvage) advances onboarding.
+	local InteractionService = require(script.Parent.InteractionService)
+	InteractionService.RecordTutorialMilestone(player, "tutorial_excavated_relic")
+
 	-- Deplete node and set cooldown (75 seconds)
 	local cooldownDuration = 75
 	activeNodeCooldowns[nodeId] = now + cooldownDuration
