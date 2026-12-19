@@ -379,6 +379,27 @@ check(
     "Remote treasure urn requests must not award currency outside the overlook.",
 )
 check(
+    "NPC reward interactions require physical proximity",
+    "validateNPCProximity(player, npcName)" in interaction_service
+    and "npcModel:GetPivot().Position" in interaction_service
+    and "Move closer to %s to interact" in interaction_service,
+    "A forged NPC RemoteFunction call must not grant currency or shards from anywhere in the map.",
+)
+check(
+    "Showcase selection requires an owned inventory relic",
+    "ownedInInventory" in inventory_service
+    and "You can only showcase a relic currently in your inventory." in inventory_service
+    and "Check 59c: Showcase Relic Must Be Owned" in tests,
+    "A player must not set another player's or a fabricated relic ID as their showcase.",
+)
+check(
+    "Heist start requires proximity to Vance's physical briefing model",
+    "validateHeistBriefingProximity(player)" in heist_service
+    and 'FindFirstChild("NPC_VanceShadow")' in heist_service
+    and "Visit Vance the Shadow at the Market briefing table" in heist_service,
+    "A forged StartHeist RemoteFunction call must not teleport a player from across the world.",
+)
+check(
     "Tutorial progression has one authoritative RemoteFunction handler",
     interaction_service.count("NetworkUtil.GetFunction(RemoteRegistry.Functions.CompleteTutorialStep)") == 1
     and "RemoteRegistry.Functions.CompleteTutorialStep" not in economy_service
