@@ -325,6 +325,8 @@ local function createDefaultProfile(userId: number): PlayerProfile
 		},
 		tutorialStep = 0,
 		completedTutorial = false,
+		dailyQuestDay = math.floor(os.time() / 86400),
+		dailyRelicNodesHarvested = 0,
 		baseVaultStorage = {},
 		showcaseRelicId = nil,
 		relicSynergies = {},
@@ -426,6 +428,8 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 		raw.unlockedZones.ForgottenWilds = nil
 	end
 	if type(raw.completedTutorial) ~= "boolean" then raw.completedTutorial = false end
+	raw.dailyQuestDay = tonumber(raw.dailyQuestDay) or -1
+	raw.dailyRelicNodesHarvested = math.max(0, math.floor(tonumber(raw.dailyRelicNodesHarvested) or 0))
 	raw.completedHeistsCount = tonumber(raw.completedHeistsCount) or 0
 	raw.tutorialStep = math.clamp(tonumber(raw.tutorialStep) or 0, 0, 9)
 	raw.lastSavedTimestamp = tonumber(raw.lastSavedTimestamp) or os.time()
