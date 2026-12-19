@@ -55,12 +55,7 @@ function QuestService.EvaluateQuests(player: Player)
 		changed = true
 	end
 
-	-- Quest 5: Vault Tithe (Collected passive income at least once)
-	-- Verified via recordEvent or if cash exceeds starting + initial quest payouts
-	if profile.currencies.Cash > 600 and not profile.completedQuests["quest_tribute_tithe"] then
-		profile.completedQuests["quest_tribute_tithe"] = true
-		changed = true
-	end
+	-- Quest 5 is completed only by the server-validated income_collected event.
 
 	-- Quest 6: Fortify Sanctum (Base defense rating reaches 25+)
 	if (profile.baseData.defenseRating or 10) >= 25 and not profile.completedQuests["quest_fortify_defenses"] then
@@ -80,11 +75,7 @@ function QuestService.EvaluateQuests(player: Player)
 		changed = true
 	end
 
-	-- Quest 9: Coffer Breach & Escape (Breached and siphoned a rival coffer)
-	if profile.completedHeistsCount >= 2 and not profile.completedQuests["quest_vault_breach"] then
-		profile.completedQuests["quest_vault_breach"] = true
-		changed = true
-	end
+	-- Quest 9 is completed only by the successful raid_extracted event.
 
 	-- Quest 10: The Sunken Catacombs (Unlocked Sunken Vault)
 	if profile.unlockedZones and profile.unlockedZones["SunkenVault"] and not profile.completedQuests["quest_sunken_catacombs"] then
@@ -128,6 +119,8 @@ function QuestService.RecordEvent(player: Player, eventName: string)
 
 	if eventName == "income_collected" then
 		profile.completedQuests["quest_tribute_tithe"] = true
+		-- The repeatable tithe becomes claimable again after the next real collection.
+		profile.claimedQuests["repeatable_tribute_collect"] = nil
 		profile.completedQuests["repeatable_tribute_collect"] = true
 		local evt = NetworkUtil.GetEvent(RemoteRegistry.Events.QuestProgressUpdated)
 		evt:FireClient(player, profile.completedQuests, profile.claimedQuests)
