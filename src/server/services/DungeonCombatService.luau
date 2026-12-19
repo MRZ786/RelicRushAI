@@ -122,6 +122,81 @@ function DungeonCombatService.IsPlayerInPvPZone(position: Vector3): boolean
 		and position.Y >= PVP_CRUCIBLE_BOUNDS.minY and position.Y <= PVP_CRUCIBLE_BOUNDS.maxY
 end
 
+local DUNGEON_WORLD_TARGETS: { [string]: { zoneName: string, regionId: string, guardianName: string, rewardName: string } } = {
+	Dungeon_Wilds_Crypt = {
+		zoneName = "WhisperingWilds",
+		regionId = "WhisperingWilds",
+		guardianName = "Guardian_DruidGolem_Model",
+		rewardName = "DruidSarcophagus",
+	},
+	Dungeon_Ashen_Catacombs = {
+		zoneName = "EmpireDistrict",
+		regionId = "EmpireDistrict",
+		guardianName = "Guardian_PraetorCenturion_Model",
+		rewardName = "PraetorSarcophagus",
+	},
+	Dungeon_Hollow_Sanctum = {
+		zoneName = "HollowRealm",
+		regionId = "HollowRealm",
+		guardianName = "Guardian_VoidSentinel_Model",
+		rewardName = "SingularityReliquary",
+	},
+}
+
+local function getPlayerRoot(player: Player): BasePart?
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	return if root and root:IsA("BasePart") then root else nil
+end
+
+local function getDungeonTargetPosition(dungeonId: string, targetName: string): Vector3?
+	local targetInfo = DUNGEON_WORLD_TARGETS[dungeonId]
+	if not targetInfo then
+		return nil
+	end
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	local zone = world and world:FindFirstChild(targetInfo.zoneName)
+	local target = zone and zone:FindFirstChild(targetName, true)
+	if not target then
+		return nil
+	end
+	if target:IsA("BasePart") then
+		return target.Position
+	elseif target:IsA("Model") then
+		return target:GetPivot().Position
+	end
+	local part = target:FindFirstChildWhichIsA("BasePart", true)
+	return if part then part.Position else nil
+end
+
+local function validateDungeonAccess(player: Player, dungeonId: string): (boolean, string)
+	local targetInfo = DUNGEON_WORLD_TARGETS[dungeonId]
+	if not targetInfo then
+		return false, "Unknown dungeon complex."
+	end
+	local allowed, message = RegionService.CanAccessRegion(player, targetInfo.regionId)
+	if not allowed then
+		return false, message
+	end
+	return true, "Authorized."
+end
+
+local function validateDungeonProximity(player: Player, dungeonId: string, targetName: string, maxDistance: number): (boolean, string)
+	local root = getPlayerRoot(player)
+	if not root then
+		return false, "Character unavailable."
+	end
+	local targetPosition = getDungeonTargetPosition(dungeonId, targetName)
+	if not targetPosition then
+		return false, targetName .. " is unavailable."
+	end
+	local distance = (root.Position - targetPosition).Magnitude
+	if distance > maxDistance then
+		return false, string.format("Move closer to %s (Distance: %.1f studs).", targetName, distance)
+	end
+	return true, "Authorized."
+end
+
 -- =============================================================================
 -- PUZZLE INTERACTION LOGIC
 -- =============================================================================
@@ -129,6 +204,36 @@ function DungeonCombatService.InteractPuzzle(player: Player, dungeonId: string, 
 	local dungeon = DUNGEONS[dungeonId]
 	if not dungeon then
 		return false, "Unknown dungeon complex.", false
+	end
+
+	local allowed, accessMessage = validateDungeonAccess(player, dungeonId)
+	if not allowed then
+		return false, accessMessage, false
+	end
+
+	local targetName: string
+	if dungeonId == "Dungeon_Wilds_Crypt" then
+		if puzzleElement ~= "Earth" and puzzleElement ~= "Water" and puzzleElement ~= "Flora" and puzzleElement ~= "Sun" then
+			return false, "Invalid elemental rune.", false
+		end
+		targetName = "CryptRune_" .. puzzleElement
+	elseif dungeonId == "Dungeon_Ashen_Catacombs" then
+		local plateNum = tonumber(puzzleElement)
+		if not plateNum or plateNum % 1 ~= 0 or plateNum < 1 or plateNum > 3 then
+			return false, "Invalid pressure plate.", false
+		end
+		targetName = "PressurePlate_" .. tostring(plateNum)
+	else
+		local plateNum = tonumber(puzzleElement)
+		if not plateNum or plateNum % 1 ~= 0 or plateNum < 1 or plateNum > 4 then
+			return false, "Invalid astral light plate.", false
+		end
+		targetName = "AstralLightPlate" .. tostring(plateNum)
+	end
+
+	local nearPuzzle, proximityMessage = validateDungeonProximity(player, dungeonId, targetName, 18)
+	if not nearPuzzle then
+		return false, proximityMessage, false
 	end
 
 	local uId = player.UserId
@@ -238,7 +343,13 @@ function DungeonCombatService.PlayerAttack(player: Player, targetEntityId: strin
 	-- 1. Check if Target is a Dungeon Guardian
 	local guardian = GUARDIANS[targetEntityId]
 	if guardian and guardian.isAlive then
-		local dist = (hrp.Position - guardian.position).Magnitude
+		local allowed, accessMessage = validateDungeonAccess(player, guardian.dungeonId)
+		if not allowed then
+			return false, accessMessage, 0
+		end
+		local guardianModelName = DUNGEON_WORLD_TARGETS[guardian.dungeonId].guardianName
+		local targetPosition = getDungeonTargetPosition(guardian.dungeonId, guardianModelName) or guardian.position
+		local dist = (hrp.Position - targetPosition).Magnitude
 		if dist > 24 then
 			return false, "Target is out of attack range.", 0
 		end
@@ -316,6 +427,17 @@ end
 function DungeonCombatService.ClaimDungeonTreasure(player: Player, dungeonId: string): (boolean, string)
 	local dungeon = DUNGEONS[dungeonId]
 	if not dungeon then return false, "Unknown dungeon." end
+
+	local allowed, accessMessage = validateDungeonAccess(player, dungeonId)
+	if not allowed then
+		return false, accessMessage
+	end
+
+	local targetName = DUNGEON_WORLD_TARGETS[dungeonId].rewardName
+	local nearTreasure, proximityMessage = validateDungeonProximity(player, dungeonId, targetName, 18)
+	if not nearTreasure then
+		return false, proximityMessage
+	end
 
 	local uId = player.UserId
 	if not dungeon.bossDefeated[uId] then
