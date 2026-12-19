@@ -126,6 +126,8 @@ def main() -> None:
     server_init = (SRC / "server" / "init.server.luau").read_text(encoding="utf-8")
     if "Automated QA skipped on public production servers." not in server_init:
         fail("Automated QA is not guarded from public production servers.")
+    if "local qaEnabled = RunService:IsStudio()" not in server_init or "EnableRelicRushQA" in server_init:
+        fail("Mock-player QA must run only in Studio, never against live private-server DataStores.")
     if 'Workspace:SetAttribute("RelicRushServerReady", true)' not in server_init:
         fail("Server readiness flag is not set after successful startup.")
 
@@ -136,6 +138,12 @@ def main() -> None:
     inventory = (SRC / "server" / "services" / "InventoryService.luau").read_text(encoding="utf-8")
     if "RemoteRegistry.Events.ShowNotification" in inventory:
         fail("InventoryService references an unregistered ShowNotification event.")
+
+    region_source = (SRC / "server" / "services" / "RegionService.luau").read_text(encoding="utf-8")
+    if 'or profile.hasSelectedStarter then' in region_source:
+        fail("Starter relic selection must not grant the paid Sunken Vault region for free.")
+    if "Purchase permanent Sunken Vault access for $350" not in region_source:
+        fail("Sunken Vault purchase lock/message is missing.")
 
     interaction = (SRC / "server" / "services" / "InteractionService.luau").read_text(encoding="utf-8")
     if "validateNPCProximity(player, npcName)" not in interaction:
