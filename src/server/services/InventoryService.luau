@@ -440,13 +440,34 @@ function InventoryService.ClaimMilestoneReward(player: Player, milestoneId: stri
 end
 
 function InventoryService.Init()
-	-- Wire character spawning to re-apply active relic buffs
-	Players.PlayerAdded:Connect(function(player)
-		player.CharacterAdded:Connect(function(character)
+	-- CharacterAdded may fire before a slow DataStore profile load completes.
+	-- Wait for the authoritative profile before applying the equipped relic buff.
+	local function applyBuffsWhenReady(player: Player, character: Model)
+		task.spawn(function()
+			local profile = ProfileService.WaitForProfile(player, 30)
+			if not profile or not character.Parent or player.Character ~= character then
+				return
+			end
 			task.wait(0.2)
-			InventoryService.ApplyActiveBuffs(player, character)
+			if player.Character == character then
+				InventoryService.ApplyActiveBuffs(player, character)
+			end
 		end)
-	end)
+	end
+
+	local function bindPlayerCharacter(player: Player)
+		player.CharacterAdded:Connect(function(character)
+			applyBuffsWhenReady(player, character)
+		end)
+		if player.Character then
+			applyBuffsWhenReady(player, player.Character)
+		end
+	end
+
+	Players.PlayerAdded:Connect(bindPlayerCharacter)
+	for _, player in ipairs(Players:GetPlayers()) do
+		bindPlayerCharacter(player)
+	end
 
 	local equipFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.RequestEquipRelic)
 	equipFn.OnServerInvoke = function(player: Player, instanceId: any)
