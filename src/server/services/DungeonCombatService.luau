@@ -116,6 +116,122 @@ local PVP_CRUCIBLE_BOUNDS = {
 
 local playerPvPStates: { [number]: boolean } = {}
 
+local PUZZLE_PROMPT_NAMES: { [string]: { [string]: string } } = {
+	Dungeon_Wilds_Crypt = {
+		Earth = "CryptRune_Earth",
+		Water = "CryptRune_Water",
+		Flora = "CryptRune_Flora",
+		Sun = "CryptRune_Sun",
+	},
+	Dungeon_Ashen_Catacombs = {
+		["1"] = "PressurePlate_1",
+		["2"] = "PressurePlate_2",
+		["3"] = "PressurePlate_3",
+	},
+	Dungeon_Hollow_Sanctum = {
+		["1"] = "AstralLightPlate1",
+		["2"] = "AstralLightPlate2",
+		["3"] = "AstralLightPlate3",
+		["4"] = "AstralLightPlate4",
+	},
+}
+
+local DUNGEON_WORLD_FOLDERS: { [string]: string } = {
+	Dungeon_Wilds_Crypt = "WhisperingWilds",
+	Dungeon_Ashen_Catacombs = "EmpireDistrict",
+	Dungeon_Hollow_Sanctum = "HollowRealm",
+}
+
+local DUNGEON_REWARD_TARGETS: { [string]: string } = {
+	Dungeon_Wilds_Crypt = "DruidSarcophagus",
+	Dungeon_Ashen_Catacombs = "PraetorSarcophagus",
+	Dungeon_Hollow_Sanctum = "SingularityReliquary",
+}
+
+local function getPlayerRoot(player: Player): BasePart?
+	local character = player.Character
+	if not character then
+		return nil
+	end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if root and root:IsA("BasePart") and humanoid and humanoid.Health > 0 then
+		return root
+	end
+	return nil
+end
+
+local function isNearWorldPrompt(player: Player, target: Instance?): boolean
+	if not target then
+		return false
+	end
+	local root = getPlayerRoot(player)
+	if not root then
+		return false
+	end
+
+	local prompt = target:FindFirstChildWhichIsA("ProximityPrompt", true)
+	if not prompt or not prompt.Enabled then
+		return false
+	end
+
+	local parent = prompt.Parent
+	local targetPosition: Vector3
+	if parent and parent:IsA("Attachment") then
+		targetPosition = parent.WorldPosition
+	elseif parent and parent:IsA("BasePart") then
+		targetPosition = parent.Position
+	elseif parent and parent:IsA("Model") then
+		targetPosition = parent:GetPivot().Position
+	else
+		return false
+	end
+
+	return (root.Position - targetPosition).Magnitude <= prompt.MaxActivationDistance + 2
+end
+
+local function getDungeonFolder(dungeonId: string): Instance?
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	local folderName = DUNGEON_WORLD_FOLDERS[dungeonId]
+	return if world and folderName then world:FindFirstChild(folderName) else nil
+end
+
+local function hasDungeonAccess(player: Player, dungeonId: string): (boolean, string)
+	local dungeon = DUNGEONS[dungeonId]
+	if not dungeon then
+		return false, "Unknown dungeon complex."
+	end
+	return RegionService.CanAccessRegion(player, dungeon.zoneId)
+end
+
+local function storeDungeonRelicSafely(player: Player, profile: CommonTypes.PlayerProfile, relicId: string): (boolean, string)
+	local addOk, addMessage = InventoryService.AddRelic(player, relicId)
+	if addOk then
+		profile.discoveredRelics[relicId] = true
+		return true, ""
+	end
+
+	if string.find(addMessage, "Inventory is full", 1, true) then
+		local relicDef = RelicDefinitions.Get(relicId)
+		if not relicDef then
+			return false, "Relic definition is unavailable."
+		end
+		profile.baseVaultStorage = profile.baseVaultStorage or {}
+		table.insert(profile.baseVaultStorage, {
+			instanceId = game:GetService("HttpService"):GenerateGUID(false),
+			definitionId = relicId,
+			ownerId = player.UserId,
+			acquiredAt = os.time(),
+			upgradeLevel = 1,
+			isEquipped = false,
+		})
+		profile.discoveredRelics[relicId] = true
+		return true, "Inventory full; relic stored in your Sanctum Vault."
+	end
+
+	return false, addMessage
+end
+
 function DungeonCombatService.IsPlayerInPvPZone(position: Vector3): boolean
 	return position.X >= PVP_CRUCIBLE_BOUNDS.minX and position.X <= PVP_CRUCIBLE_BOUNDS.maxX
 		and position.Z >= PVP_CRUCIBLE_BOUNDS.minZ and position.Z <= PVP_CRUCIBLE_BOUNDS.maxZ
@@ -129,6 +245,21 @@ function DungeonCombatService.InteractPuzzle(player: Player, dungeonId: string, 
 	local dungeon = DUNGEONS[dungeonId]
 	if not dungeon then
 		return false, "Unknown dungeon complex.", false
+	end
+
+	local canAccess, accessMessage = hasDungeonAccess(player, dungeonId)
+	if not canAccess then
+		return false, accessMessage, false
+	end
+
+	local targetName = PUZZLE_PROMPT_NAMES[dungeonId] and PUZZLE_PROMPT_NAMES[dungeonId][puzzleElement]
+	if not targetName then
+		return false, "Invalid puzzle element for this dungeon.", false
+	end
+	local dungeonFolder = getDungeonFolder(dungeonId)
+	local puzzleTarget = dungeonFolder and dungeonFolder:FindFirstChild(targetName, true)
+	if not isNearWorldPrompt(player, puzzleTarget) then
+		return false, "Move beside the active rune or pressure plate to interact.", false
 	end
 
 	local uId = player.UserId
@@ -238,8 +369,20 @@ function DungeonCombatService.PlayerAttack(player: Player, targetEntityId: strin
 	-- 1. Check if Target is a Dungeon Guardian
 	local guardian = GUARDIANS[targetEntityId]
 	if guardian and guardian.isAlive then
+		local canAccess, accessMessage = hasDungeonAccess(player, guardian.dungeonId)
+		if not canAccess then
+			return false, accessMessage, 0
+		end
+
+		local worldFolder = getDungeonFolder(guardian.dungeonId)
+		local guardianModelName = "Guardian_" .. string.gsub(guardian.id, "^Guardian_", "") .. "_Model"
+		local guardianModel = worldFolder and worldFolder:FindFirstChild(guardianModelName)
+		if not isNearWorldPrompt(player, guardianModel) then
+			return false, "Move within the guardian's strike range before attacking.", 0
+		end
+
 		local dist = (hrp.Position - guardian.position).Magnitude
-		if dist > 24 then
+		if dist > 26 then
 			return false, "Target is out of attack range.", 0
 		end
 
@@ -285,7 +428,7 @@ function DungeonCombatService.PlayerAttack(player: Player, targetEntityId: strin
 
 			local pvpDamage = math.floor(attackDamage * 0.4) -- Balanced PvP damage scaling
 			local targetHum = targetChar:FindFirstChildOfClass("Humanoid")
-			if targetHum then
+			if targetHum and targetHum.Health > 0 then
 				targetHum:TakeDamage(pvpDamage)
 
 				local event = NetworkUtil.GetEvent(RemoteRegistry.Events.CombatDamageDealt)
@@ -315,39 +458,70 @@ end
 -- =============================================================================
 function DungeonCombatService.ClaimDungeonTreasure(player: Player, dungeonId: string): (boolean, string)
 	local dungeon = DUNGEONS[dungeonId]
-	if not dungeon then return false, "Unknown dungeon." end
+	if not dungeon then
+		return false, "Unknown dungeon."
+	end
 
-	local uId = player.UserId
-	if not dungeon.bossDefeated[uId] then
+	local canAccess, accessMessage = hasDungeonAccess(player, dungeonId)
+	if not canAccess then
+		return false, accessMessage
+	end
+
+	local userId = player.UserId
+	if not dungeon.bossDefeated[userId] then
 		return false, "The guardian seal remains active. Defeat the guardian to claim the vault."
 	end
 
 	local profile = ProfileService.GetProfile(player)
-	if not profile then return false, "Profile unavailable." end
-
-	-- Check cooldown or per-session claim
-	dungeon.bossDefeated[uId] = false -- Reset for repeat runs
-
-	if dungeonId == "Dungeon_Wilds_Crypt" then
-		EconomyService.AddCash(player, 150)
-		EconomyService.AddShards(player, 40)
-		InventoryService.AddRelic(player, "relic_shadow_talisman")
-		return true, "Ancient Druid Sarcophagus unlocked! Awarded $150 Cash, 40 Shards, and Shadow Talisman!"
-
-	elseif dungeonId == "Dungeon_Ashen_Catacombs" then
-		EconomyService.AddCash(player, 220)
-		EconomyService.AddShards(player, 65)
-		InventoryService.AddRelic(player, "relic_merchants_eye")
-		return true, "Imperial Praetor Sarcophagus opened! Awarded $220 Cash, 65 Shards, and Merchant's Eye!"
-
-	elseif dungeonId == "Dungeon_Hollow_Sanctum" then
-		EconomyService.AddCash(player, 350)
-		EconomyService.AddShards(player, 120)
-		InventoryService.AddRelic(player, "relic_hollow_crown")
-		return true, "🌌 Reliquary of the Void opened! Awarded $350 Cash, 120 Shards, and The Hollow Crown!"
+	if not profile then
+		return false, "Profile unavailable."
 	end
 
-	return false, "Invalid vault claim."
+	local worldFolder = getDungeonFolder(dungeonId)
+	local targetName = DUNGEON_REWARD_TARGETS[dungeonId]
+	local rewardTarget = worldFolder and targetName and worldFolder:FindFirstChild(targetName, true)
+	if not isNearWorldPrompt(player, rewardTarget) then
+		return false, "Stand beside the unlocked dungeon sarcophagus or reliquary to claim its treasure."
+	end
+
+	local rewardRelicId: string
+	local rewardCash: number
+	local rewardShards: number
+	local rewardMessage: string
+
+	if dungeonId == "Dungeon_Wilds_Crypt" then
+		rewardRelicId = "relic_shadow_talisman"
+		rewardCash = 150
+		rewardShards = 40
+		rewardMessage = "Ancient Druid Sarcophagus opened! Awarded $150 Cash, 40 Shards, and Shadow Talisman!"
+	elseif dungeonId == "Dungeon_Ashen_Catacombs" then
+		rewardRelicId = "relic_merchants_eye"
+		rewardCash = 220
+		rewardShards = 65
+		rewardMessage = "Imperial Praetor Sarcophagus opened! Awarded $220 Cash, 65 Shards, and Merchant's Eye!"
+	elseif dungeonId == "Dungeon_Hollow_Sanctum" then
+		rewardRelicId = "relic_hollow_crown"
+		rewardCash = 350
+		rewardShards = 120
+		rewardMessage = "🌌 Reliquary of the Void opened! Awarded $350 Cash, 120 Shards, and The Hollow Crown!"
+	else
+		return false, "Invalid vault claim."
+	end
+
+	local grantOk, grantMessage = storeDungeonRelicSafely(player, profile, rewardRelicId)
+	if not grantOk then
+		return false, "Dungeon relic reward failed: " .. grantMessage
+	end
+
+	-- Consume the per-player claim only after the unique relic is safely stored.
+	dungeon.bossDefeated[userId] = false
+	profile.currencies.Cash += rewardCash
+	profile.currencies.RelicShards += rewardShards
+	EconomyService.SyncProfileToClient(player)
+
+	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
+	notif:FireClient(player, "Dungeon Vault Claimed", rewardMessage, "Success")
+	return true, rewardMessage
 end
 
 -- =============================================================================
