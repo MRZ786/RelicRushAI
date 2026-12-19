@@ -38,6 +38,18 @@ function RegionService.CanAccessRegion(player: Player, regionId: string): (boole
 		return true, "Authorized"
 	end
 
+	-- The starter bond is the sole prerequisite for the free Wilds region.
+	-- Apply this before consulting saved unlock aliases so stale/forged flags
+	-- cannot bypass the progression gate.
+	if regionId == "ForgottenWilds" or regionId == "WhisperingWilds" then
+		if not profile.hasSelectedStarter or #profile.inventory < 1 then
+			profile.unlockedZones.ForgottenWilds = nil
+			profile.unlockedRegions.ForgottenWilds = nil
+			profile.unlockedRegions.WhisperingWilds = nil
+			return false, "Locked: Bond with a starter relic from Elder Corvus first."
+		end
+	end
+
 	-- If already unlocked in profile, access is granted
 	if profile.unlockedRegions and profile.unlockedRegions[regionId] then
 		return true, "Authorized"
