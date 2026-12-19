@@ -720,29 +720,52 @@ function BaseService.UseRaidGadget(infiltrator: Player, gadgetItemId: string): (
 		return false, "No active raid infiltration session."
 	end
 
+	local gadgetDefinition = EconomyConfig.GetItem(gadgetItemId)
+	if not gadgetDefinition or gadgetDefinition.category ~= "Tool"
+		or (gadgetItemId ~= "tool_smoke_capsule" and gadgetItemId ~= "tool_lockpick_wire") then
+		return false, "Unknown raid gadget."
+	end
+
+	if gadgetItemId == "tool_smoke_capsule" then
+		if (session.smokeActiveUntil or 0) > os.time() then
+			return false, "Smoke is already active."
+		end
+		local character = infiltrator.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not root or not root:IsA("BasePart") then
+			return false, "Character unavailable."
+		end
+	elseif gadgetItemId == "tool_lockpick_wire" and session.bypassWireActive then
+		return false, "Bypass Wire is already active."
+	end
+
+	local consumed, consumeMessage = EconomyService.ConsumeOwnedItem(infiltrator, gadgetItemId)
+	if not consumed then
+		return false, consumeMessage
+	end
+
 	local now = os.time()
 	if gadgetItemId == "tool_smoke_capsule" then
 		session.smokeActiveUntil = now + 8
+		local root = infiltrator.Character and infiltrator.Character:FindFirstChild("HumanoidRootPart") :: BasePart
+		local smoke = Instance.new("Part")
+		smoke.Name = "SmokeCloud"
+		smoke.Size = Vector3.new(16, 6, 16)
+		smoke.CFrame = (root :: BasePart).CFrame
+		smoke.Color = Color3.fromRGB(80, 80, 95)
+		smoke.Material = Enum.Material.Smoke
+		smoke.Transparency = 0.5
+		smoke.Anchored = true
+		smoke.CanCollide = false
+		smoke.Parent = Workspace
+		task.delay(8, function()
+			if smoke.Parent then
+				smoke:Destroy()
+			end
+		end)
+
 		local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
 		NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
-
-		if infiltrator.Character and infiltrator.Character:FindFirstChild("HumanoidRootPart") then
-			local hrp = infiltrator.Character.HumanoidRootPart :: BasePart
-			local smoke = Instance.new("Part")
-			smoke.Name = "SmokeCloud"
-			smoke.Size = Vector3.new(16, 6, 16)
-			smoke.CFrame = hrp.CFrame
-			smoke.Color = Color3.fromRGB(80, 80, 95)
-			smoke.Material = Enum.Material.Smoke
-			smoke.Transparency = 0.5
-			smoke.Anchored = true
-			smoke.CanCollide = false
-			smoke.Parent = Workspace
-			task.delay(8, function()
-				if smoke then smoke:Destroy() end
-			end)
-		end
-
 		return true, "Smoke Capsule deployed! Sentry totems blinded for 8 seconds."
 	elseif gadgetItemId == "tool_lockpick_wire" then
 		session.bypassWireActive = true
