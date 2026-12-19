@@ -229,16 +229,27 @@ function InteractionService.InteractNPC(player: Player, npcName: string): (boole
 		end
 
 	elseif npcName == "NPC_AlchemistIgnis" or npcName == "Ignis" then
-		-- Alchemist brews volatile stealth smoke or elixir
-		if profile.currencies.RelicShards >= 10 then
-			profile.currencies.RelicShards -= 10
-			EconomyService.SyncProfileToClient(player)
-			notif:FireClient(player, "Alchemical Elixir Brewed", "Ignis infused a draught of shadow-essence for 10 Shards!", "Success")
-			return true, "Ignis brewed an alchemical draught (-10 Shards).", { brewed = true }
-		else
-			notif:FireClient(player, "Alchemist Ignis", "'Bring me 10 Relic Shards, seeker, and I shall distill you essence of the deep void.'", "Info")
-			return true, "Ignis requires 10 Relic Shards to distill an elixir.", nil
+		-- Ignis converts 10 Relic Shards into one real, persisted Smoke Capsule.
+		if profile.currencies.RelicShards < 10 then
+			notif:FireClient(player, "Alchemist Ignis", "Bring me 10 Relic Shards and I will prepare one Alchemical Smoke Capsule.", "Info")
+			return true, "Ignis requires 10 Relic Shards to prepare a Smoke Capsule.", nil
 		end
+
+		profile.ownedTools = profile.ownedTools or {}
+		profile.currencies.RelicShards -= 10
+		profile.ownedTools["tool_smoke_capsule"] = (profile.ownedTools["tool_smoke_capsule"] or 0) + 1
+		EconomyService.SyncProfileToClient(player)
+
+		notif:FireClient(
+			player,
+			"Smoke Capsule Prepared",
+			string.format("Ignis distilled one Alchemical Smoke Capsule. You now own %d.", profile.ownedTools["tool_smoke_capsule"]),
+			"Success"
+		)
+		return true, "One Alchemical Smoke Capsule added to your tactical supplies.", {
+			toolId = "tool_smoke_capsule",
+			ownedCount = profile.ownedTools["tool_smoke_capsule"],
+		}
 
 	elseif npcName == "NPC_TorvaldBlacksmith" or npcName == "Torvald" then
 		local firstTalk = not profile.discoveredLore["npc_torvald_forging"]
