@@ -95,7 +95,10 @@ function WorldCoordinateContractTest.Run(): TestReport
 			"Highway end does not meet the return portal.")
 		check("Emerald Highway reaches the forest floor", math.abs(highwayStart - forestWestEdge) <= POSITION_TOLERANCE,
 			"Highway does not reach the eastern edge of the forest floor.")
-		check("Emerald Highway remains level with the forest", math.abs(highway.Position.Y - (floor and floor.Position.Y + floor.Size.Y / 2 or highway.Position.Y)) <= 1,
+		local forestTopY = if floor and floor:IsA("BasePart")
+			then floor.Position.Y + floor.Size.Y / 2
+			else highway.Position.Y
+		check("Emerald Highway remains level with the forest", math.abs(highway.Position.Y - forestTopY) <= 1,
 			"Highway surface is not close to the forest surface.")
 	end
 
