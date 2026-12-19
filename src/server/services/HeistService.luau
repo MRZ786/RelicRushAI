@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 
 local CommonTypes = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("types"):WaitForChild("CommonTypes"))
 local HeistDefinitions = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("HeistDefinitions"))
+local EconomyConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("EconomyConfig"))
 local RelicDefinitions = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("RelicDefinitions"))
 local NetworkUtil = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("network"):WaitForChild("NetworkUtil"))
 local RemoteRegistry = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("network"):WaitForChild("RemoteRegistry"))
@@ -125,6 +126,17 @@ function HeistService.StartHeist(player: Player, heistId: string, chosenTool: st
 		return false, "Player profile unavailable.", nil
 	end
 
+	if chosenTool and chosenTool ~= "" then
+		local toolDefinition = EconomyConfig.GetItem(chosenTool)
+		if not toolDefinition or toolDefinition.category ~= "Tool"
+			or (chosenTool ~= "tool_smoke_capsule" and chosenTool ~= "tool_lockpick_wire") then
+			return false, "Invalid heist gadget selection.", nil
+		end
+		if (profile.ownedItems[chosenTool] or 0) < 1 then
+			return false, string.format("You need to own a %s before starting this heist.", toolDefinition.name), nil
+		end
+	end
+
 	local session: HeistSessionState = {
 		sessionId = HttpService:GenerateGUID(false),
 		heistId = heistId,
@@ -189,39 +201,60 @@ function HeistService.UseHeistTool(player: Player): (boolean, string)
 		return false, "No active heist session."
 	end
 
-	if not session.chosenTool or session.chosenTool == "" then
+	local toolId = session.chosenTool
+	if not toolId or toolId == "" then
 		return false, "No gadget equipped for this mission."
 	end
-
 	if session.toolUsed then
 		return false, "Gadget has already been deployed for this mission."
 	end
 
-	session.toolUsed = true
-	session.smokeActiveUntil = os.clock() + 10
-
-	if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
-		local hrp = player.Character.HumanoidRootPart :: BasePart
-		local smoke = Instance.new("Smoke")
-		smoke.Name = "AlchemicalSmoke"
-		smoke.Color = Color3.fromRGB(180, 210, 230)
-		smoke.Size = 6
-		smoke.RiseVelocity = 3
-		smoke.Parent = hrp
-		task.delay(10, function()
-			if smoke and smoke.Parent then
-				smoke:Destroy()
-			end
-		end)
+	local toolDefinition = EconomyConfig.GetItem(toolId)
+	if not toolDefinition or toolDefinition.category ~= "Tool" then
+		return false, "The equipped heist gadget is invalid."
 	end
 
+	local consumed, consumeMessage = EconomyService.ConsumeOwnedItem(player, toolId)
+	if not consumed then
+		return false, consumeMessage
+	end
+
+	session.toolUsed = true
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	NetworkUtil.FireClient(notif, player, "Smoke Capsule Deployed", "Lasers suppressed for 10 seconds!", "Success")
+	local resultMessage: string
+	if toolId == "tool_smoke_capsule" then
+		session.smokeActiveUntil = os.clock() + 10
+		local character = player.Character
+		local hrp = character and character:FindFirstChild("HumanoidRootPart")
+		if hrp and hrp:IsA("BasePart") then
+			local smoke = Instance.new("Smoke")
+			smoke.Name = "AlchemicalSmoke"
+			smoke.Color = Color3.fromRGB(180, 210, 230)
+			smoke.Size = 6
+			smoke.RiseVelocity = 3
+			smoke.Parent = hrp
+			task.delay(10, function()
+				if smoke.Parent then
+					smoke:Destroy()
+				end
+			end)
+		end
+		resultMessage = "Smoke Capsule deployed! Laser and sentry detection suppressed for 10 seconds."
+		NetworkUtil.FireClient(notif, player, "Smoke Capsule Deployed", resultMessage, "Success")
+	elseif toolId == "tool_lockpick_wire" then
+		session.lasersDisabledUntil = os.clock() + 20
+		resultMessage = "Bypass Wire deployed! Laser defenses disabled for 20 seconds."
+		NetworkUtil.FireClient(notif, player, "Bypass Wire Deployed", resultMessage, "Success")
+	else
+		session.toolUsed = false
+		EconomyService.GrantOwnedItem(player, toolId, 1)
+		return false, "This heist gadget is not supported."
+	end
 
 	local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.HeistStateChanged)
 	NetworkUtil.FireClient(stateEvent, player, session)
 
-	return true, "Smoke tool activated."
+	return true, resultMessage
 end
 
 function HeistService.TriggerAlarm(player: Player, amount: number, reason: string)
