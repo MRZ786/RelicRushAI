@@ -92,6 +92,10 @@ interaction_service = read("src/server/services/InteractionService.luau")
 base_service = read("src/server/services/BaseService.luau")
 inventory_service = read("src/server/services/InventoryService.luau")
 heist_service = read("src/server/services/HeistService.luau")
+region_service = read("src/server/services/RegionService.luau")
+onboarding_controller = read("src/client/controllers/OnboardingController.luau")
+quest_controller = read("src/client/controllers/QuestController.luau")
+client_init = read("src/client/init.client.luau")
 shop_controller = read("src/client/controllers/ShopController.luau")
 types_source = read("src/shared/types/CommonTypes.luau")
 base_service_source = base_service
@@ -320,6 +324,57 @@ check(
     not missing_handlers and not duplicate_handlers,
     "Missing handlers: " + ", ".join(missing_handlers)
     + "; duplicate handlers: " + ", ".join(duplicate_handlers),
+)
+check(
+    "Profile schema v5 persists tutorial objective milestones",
+    "tutorialMilestones: { [string]: boolean }" in types_source
+    and "CURRENT_SCHEMA_VERSION = 5" in profile
+    and "tutorialMilestones = {}" in profile
+    and 'if type(raw.tutorialMilestones) ~= "table" then raw.tutorialMilestones = {} end' in profile,
+    "Tutorial milestones must survive profile migration and reconnect.",
+)
+check(
+    "Tutorial server rejects skipped and unverified steps",
+    "stepNumber ~= savedStep + 1" in interaction_service
+    and 'profile.tutorialMilestones[tostring(stepNumber)] ~= true' in interaction_service
+    and "RecordTutorialMilestone" in interaction_service,
+    "A client must not grant the tutorial completion reward by requesting a later step.",
+)
+check(
+    "Onboarding UI resumes from saved milestones and commits steps sequentially",
+    "profile.tutorialMilestones[milestoneKey] == true" in onboarding_controller
+    and "newStep ~= lastSavedStep + 1" in onboarding_controller
+    and "return tutFn:InvokeServer(newStep)" in onboarding_controller,
+    "Tutorial progress must resume from the server profile and only commit the next objective.",
+)
+check(
+    "Quest journal open completes tutorial step 8",
+    "OnboardingController.AdvanceStep(8)" in quest_controller,
+    "The tutorial's quest-journal objective must connect to the actual journal-open action.",
+)
+check(
+    "Tutorial objective milestones are connected to authoritative gameplay events",
+    "RecordTutorialMilestone(player, 3, false)" in region_service
+    and "RecordTutorialMilestone(player, 4, false)" in exploration_service
+    and "RecordTutorialMilestone(player, 5)" in base_service
+    and "RecordTutorialMilestone(player, 6, false)" in base_service
+    and "RecordTutorialMilestone(player, 7, false)" in base_service
+    and "RecordTutorialMilestone(player, 9, false)" in base_service
+    and "RecordTutorialMilestone(player, 9, false)" in heist_service,
+    "Wilds travel, excavation, base return, relic slotting, tribute collection, and defense/heist actions must record objectives.",
+)
+check(
+    "World treasure urn prompts invoke the secure server loot request",
+    'prompt.Name == "Prompt_LootUrn"' in client_init
+    and "LootTreasureUrn" in client_init,
+    "Each of the three physical urn prompts must call the server validation function.",
+)
+check(
+    "Treasure urn reward requires physical proximity",
+    'FindFirstChild("TreasureUrn_" .. tostring(urnIndex))' in exploration_service
+    and "Move closer to the treasure urn" in exploration_service
+    and "Check 23e: Treasure Urns Require Physical Proximity" in tests,
+    "Remote treasure urn requests must not award currency outside the overlook.",
 )
 check(
     "Tutorial progression has one authoritative RemoteFunction handler",
