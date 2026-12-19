@@ -18,6 +18,9 @@ type PlayerProfile = CommonTypes.PlayerProfile
 type RelicInstance = CommonTypes.RelicInstance
 
 local DATASTORE_NAME = "RelicRush_PlayerData_v3"
+local SESSION_LOCK_STORE_NAME = "RelicRush_PlayerSessions_v1"
+local SESSION_LOCK_LEASE_SECONDS = 180
+local SESSION_LOCK_ATTEMPTS = 5
 local CURRENT_SCHEMA_VERSION = 3
 local AUTO_SAVE_INTERVAL = 60
 
@@ -30,13 +33,15 @@ local isMockMode = false
 -- Fallback in-memory store for Studio sessions where DataStore API is disabled
 local mockStore: { [string]: any } = {}
 local dataStore: GlobalDataStore? = nil
+local sessionStore: GlobalDataStore? = nil
 
 local function initDataStore()
 	-- Studio always uses an isolated mock store so automated tests never touch real player data.
 	if RunService:IsStudio() then
 		dataStore = nil
+		sessionStore = nil
 		isMockMode = true
-		print("[ProfileService] Studio session detected. Using isolated in-memory profiles; production DataStore is untouched.")
+		print("[ProfileService] Studio session detected. Using isolated in-memory profiles; production DataStores are untouched.")
 		return
 	end
 
@@ -44,28 +49,136 @@ local function initDataStore()
 	local success, result = pcall(function()
 		return DataStoreService:GetDataStore(DATASTORE_NAME)
 	end)
-
 	if not success or not result then
 		error(string.format(
-			"[ProfileService] Production DataStore could not be acquired (%s). Refusing to start with volatile player data.",
+			"[ProfileService] Production profile DataStore could not be acquired (%s). Refusing to start with volatile player data.",
 			tostring(result)
 		), 0)
 	end
 
-	local probeSuccess, probeError = pcall(function()
+	local sessionSuccess, sessionResult = pcall(function()
+		return DataStoreService:GetDataStore(SESSION_LOCK_STORE_NAME)
+	end)
+	if not sessionSuccess or not sessionResult then
+		error(string.format(
+			"[ProfileService] Production session-lock DataStore could not be acquired (%s). Refusing to start without cross-server session protection.",
+			tostring(sessionResult)
+		), 0)
+	end
+
+	local profileProbeSuccess, profileProbeError = pcall(function()
 		(result :: GlobalDataStore):GetAsync("__connectivity_probe__")
 	end)
-
-	if not probeSuccess then
+	if not profileProbeSuccess then
 		error(string.format(
-			"[ProfileService] Production DataStore connectivity probe failed (%s). Refusing to start with volatile player data.",
-			tostring(probeError)
+			"[ProfileService] Production profile DataStore connectivity probe failed (%s). Refusing to start with volatile player data.",
+			tostring(profileProbeError)
+		), 0)
+	end
+
+	local sessionProbeSuccess, sessionProbeError = pcall(function()
+		(sessionResult :: GlobalDataStore):GetAsync("__connectivity_probe__")
+	end)
+	if not sessionProbeSuccess then
+		error(string.format(
+			"[ProfileService] Production session-lock DataStore connectivity probe failed (%s). Refusing to start without cross-server session protection.",
+			tostring(sessionProbeError)
 		), 0)
 	end
 
 	dataStore = result :: GlobalDataStore
+	sessionStore = sessionResult :: GlobalDataStore
 	isMockMode = false
-	print("[ProfileService] Production DataStore successfully connected.")
+	print("[ProfileService] Production profile and session-lock DataStores successfully connected.")
+end
+
+local function getSessionLockKey(userId: number): string
+	return "player_" .. tostring(userId)
+end
+
+local function acquireSessionLock(userId: number, sessionToken: string): (boolean, string?)
+	local store = sessionStore
+	if not store then
+		return false, "Session-lock DataStore unavailable."
+	end
+
+	local lastError = "Another active session owns this profile."
+	for attempt = 1, SESSION_LOCK_ATTEMPTS do
+		local now = os.time()
+		local success, result = pcall(function()
+			return store:UpdateAsync(getSessionLockKey(userId), function(current)
+				if type(current) == "table"
+					and type(current.expiresAt) == "number"
+					and current.expiresAt > now
+					and current.token ~= sessionToken then
+					return nil
+				end
+
+				return {
+					token = sessionToken,
+					jobId = game.JobId,
+					expiresAt = now + SESSION_LOCK_LEASE_SECONDS,
+				}
+			end)
+		end)
+
+		if success and type(result) == "table" and result.token == sessionToken then
+			return true, nil
+		end
+		if not success then
+			lastError = tostring(result)
+		end
+
+		if attempt < SESSION_LOCK_ATTEMPTS then
+			task.wait(math.min(attempt * 1.5, 5))
+		end
+	end
+
+	return false, lastError
+end
+
+local function renewSessionLock(userId: number, sessionToken: string): boolean
+	local store = sessionStore
+	if not store then
+		return false
+	end
+
+	local now = os.time()
+	local success, result = pcall(function()
+		return store:UpdateAsync(getSessionLockKey(userId), function(current)
+			if type(current) ~= "table" or current.token ~= sessionToken then
+				return nil
+			end
+
+			return {
+				token = sessionToken,
+				jobId = game.JobId,
+				expiresAt = now + SESSION_LOCK_LEASE_SECONDS,
+			}
+		end)
+	end)
+
+	return success and type(result) == "table" and result.token == sessionToken
+end
+
+local function releaseSessionLock(userId: number, sessionToken: string): boolean
+	local store = sessionStore
+	if not store then
+		return false
+	end
+
+	local success, result = pcall(function()
+		return store:UpdateAsync(getSessionLockKey(userId), function(current)
+			if type(current) ~= "table" or current.token ~= sessionToken then
+				return nil
+			end
+			return nil
+		end)
+	end)
+
+	-- UpdateAsync returns nil both when the callback cancels and when it deletes the value.
+	-- A successful request is sufficient: the callback only deletes a matching owner token.
+	return success
 end
 
 local function createDefaultProfile(userId: number): PlayerProfile
@@ -299,7 +412,20 @@ end
 
 function ProfileService.LoadProfile(player: Player): PlayerProfile
 	local userId = player.UserId
+	local existingProfile = activeProfiles[userId]
+	if existingProfile then
+		return existingProfile
+	end
+
 	local sessionToken = HttpService:GenerateGUID(false)
+	if not isMockMode then
+		local acquired, lockError = acquireSessionLock(userId, sessionToken)
+		if not acquired then
+			warn(string.format("[ProfileService] Could not acquire session lock for %d: %s", userId, tostring(lockError)))
+				player:Kick("Your profile is already active in another server, or is temporarily locked. Please try again.")
+				return createDefaultProfile(userId)
+		end
+	end
 	activeSessions[userId] = sessionToken
 
 	local rawData = nil
@@ -327,6 +453,9 @@ function ProfileService.LoadProfile(player: Player): PlayerProfile
 			warn(string.format("[ProfileService] Failed to load data for player %d after 3 attempts: %s", userId, loadError))
 			-- Do not create and later save a blank profile over data that may still exist in DataStore.
 			activeSessions[userId] = nil
+			if not isMockMode then
+				releaseSessionLock(userId, sessionToken)
+			end
 			player:Kick("We couldn't safely load your saved data. No progress was changed. Please rejoin.")
 			return createDefaultProfile(userId)
 		end
@@ -358,6 +487,13 @@ function ProfileService.SaveProfile(player: Player): boolean
 		mockStore[tostring(userId)] = profile
 		return true
 	else
+		local sessionToken = activeSessions[userId]
+		if not sessionToken or not renewSessionLock(userId, sessionToken) then
+			warn(string.format("[ProfileService] Session lock was lost for %s. Refusing to overwrite another server's profile.", player.Name))
+			player:Kick("Your saved-data session expired. Please rejoin so your progress stays safe.")
+			return false
+		end
+
 		local attempts = 0
 		local success = false
 		local err = nil
@@ -382,7 +518,13 @@ end
 
 function ProfileService.UnloadProfile(player: Player)
 	local userId = player.UserId
-	ProfileService.SaveProfile(player)
+	local saved = ProfileService.SaveProfile(player)
+	local sessionToken = activeSessions[userId]
+	if saved and sessionToken and not isMockMode then
+		if not releaseSessionLock(userId, sessionToken) then
+			warn(string.format("[ProfileService] Failed to release session lock for %s; it will expire safely.", player.Name))
+		end
+	end
 	activeProfiles[userId] = nil
 	activeSessions[userId] = nil
 end
@@ -416,9 +558,9 @@ function ProfileService.Init()
 
 	-- Graceful server shutdown
 	game:BindToClose(function()
-		print("[ProfileService] Server shutting down, performing final save on all profiles...")
+		print("[ProfileService] Server shutting down, saving profiles and releasing session locks...")
 		for _, player in ipairs(Players:GetPlayers()) do
-			ProfileService.SaveProfile(player)
+			ProfileService.UnloadProfile(player)
 		end
 	end)
 end
