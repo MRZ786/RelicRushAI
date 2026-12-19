@@ -32,6 +32,23 @@ local function getRemotesFolder(): Folder
 	return remotesFolder :: Folder
 end
 
+function NetworkUtil.FireClient(remoteEvent: RemoteEvent, player: any, ...: any): boolean
+	-- Service logic is exercised with mock-player tables in the Studio QA runner.
+	-- Ignore client-only delivery for mocks; never pass non-Player values to Roblox's RemoteEvent API.
+	if not RunService:IsServer() then
+		return false
+	end
+	if typeof(player) ~= "Instance" or not player:IsA("Player") then
+		return false
+	end
+	if player.Parent ~= game:GetService("Players") then
+		return false
+	end
+
+	remoteEvent:FireClient(player, ...)
+	return true
+end
+
 function NetworkUtil.InitializeServer()
 	assert(RunService:IsServer(), "NetworkUtil.InitializeServer can only be called from server.")
 	local folder = getRemotesFolder()
