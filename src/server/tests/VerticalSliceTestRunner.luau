@@ -1512,7 +1512,25 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		and restoredPosition == Vector3.new(12.5, 3, -7.25),
 		"Base placement coordinates were not converted to/from a DataStore-safe x/y/z record")
 
-	-- Clean up mock allocations
+	-- Clean up mock allocations and verify plot reuse removes old player-owned content.
+	local custPlotIndex = custProfile.baseData.plotIndex
+	BaseService.ReleasePlot(custPlayer)
+	local custWorld = Workspace:FindFirstChild("RelicRushWorld")
+	local marketRoot = custWorld and custWorld:FindFirstChild("ForgottenMarket")
+	local baseDistrict = marketRoot and marketRoot:FindFirstChild("BaseDistrict")
+	local releasedPlot = baseDistrict and baseDistrict:FindFirstChild("BasePlot_" .. tostring(custPlotIndex))
+	local releasedPlaced = releasedPlot and releasedPlot:FindFirstChild("PlacedObjectsFolder")
+	local hasTierOneShelter = releasedPlot and releasedPlot:FindFirstChild("StarterShelterTier1") ~= nil
+	local hasTierTwoVisuals = releasedPlot and releasedPlot:FindFirstChild("WorkshopTier2Visuals") ~= nil
+	local hasTierThreeVisuals = releasedPlot and releasedPlot:FindFirstChild("SanctuaryTier3Visuals") ~= nil
+	assertTest("Check 102: Reused Base Plot Clears Previous Owner Content",
+		releasedPlot ~= nil
+		and (releasedPlaced == nil or #releasedPlaced:GetChildren() == 0)
+		and hasTierOneShelter == true
+		and hasTierTwoVisuals == false
+		and hasTierThreeVisuals == false,
+		"Released plot retained old placed objects or higher-tier architecture")
+
 	BaseService.ReleasePlot(mockPlayer)
 	BaseService.ClearQATestPlayers()
 	mockHrp:Destroy()
