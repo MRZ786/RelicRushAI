@@ -144,6 +144,12 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		mockClientSend == false,
 		"NetworkUtil attempted to send a RemoteEvent to a non-Player QA fixture")
 
+	local noRaidSessionExtracted = BaseService.ExtractRaid(mockPlayer)
+	local noHeistSessionExtracted = HeistService.ExtractHeist(mockPlayer, "exit_alpha")
+	assertTest("Check 1f: No-Session Exit Remotes Cannot Teleport From Anywhere",
+		noRaidSessionExtracted == false and noHeistSessionExtracted == false,
+		"A no-session raid/heist exit request must not teleport a player without reaching a physical exit")
+
 	-- Check 1e: Remote puzzle input cannot inject invalid plate indices.
 	local invalidAshenPlateOk = DungeonCombatService.InteractPuzzle(mockPlayer, "Dungeon_Ashen_Catacombs", "4")
 	local fractionalAshenPlateOk = DungeonCombatService.InteractPuzzle(mockPlayer, "Dungeon_Ashen_Catacombs", "1.5")
