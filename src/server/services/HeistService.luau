@@ -394,11 +394,22 @@ end
 function HeistService.ExtractHeist(player: Player, extractionPointId: string): (boolean, string, any)
 	local session = activeSessions[player.UserId]
 	if not session or session.phase == "Extracted" or session.phase == "Failed" then
-		-- Safe return for non-heist explorers or after-heist visitors
-		if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
-			local hrp = player.Character.HumanoidRootPart :: BasePart
-			hrp.CFrame = CFrame.new(HUB_SPAWN_POSITION + Vector3.new(0, 3, 0))
+		-- Non-heist visitors may use the exits as a return portal, but not from
+		-- arbitrary locations via a forged RemoteFunction invocation.
+		local returnPosition = EXTRACTION_POSITIONS[extractionPointId]
+		if not returnPosition then
+			return false, "Invalid extraction point ID: " .. tostring(extractionPointId), nil
 		end
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not root then
+			return false, "Character unavailable.", nil
+		end
+		local distance = (root.Position - returnPosition).Magnitude
+		if distance > 24 then
+			return false, string.format("Reach the extraction beacon to return (Distance: %.1f studs).", distance), nil
+		end
+		root.CFrame = CFrame.new(HUB_SPAWN_POSITION + Vector3.new(0, 3, 0))
 		return true, "Returned safely to Forgotten Market.", nil
 	end
 
