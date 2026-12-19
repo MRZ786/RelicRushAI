@@ -419,6 +419,13 @@ check(
     "Heists must reject forged/unowned gadgets and consume a charge when the gadget is deployed.",
 )
 check(
+    "Cosmetics are labelled preview-only until unlock/equip is implemented",
+    'UIComponents.CreateButton(row, "Preview"' in shop_controller
+    and "no cosmetic was unlocked" in shop_controller
+    and 'UIComponents.CreateButton(row, "Unlock"' not in shop_controller,
+    "The UI must not claim a cosmetic was purchased or equipped without a server-side unlock/equip flow.",
+)
+check(
     "Merchant and workshop separation has a runtime regression test",
     "Check 103: Merchant Tool Charges and Workshop-Only Base Items" in tests,
     "The shop purchase routing and stored tool charge behavior must be covered by Studio QA.",
