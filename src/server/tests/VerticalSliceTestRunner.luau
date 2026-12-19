@@ -1293,10 +1293,14 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 
 	-- Check 72: Gilded Decoy Coffer Detonation Trap
 	local decoyRaidOk, _, decoySession = BaseService.StartRaid(mockRaider, custPlayer.UserId)
+	local raiderAtDecoy = setMockAtPlotObject(mockRaider, custProfile, "DecoyChest")
 	local decoyTrapOk, _ = BaseService.TriggerDecoyTrap(mockRaider)
-	assertTest("Check 72: Gilded Decoy Coffer Trap Detonation (100% Alarm)",
-		decoyRaidOk == true and decoyTrapOk == true and decoySession.alarmLevel == 100,
-		"Decoy trap did not trigger or escalate alarm to 100%")
+	local duplicateDecoyTrapOk, _ = BaseService.TriggerDecoyTrap(mockRaider)
+	assertTest("Check 72: Target Decoy Proximity and Single Trigger (100% Alarm)",
+		decoyRaidOk == true and raiderAtDecoy and decoyTrapOk == true
+			and duplicateDecoyTrapOk == false and decoySession.alarmLevel == 100
+			and decoySession.decoyTriggered == true,
+		"Decoy trigger bypassed proximity, was reusable, or failed to escalate alarm")
 
 	-- Check 73: Raid gadgets reject unpaid calls and consume owned tool charges.
 	local unownedSmokeOk, _ = BaseService.UseRaidGadget(mockRaider, "tool_smoke_capsule")
