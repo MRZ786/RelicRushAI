@@ -52,6 +52,7 @@ function WorldBuilder.Build(heistService: any, explorationService: any?, regionS
 	end
 
 	local worldFolder = existing :: Folder
+	worldFolder:SetAttribute("WorldBuildComplete", false)
 
 	-- 3. Construct Region 1: Forgotten Market Hub & Base District
 	print("[WorldBuilder] Constructing Region 1: Atmospheric Forgotten Market Hub & Base District...")
@@ -493,6 +494,7 @@ function WorldBuilder.Build(heistService: any, explorationService: any?, regionS
 		end
 	end
 
+	worldFolder:SetAttribute("WorldBuildComplete", true)
 	print("[WorldBuilder] Full 5-Region World Construction Complete! All instances safely isolated inside Workspace.RelicRushWorld.")
 end
 
