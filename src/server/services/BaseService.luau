@@ -681,11 +681,32 @@ function BaseService.SiphonCoffer(infiltrator: Player): (boolean, string, number
 	return true, "Siphoned vault coffer successfully.", siphonedCash, siphonedShards
 end
 
-function BaseService.ExtractRaid(infiltrator: Player): (boolean, string)
+function BaseService.ExtractRaid(infiltrator: Player, abortRequested: boolean?): (boolean, string)
 	local session = activeRaids[infiltrator.UserId]
 	if not session then
 		return false, "No active raid session."
 	end
+	if abortRequested == true then
+		if session.phase ~= "Infiltrating" then
+			return false, "Once tribute is siphoned, escape through the perimeter ring instead of aborting."
+		end
+		local profile = ProfileService.GetProfile(infiltrator)
+		local root = getCharacterRoot(infiltrator)
+		if not profile or not root then
+			return false, "Your Sanctum or character is unavailable."
+		end
+
+		session.phase = "Aborted"
+		activeRaids[infiltrator.UserId] = nil
+		root.CFrame = CFrame.new(getPlotCenter(profile.baseData.plotIndex) + Vector3.new(0, 3, 0))
+
+		local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
+		raidStateEvent:FireClient(infiltrator, session)
+		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
+		notif:FireClient(infiltrator, "Raid Aborted", "You withdrew safely to your own Sanctum. No tribute was taken.", "Info")
+		return true, "Raid aborted; returned to your own Sanctum."
+	end
+
 	if session.phase ~= "CofferBreached" then
 		return false, "Breach the target coffer before extracting."
 	end
@@ -1791,8 +1812,11 @@ function BaseService.Init()
 	end
 
 	local extractRaidFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.ExtractRaid)
-	extractRaidFn.OnServerInvoke = function(player: Player)
-		local ok, msg = BaseService.ExtractRaid(player)
+	extractRaidFn.OnServerInvoke = function(player: Player, abortRequested: any)
+		if abortRequested ~= nil and type(abortRequested) ~= "boolean" then
+			return { success = false, message = "Invalid raid extraction option." }
+		end
+		local ok, msg = BaseService.ExtractRaid(player, abortRequested == true)
 		return { success = ok, message = msg }
 	end
 
