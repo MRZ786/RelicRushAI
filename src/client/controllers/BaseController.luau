@@ -430,6 +430,7 @@ function BaseController.OpenBaseManager(profile: PlayerProfile, initialTab: stri
 		{ name = "Light", key = "light" },
 		{ name = "Defense", key = "defense" },
 		{ name = "Relic Slots", key = "plinths" },
+		{ name = "Style + Zones", key = "style" },
 		{ name = "Manage", key = "manage" },
 	}
 
@@ -531,6 +532,158 @@ function BaseController.OpenBaseManager(profile: PlayerProfile, initialTab: stri
 			end
 
 			scroll.CanvasSize = UDim2.new(0, 0, 0, #profile.baseData.placedObjects * 60 + 10)
+
+		elseif tabKey == "style" then
+			--------------------------------------------------------------------
+			-- SANCTUM ARCHITECTURE THEMES & PERMANENT REGION UNLOCKS
+			--------------------------------------------------------------------
+			local intro = UIComponents.CreateLabel(
+				scroll,
+				"Customize your Sanctum and unlock distant regions. Theme changes are cosmetic; region unlocks are permanent and use your Cash balance.",
+				UDim2.new(1, -20, 0, 42),
+				UDim2.new(0, 10, 0, 4),
+				11,
+				theme.TextSecondary
+			)
+			intro.TextWrapped = true
+
+			local sectionY = 52
+			local themeHeader = UIComponents.CreateLabel(
+				scroll,
+				"ARCHITECTURE",
+				UDim2.new(1, -20, 0, 22),
+				UDim2.new(0, 10, 0, sectionY),
+				12,
+				theme.AccentGold
+			)
+			themeHeader.Font = Enum.Font.GothamBold
+			sectionY += 26
+
+			local themeKeys = {}
+			for themeId in pairs(EconomyConfig.BaseThemes) do
+				table.insert(themeKeys, themeId)
+			end
+			table.sort(themeKeys)
+
+			local activeTheme = profile.baseData.theme or "GothicFortress"
+			for _, themeId in ipairs(themeKeys) do
+				local themeDef = EconomyConfig.BaseThemes[themeId]
+				if themeDef then
+					local row = UIComponents.CreateRoundedFrame(
+						scroll,
+						UDim2.new(1, -8, 0, 56),
+						UDim2.new(0, 0, 0, sectionY),
+						theme.Surface,
+						6
+					)
+					local name = UIComponents.CreateLabel(
+						row,
+						themeDef.name,
+						UDim2.new(0.62, 0, 0, 21),
+						UDim2.new(0, 12, 0, 6),
+						12,
+						themeDef.accentColor
+					)
+					name.Font = Enum.Font.GothamBold
+					local description = UIComponents.CreateLabel(
+						row,
+						themeDef.description,
+						UDim2.new(0.62, 0, 0, 23),
+						UDim2.new(0, 12, 0, 29),
+						10,
+						theme.TextSecondary
+					)
+					description.TextWrapped = true
+
+					local isActive = activeTheme == themeId
+					local button = UIComponents.CreateButton(
+						row,
+						if isActive then "ACTIVE" else "Apply",
+						UDim2.new(0, 98, 0, 34),
+						UDim2.new(1, -110, 0.5, -17),
+						if isActive then Color3.fromRGB(65, 95, 72) else theme.AccentGold,
+						function()
+							if isActive then
+								return
+							end
+							local themeFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.RequestSetBaseTheme)
+							local result = themeFn:InvokeServer(themeId)
+							if result and result.success then
+								profile.baseData.theme = themeId
+								HUDController.ShowToast("Sanctum Restyled", result.message, "Success")
+								renderTabContent("style")
+							else
+								HUDController.ShowToast("Theme Change Failed", (result and result.message) or "Request failed.", "Warning")
+							end
+						end
+					)
+					button.TextSize = 11
+					sectionY += 62
+				end
+			end
+
+			sectionY += 10
+			local zoneHeader = UIComponents.CreateLabel(
+				scroll,
+				"PERMANENT REGION UNLOCKS",
+				UDim2.new(1, -20, 0, 22),
+				UDim2.new(0, 10, 0, sectionY),
+				12,
+				theme.AccentGold
+			)
+			zoneHeader.Font = Enum.Font.GothamBold
+			sectionY += 26
+
+			local zoneOptions = {
+				{ id = "ForgottenWilds", name = "Forgotten Wilds" },
+				{ id = "SunkenVault", name = "Sunken Vault" },
+				{ id = "AshenDomain", name = "Ashen Domain" },
+				{ id = "CelestialRift", name = "Celestial Rift" },
+			}
+			for _, zone in ipairs(zoneOptions) do
+				local cost = EconomyConfig.ZONE_UNLOCK_COSTS[zone.id] or 0
+				local isUnlocked = profile.unlockedZones[zone.id] == true or profile.unlockedRegions[zone.id] == true
+				local row = UIComponents.CreateRoundedFrame(
+					scroll,
+					UDim2.new(1, -8, 0, 48),
+					UDim2.new(0, 0, 0, sectionY),
+					theme.Surface,
+					6
+				)
+				local name = UIComponents.CreateLabel(
+					row,
+					zone.name,
+					UDim2.new(0.62, 0, 1, 0),
+					UDim2.new(0, 12, 0, 0),
+					12,
+					theme.TextPrimary
+				)
+				name.Font = Enum.Font.GothamBold
+
+				local button = UIComponents.CreateButton(
+					row,
+					if isUnlocked then "UNLOCKED" elseif cost == 0 then "Unlock FREE" else string.format("Unlock $%d", cost),
+					UDim2.new(0, 116, 0, 32),
+					UDim2.new(1, -128, 0.5, -16),
+					if isUnlocked then Color3.fromRGB(65, 95, 72) else theme.Card,
+					function()
+						if isUnlocked then
+							return
+						end
+						local unlockFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.RequestUnlockZone)
+						local result = unlockFn:InvokeServer(zone.id)
+						if result and result.success then
+							dimmer:Destroy()
+							HUDController.ShowToast("Region Unlocked", result.message, "Success")
+						else
+							HUDController.ShowToast("Unlock Failed", (result and result.message) or "Request failed.", "Warning")
+						end
+					end
+				)
+				button.TextSize = 11
+				sectionY += 54
+			end
+			scroll.CanvasSize = UDim2.new(0, 0, 0, sectionY + 12)
 
 		elseif tabKey == "plinths" then
 			-- Ten physical relic plinths. Slot/unslot requests are validated against
@@ -771,7 +924,7 @@ function BaseController.OpenBaseManager(profile: PlayerProfile, initialTab: stri
 	end
 
 	-- Create tab buttons
-	local tabWidth = 91
+	local tabWidth = 76
 	for i, cat in ipairs(categories) do
 		local btn = UIComponents.CreateButton(
 			tabContainer,
@@ -798,6 +951,7 @@ function BaseController.OpenBaseManager(profile: PlayerProfile, initialTab: stri
 		light = true,
 		defense = true,
 		plinths = true,
+		style = true,
 		manage = true,
 	}
 	if initialTab and validInitialTab[initialTab] then
