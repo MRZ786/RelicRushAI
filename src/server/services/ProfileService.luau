@@ -90,6 +90,7 @@ local function createDefaultProfile(userId: number): PlayerProfile
 			plotId = "plot_" .. tostring(userId),
 			plotIndex = 1,
 			tier = 1,
+			theme = "GothicFortress",
 			placedObjects = {},
 			slottedRelicIds = initialSlots,
 			uncollectedTributeCash = 0,
@@ -187,6 +188,11 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 	baseData.plotId = baseData.plotId or defaults.baseData.plotId
 	baseData.plotIndex = baseData.plotIndex or defaults.baseData.plotIndex
 	baseData.tier = baseData.tier or defaults.baseData.tier
+	if baseData.theme == nil then
+		baseData.theme = defaults.baseData.theme
+	elseif type(baseData.theme) ~= "string" then
+		error(string.format("[ProfileService] Invalid base theme for UserId %d.", userId))
+	end
 	baseData.placedObjects = ensureTableField(baseData, "placedObjects", defaults.baseData.placedObjects)
 	baseData.slottedRelicIds = ensureTableField(baseData, "slottedRelicIds", defaults.baseData.slottedRelicIds)
 	baseData.uncollectedTributeCash = baseData.uncollectedTributeCash or defaults.baseData.uncollectedTributeCash
