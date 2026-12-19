@@ -176,6 +176,12 @@ function EconomyService.BuyShopItem(player: Player, itemId: string, idempotencyK
 		return false, "Item does not exist in catalog."
 	end
 
+	-- Base decorations/defenses are purchased through the validated Sanctum
+	-- placement transaction. Only usable raid tools belong in Brimstone Bob's shop.
+	if shopItem.category ~= "Tool" then
+		return false, "Base decorations and defenses must be purchased through the Sanctum Workshop. This merchant currently sells raid tools only."
+	end
+
 	local profile = ProfileService.GetProfile(player)
 	if not profile then
 		return false, "Profile unavailable."
@@ -187,17 +193,9 @@ function EconomyService.BuyShopItem(player: Player, itemId: string, idempotencyK
 
 	local success, message = TransactionService.Process(player, idempotencyKey, "BuyShopItem:" .. itemId, function()
 		profile.currencies.Cash -= shopItem.priceCash
-
-		-- If it's a decoration item, add to available placed/inventory
-		if shopItem.category == "Decoration" then
-			-- Record as unlocked decoration in baseData
-			table.insert(profile.baseData.placedObjects, {
-				placementId = game:GetService("HttpService"):GenerateGUID(false),
-				itemId = itemId,
-				position = Vector3.new(0, 1, 0),
-				rotationY = 0,
-			})
-		end
+		profile.toolInventory = profile.toolInventory or {}
+		local ownedCount = profile.toolInventory[itemId] or 0
+		profile.toolInventory[itemId] = ownedCount + 1
 
 		EconomyService.SyncProfileToClient(player)
 		local questServiceModule = script.Parent:FindFirstChild("QuestService")
@@ -205,7 +203,7 @@ function EconomyService.BuyShopItem(player: Player, itemId: string, idempotencyK
 			local QuestService = require(questServiceModule :: ModuleScript) :: any
 			QuestService.RecordEvent(player, "item_purchased")
 		end
-		return true, string.format("Purchased %s for %d Cash.", shopItem.name, shopItem.priceCash), nil
+		return true, string.format("Purchased %s. Tool charges: %d.", shopItem.name, profile.toolInventory[itemId]), nil
 	end)
 
 	return success, message
