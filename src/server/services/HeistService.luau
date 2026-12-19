@@ -234,6 +234,13 @@ function HeistService.UseHeistTool(player: Player): (boolean, string)
 	if not profile then
 		return false, "Player profile unavailable."
 	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not root or not root:IsA("BasePart") or not humanoid or humanoid.Health <= 0 then
+		return false, "Your character must be alive before deploying a Smoke Capsule."
+	end
+
 	local ownedCount = profile.ownedTools["tool_smoke_capsule"] or 0
 	if ownedCount < 1 then
 		return false, "Your Smoke Capsule is no longer available."
