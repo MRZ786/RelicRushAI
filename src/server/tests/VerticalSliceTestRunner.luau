@@ -13,6 +13,7 @@ local MilestoneDefinitions = require(ReplicatedStorage:WaitForChild("RelicRush")
 local EconomyConfig = require(ReplicatedStorage:WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("EconomyConfig"))
 local QuestDefinitions = require(ReplicatedStorage:WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("QuestDefinitions"))
 local RemoteRegistry = require(ReplicatedStorage:WaitForChild("RelicRush"):WaitForChild("network"):WaitForChild("RemoteRegistry"))
+local NetworkUtil = require(ReplicatedStorage:WaitForChild("RelicRush"):WaitForChild("network"):WaitForChild("NetworkUtil"))
 
 local TransactionService = require(script.Parent.Parent.services.TransactionService)
 local BaseService = require(script.Parent.Parent.services.BaseService)
@@ -123,6 +124,13 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	assertTest("Check 1c: Every RemoteFunction Has a Server Handler",
 		allFunctionHandlersWired,
 		"One or more registered RemoteFunctions have no OnServerInvoke handler")
+
+	-- Check 1d: Synthetic QA players never reach RemoteEvent:FireClient.
+	local qaNotification = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
+	local mockClientSend = NetworkUtil.FireClient(qaNotification, mockPlayer, "QA", "Synthetic event", "Info")
+	assertTest("Check 1d: Synthetic QA Event Dispatch Is Safely Suppressed",
+		mockClientSend == false,
+		"NetworkUtil attempted to send a RemoteEvent to a non-Player QA fixture")
 
 	-- Check 2: Starter Relics Validation
 	local starterCount = #RelicDefinitions.StarterRelicIds
