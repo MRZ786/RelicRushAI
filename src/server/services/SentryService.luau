@@ -14,6 +14,7 @@ local RemoteRegistry = require(game:GetService("ReplicatedStorage"):WaitForChild
 
 local HeistService = require(script.Parent.HeistService)
 local ProfileService = require(script.Parent.ProfileService)
+local WorldCoordinates = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("WorldCoordinates"))
 
 export type SentryState = "Patrol" | "Suspicious" | "Alerted" | "Investigating"
 
@@ -333,15 +334,12 @@ function SentryService.SpawnOutpostSentries()
 	table.clear(activeSentries)
 
 	-- Sentry 1: Courtyard Patrol
+	local vaultSentries = WorldCoordinates.SunkenVault.Sentries
 	local s1 = spawnSentryModel({
 		id = "Courtyard_1",
 		name = "Courtyard Warden",
-		initialPos = Vector3.new(500, 52, 440),
-		waypoints = {
-			Vector3.new(500, 52, 435),
-			Vector3.new(518, 52, 452),
-			Vector3.new(482, 52, 452),
-		},
+		initialPos = vaultSentries.Courtyard.initialPos,
+		waypoints = vaultSentries.Courtyard.waypoints,
 		armorCol = Color3.fromRGB(48, 50, 56),
 	})
 	activeSentries[s1.id] = s1
@@ -350,11 +348,8 @@ function SentryService.SpawnOutpostSentries()
 	local s2 = spawnSentryModel({
 		id = "Corridor_2",
 		name = "Corridor Sentry",
-		initialPos = Vector3.new(500, 52, 480),
-		waypoints = {
-			Vector3.new(500, 52, 475),
-			Vector3.new(500, 52, 515),
-		},
+		initialPos = vaultSentries.Corridor.initialPos,
+		waypoints = vaultSentries.Corridor.waypoints,
 		armorCol = Color3.fromRGB(38, 40, 46),
 	})
 	activeSentries[s2.id] = s2
@@ -363,11 +358,8 @@ function SentryService.SpawnOutpostSentries()
 	local s3 = spawnSentryModel({
 		id = "Vault_3",
 		name = "Vault Praetorian",
-		initialPos = Vector3.new(488, 52, 535),
-		waypoints = {
-			Vector3.new(488, 52, 535),
-			Vector3.new(512, 52, 535),
-		},
+		initialPos = vaultSentries.Vault.initialPos,
+		waypoints = vaultSentries.Vault.waypoints,
 		armorCol = Color3.fromRGB(30, 32, 38),
 	})
 	activeSentries[s3.id] = s3
