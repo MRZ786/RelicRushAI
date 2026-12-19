@@ -222,7 +222,7 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 
 	-- Check 7: Profile Persistence & Schema v3 Migration ($500 Starting Cash)
 	local loadedProfile = ProfileService.LoadProfile(mockPlayer)
-	assertTest("Check 7: Profile Schema v4 Initialized ($500 Starting Cash)", loadedProfile.schemaVersion == 4 and loadedProfile.currencies.Cash >= 500 and loadedProfile.completedQuests ~= nil, "Schema v4 migration failure")
+	assertTest("Check 7: Profile Schema v5 Initialized ($500 Starting Cash)", loadedProfile.schemaVersion == 5 and loadedProfile.currencies.Cash >= 500 and loadedProfile.completedQuests ~= nil, "Schema v5 migration failure")
 
 	-- Check 7b: Tutorial completion cannot be forged by sending Step 9 directly.
 	local tutorialCashBefore = loadedProfile.currencies.Cash
@@ -257,15 +257,22 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		assertTest("Check 10: Relic Sale Currency Invariant", sellOk == true and loadedProfile.currencies.Cash > initialCash, "Sale failed or balance unchanged")
 	end
 
-	-- Check 11: Shop Purchasing & Cash Sink Validation
+	-- Check 11: Purchased tool charges are persisted and usable.
 	local cashBeforeBuy = loadedProfile.currencies.Cash
+	local smokeChargesBefore = loadedProfile.ownedItems.tool_smoke_capsule or 0
 	local buyOk, _ = EconomyService.BuyShopItem(mockPlayer, "tool_smoke_capsule", "buy_key_001")
-	assertTest("Check 11: Shop Purchase Cash Deduction", buyOk == true and loadedProfile.currencies.Cash < cashBeforeBuy, "Purchase failed or cash not deducted")
+	assertTest("Check 11: Shop Purchase Adds One Owned Smoke Capsule",
+		buyOk == true and loadedProfile.currencies.Cash < cashBeforeBuy
+			and (loadedProfile.ownedItems.tool_smoke_capsule or 0) == smokeChargesBefore + 1,
+		"Shop purchase did not debit Cash and grant exactly one usable capsule")
 
-	-- Check 12: Insufficient Funds Rejection
+	-- Check 12: Insufficient Funds Rejection Does Not Grant a Tool.
 	loadedProfile.currencies.Cash = 5
+	local smokeChargesAfterFirstPurchase = loadedProfile.ownedItems.tool_smoke_capsule or 0
 	local brokeBuyOk, _ = EconomyService.BuyShopItem(mockPlayer, "tool_smoke_capsule", "buy_key_002")
-	assertTest("Check 12: Insufficient Funds Rejected", brokeBuyOk == false, "Allowed purchase with insufficient funds")
+	assertTest("Check 12: Insufficient Funds Rejected Without Tool Grant",
+		brokeBuyOk == false and (loadedProfile.ownedItems.tool_smoke_capsule or 0) == smokeChargesAfterFirstPurchase,
+		"Allowed purchase with insufficient funds or granted an unpaid tool")
 	loadedProfile.currencies.Cash = 500 -- Restore cash
 
 	-- Check 13: Quest Definitions Integrity
@@ -297,7 +304,10 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 
 	-- Check 16: Smoke Gadget Deployment & Alarm Suppression
 	local toolOk, _ = HeistService.UseHeistTool(mockPlayer)
-	assertTest("Check 16: Smoke Gadget Laser Suppression", toolOk == true and session ~= nil and session.toolUsed == true, "Smoke gadget failed")
+	assertTest("Check 16: Smoke Gadget Is Consumed on Heist Deployment",
+		toolOk == true and session ~= nil and session.toolUsed == true
+			and loadedProfile.ownedItems.tool_smoke_capsule == nil,
+		"Heist gadget did not consume the purchased capsule charge")
 
 	-- Check 17: Objective Theft & 60s Extraction Timer
 	local atChalice = setMockAtWorldObject(mockPlayer, "Relic_ObsidianChalice_Model")
@@ -635,10 +645,12 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	-- Ignis is a paid interaction: verify proximity and exact shard debit.
 	local travelerAtIgnis = setMockAtWorldObject(testTraveler, "NPC_AlchemistIgnis")
 	local ignisShardsBefore = travProfile.currencies.RelicShards
+	local ignisCapsulesBefore = travProfile.ownedItems.tool_smoke_capsule or 0
 	local ignisOk, _, ignisData = InteractionService.InteractNPC(testTraveler, "Ignis")
-	assertTest("Check 31b: Alchemist Ignis Proximity and 10-Shard Purchase",
+	assertTest("Check 31b: Alchemist Ignis Proximity, Shard Debit, and Capsule Grant",
 		travelerAtIgnis and ignisOk == true and ignisData ~= nil and ignisData.brewed == true
-		and travProfile.currencies.RelicShards == ignisShardsBefore - 10,
+		and travProfile.currencies.RelicShards == ignisShardsBefore - 10
+		and (travProfile.ownedItems.tool_smoke_capsule or 0) == ignisCapsulesBefore + 1,
 		"Ignis did not validate proximity or deduct the correct cost")
 
 	-- Check 32: Extended Regional Quest Progression & Rewards
@@ -1266,12 +1278,19 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		decoyRaidOk == true and decoyTrapOk == true and decoySession.alarmLevel == 100,
 		"Decoy trap did not trigger or escalate alarm to 100%")
 
-	-- Check 73: Raid Tactical Infiltration Gadgets (Smoke Capsule & Bypass Wire)
+	-- Check 73: Raid gadgets reject unpaid calls and consume owned tool charges.
+	local unownedSmokeOk, _ = BaseService.UseRaidGadget(mockRaider, "tool_smoke_capsule")
+	local boughtSmokeOk, _ = EconomyService.BuyShopItem(mockRaider, "tool_smoke_capsule", "qa_raid_smoke_buy")
+	local boughtWireOk, _ = EconomyService.BuyShopItem(mockRaider, "tool_lockpick_wire", "qa_raid_wire_buy")
 	local smokeOk, _ = BaseService.UseRaidGadget(mockRaider, "tool_smoke_capsule")
 	local wireOk, _ = BaseService.UseRaidGadget(mockRaider, "tool_lockpick_wire")
-	assertTest("Check 73: Raid Tactical Gadgets (Smoke Capsule & Bypass Wire)",
-		smokeOk == true and wireOk == true and decoySession.smokeActiveUntil > os.time() and decoySession.bypassWireActive == true,
-		"Raid gadgets failed to activate in active session")
+	local raidToolsConsumed = ProfileService.GetProfile(mockRaider).ownedItems.tool_smoke_capsule == nil
+		and ProfileService.GetProfile(mockRaider).ownedItems.tool_lockpick_wire == nil
+	assertTest("Check 73: Raid Gadgets Require and Consume Purchased Charges",
+		unownedSmokeOk == false and boughtSmokeOk == true and boughtWireOk == true
+			and smokeOk == true and wireOk == true and raidToolsConsumed
+			and decoySession.smokeActiveUntil > os.time() and decoySession.bypassWireActive == true,
+		"Raid gadget calls bypassed ownership, failed to consume a charge, or did not activate")
 
 	-- Check 74: Low-Risk Siphoning Invariant with Defense Rating Mitigation
 	custProfile.baseData.uncollectedTributeCash = 1000
