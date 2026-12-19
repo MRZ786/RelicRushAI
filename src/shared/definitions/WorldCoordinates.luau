@@ -82,6 +82,33 @@ local WorldCoordinates = {
 			},
 		},
 	},
+
+	AshenDomain = {
+		Center = Vector3.new(0, 10, -5000),
+		Entrance = Vector3.new(0, 12, -3000),
+		ReturnPortal = Vector3.new(0, 12.3, -2985),
+		HighwayCenter = Vector3.new(0, 10.8, -3940),
+		HighwaySize = Vector3.new(28, 1, 1910),
+		HighwayAngle = -math.atan2(2.6, 1910),
+		LoreStele = Vector3.new(0, 16.6, -4986),
+		TributeCache = Vector3.new(61, 12.8, -5000),
+		RelicNodes = {
+			Vector3.new(-8, 10.8, -4925),
+			Vector3.new(8, 10.8, -4955),
+			Vector3.new(-8, 10.8, -5045),
+			Vector3.new(8, 10.8, -5075),
+			Vector3.new(0, 10.8, -4910),
+		},
+		EmpireSentry = {
+			initialPos = Vector3.new(0, 12, -4965),
+			waypoints = {
+				Vector3.new(0, 12, -4965),
+				Vector3.new(16, 12, -4980),
+				Vector3.new(0, 12, -4995),
+				Vector3.new(-16, 12, -4980),
+			},
+		},
+	},
 }
 
 return WorldCoordinates
