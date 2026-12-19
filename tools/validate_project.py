@@ -146,8 +146,6 @@ def main() -> None:
         fail("Sunken Vault purchase lock/message is missing.")
     if 'if regionId == "ForgottenWilds" or regionId == "WhisperingWilds" then' not in region_source:
         fail("Forgotten Wilds must validate starter bond before saved unlock flags.")
-    if 'if zoneId == "ForgottenWilds" and (not profile.hasSelectedStarter' not in base:
-        fail("Zero-cost Zone Map requests can bypass the Forgotten Wilds starter gate.")
 
     interaction = (SRC / "server" / "services" / "InteractionService.luau").read_text(encoding="utf-8")
     if "validateNPCProximity(player, npcName)" not in interaction:
@@ -215,6 +213,8 @@ def main() -> None:
         fail("Relic node harvest is not connected to daily quest events.")
 
     base = (SRC / "server" / "services" / "BaseService.luau").read_text(encoding="utf-8")
+    if 'if zoneId == "ForgottenWilds" and (not profile.hasSelectedStarter' not in base:
+        fail("Zero-cost Zone Map requests can bypass the Forgotten Wilds starter gate.")
     for required in ("validateCofferProximity", "targetPlotIndex", "session.phase == \"CofferBreached\"",
                      'session.phase = "Repelled"', "if os.time() >= session.deadlineTime then"):
         if required not in base:
