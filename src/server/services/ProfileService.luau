@@ -21,7 +21,7 @@ local DATASTORE_NAME = "RelicRush_PlayerData_v3"
 local SESSION_LOCK_STORE_NAME = "RelicRush_PlayerSessions_v1"
 local SESSION_LOCK_LEASE_SECONDS = 180
 local SESSION_LOCK_ATTEMPTS = 5
-local CURRENT_SCHEMA_VERSION = 3
+local CURRENT_SCHEMA_VERSION = 4
 local AUTO_SAVE_INTERVAL = 60
 
 local ProfileService = {}
