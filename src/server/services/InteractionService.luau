@@ -124,7 +124,9 @@ function InteractionService.RecordTutorialMilestone(player: Player, milestone: s
 		profile.currencies.RelicShards += 25
 		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
 		notif:FireClient(player, "🎓 Tutorial Completed!", "You completed the onboarding journey! Rewarded +$200 Cash & +25 Shards. The open world awaits!", "Success")
-	elseif advanced or milestone == "tutorial_opened_quest_journal" then
+	end
+
+	if advanced or milestone == "tutorial_opened_quest_journal" or profile.completedTutorial then
 		EconomyService.SyncProfileToClient(player)
 	end
 
@@ -171,6 +173,7 @@ function InteractionService.SelectStarterRelic(
 
 		InventoryService.EquipRelic(player, instance.instanceId)
 		profile.hasSelectedStarter = true
+		InteractionService.RecordTutorialMilestone(player, "tutorial_met_elder_corvus")
 		InteractionService.RecordTutorialMilestone(player, "tutorial_selected_starter")
 		EconomyService.SyncProfileToClient(player)
 
