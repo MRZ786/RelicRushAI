@@ -58,14 +58,20 @@ function RegionService.CanAccessRegion(player: Player, regionId: string): (boole
 		end
 
 	elseif regionId == "SunkenVault" or regionId == "ObsidianVaults" then
-		if (profile.unlockedZones and profile.unlockedZones["SunkenVault"]) or profile.hasSelectedStarter then
+		-- Sunken Vault is a paid permanent unlock ($350). A starter bond is
+		-- not sufficient; BaseService.UnlockZone is the only purchase path.
+		local isUnlocked = (profile.unlockedZones and profile.unlockedZones["SunkenVault"] == true)
+			or (profile.unlockedRegions and (
+				profile.unlockedRegions["SunkenVault"] == true
+				or profile.unlockedRegions["ObsidianVaults"] == true
+			))
+		if isUnlocked then
 			profile.unlockedZones["SunkenVault"] = true
 			profile.unlockedRegions["SunkenVault"] = true
 			profile.unlockedRegions["ObsidianVaults"] = true
 			return true, "Submerged catacombs breached! Welcome to the Sunken Vault."
-		else
-			return false, "Locked: You must bond with a relic before venturing into the Sunken Vault."
 		end
+		return false, "Locked: Purchase permanent Sunken Vault access for $350 from the Zone Map."
 
 	elseif regionId == "AshenDomain" or regionId == "EmpireDistrict" then
 		if profile.baseData.tier >= 2 or profile.completedHeistsCount >= 1 or (profile.unlockedZones and profile.unlockedZones["AshenDomain"]) then
