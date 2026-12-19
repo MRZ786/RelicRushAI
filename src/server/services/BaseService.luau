@@ -680,6 +680,9 @@ function BaseService.SiphonCoffer(infiltrator: Player): (boolean, string, number
 	if targetProfile.baseData.defenseRating then
 		defenseMult = math.clamp(1.0 - (targetProfile.baseData.defenseRating * 0.005), 0.5, 1.0)
 	end
+	if session.bypassWireActive then
+		defenseMult = math.min(1.0, defenseMult + 0.25)
+	end
 
 	local effectivePercent = EconomyConfig.RAID_SIPHON_PERCENTAGE * defenseMult
 	local siphonedCash = math.min(math.max(0, math.floor(uncollectedCash * effectivePercent)), uncollectedCash)
@@ -696,6 +699,7 @@ function BaseService.SiphonCoffer(infiltrator: Player): (boolean, string, number
 	session.phase = "CofferBreached"
 	session.siphonedCash = siphonedCash
 	session.siphonedShards = siphonedShards
+	session.bypassWireActive = false
 
 	EconomyService.SyncProfileToClient(targetPlayer)
 	EconomyService.SyncProfileToClient(infiltrator)
@@ -812,13 +816,40 @@ end
 
 function BaseService.UseRaidGadget(infiltrator: Player, gadgetItemId: string): (boolean, string)
 	local session = activeRaids[infiltrator.UserId]
-	if not session or (session.phase ~= "Infiltrating" and session.phase ~= "CofferBreached") then
-		return false, "No active raid infiltration session."
+	if not session or session.phase ~= "Infiltrating" then
+		return false, "Gadgets can only be deployed during the infiltration phase."
 	end
 
+	local profile = ProfileService.GetProfile(infiltrator)
+	if not profile then
+		return false, "Player profile unavailable."
+	end
+	if not getCharacterRoot(infiltrator) then
+		return false, "A living character is required to deploy a raid gadget."
+	end
+	if gadgetItemId ~= "tool_smoke_capsule" and gadgetItemId ~= "tool_lockpick_wire" then
+		return false, "Unknown raid gadget."
+	end
+
+	profile.ownedTools = profile.ownedTools or {}
+	local ownedCount = profile.ownedTools[gadgetItemId] or 0
+	if ownedCount < 1 then
+		return false, "You do not own this gadget. Purchase it from Brimstone Bob or ask Ignis for a Smoke Capsule."
+	end
 	local now = os.time()
+	if gadgetItemId == "tool_smoke_capsule" and (session.smokeActiveUntil or 0) > now then
+		return false, "Smoke is already active for this raid."
+	end
+	if gadgetItemId == "tool_lockpick_wire" and session.bypassWireActive then
+		return false, "A Bypass Wire is already active for this raid."
+	end
+
+	profile.ownedTools[gadgetItemId] = ownedCount - 1
+	EconomyService.SyncProfileToClient(infiltrator)
+
 	if gadgetItemId == "tool_smoke_capsule" then
 		session.smokeActiveUntil = now + 8
+		session.deadlineTime += 8
 		local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
 		raidStateEvent:FireClient(infiltrator, session)
 
@@ -844,7 +875,7 @@ function BaseService.UseRaidGadget(infiltrator: Player, gadgetItemId: string): (
 		session.bypassWireActive = true
 		local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
 		raidStateEvent:FireClient(infiltrator, session)
-		return true, "Bypass Wire Set active! Lock-cracking speed doubled."
+		return true, "Bypass Wire deployed! It ignores part of the target Coffer's ward rating when you siphon tribute."
 	end
 
 	return false, "Unknown raid gadget."
