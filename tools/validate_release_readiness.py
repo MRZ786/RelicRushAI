@@ -365,7 +365,7 @@ check(
 )
 check(
     "World treasure urn prompts are connected once on the server",
-    "urn.Triggered:Connect(function(player)" in world_builder
+    "prompt.Triggered:Connect(function(player)" in world_builder
     and "local urnIndex = i" in world_builder
     and "explorationService.LootTreasureUrn(player, urnIndex)" in world_builder
     and "Prompt_LootUrn" not in read("src/client/init.client.luau"),
