@@ -1672,7 +1672,7 @@ function BaseService.Init()
 		task.spawn(function()
 			local startedAt = os.clock()
 			local profile = ProfileService.GetProfile(player)
-			while not profile and player.Parent == Players and os.clock() - startedAt < 20 do
+			while not profile and player.Parent == Players and os.clock() - startedAt < 30 do
 				task.wait(0.1)
 				profile = ProfileService.GetProfile(player)
 			end
