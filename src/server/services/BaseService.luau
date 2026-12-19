@@ -475,6 +475,44 @@ end
 -- LOW-RISK BASE RAIDING MECHANIC
 -- =============================================================================
 
+local function scheduleRaidExpiration(infiltrator: Player, raidId: string)
+	local session = activeRaids[infiltrator.UserId]
+	if not session or session.raidId ~= raidId then
+		return
+	end
+
+	local delaySeconds = math.max(0.1, session.deadlineTime - os.time())
+	task.delay(delaySeconds, function()
+		local currentSession = activeRaids[infiltrator.UserId]
+		if not currentSession or currentSession.raidId ~= raidId then
+			return
+		end
+
+		-- A decoy can alter the deadline while the original timer is waiting.
+		-- Re-arm against the current authoritative deadline rather than expiring
+		-- early or leaving the raid active indefinitely.
+		if os.time() < currentSession.deadlineTime then
+			scheduleRaidExpiration(infiltrator, raidId)
+			return
+		end
+
+		currentSession.phase = "Repelled"
+		activeRaids[infiltrator.UserId] = nil
+
+		local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
+		NetworkUtil.FireClient(stateEvent, infiltrator, currentSession)
+
+		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
+		NetworkUtil.FireClient(
+			notif,
+			infiltrator,
+			"Raid Time Expired",
+			"The sanctum wards repelled the infiltration. No further coffer access is available.",
+			"Warning"
+		)
+	end)
+end
+
 function BaseService.StartRaid(infiltrator: Player, targetUserId: number): (boolean, string, RaidSessionState?)
 	if infiltrator.UserId == targetUserId then
 		return false, "You cannot raid your own base.", nil
@@ -524,6 +562,7 @@ function BaseService.StartRaid(infiltrator: Player, targetUserId: number): (bool
 
 	activeRaids[infiltrator.UserId] = session
 	targetRaidCooldowns[targetUserId] = now
+	scheduleRaidExpiration(infiltrator, raidId)
 
 	local targetPlotIdx = targetProfile.baseData.plotIndex or 1
 	local targetCenter = getPlotCenter(targetPlotIdx)
@@ -582,7 +621,8 @@ function BaseService.SiphonCoffer(infiltrator: Player): (boolean, string, number
 
 	-- Exploit prevention: A raid must not generate free currency when no valid tribute exists!
 	if uncollectedCash <= 0 and uncollectedShards <= 0 then
-		session.phase = "CofferBreached"
+		-- An empty coffer is a failed/repelled raid, never a successful breach.
+		session.phase = "Repelled"
 		session.siphonedCash = 0
 		session.siphonedShards = 0
 		activeRaids[infiltrator.UserId] = nil
@@ -659,6 +699,14 @@ function BaseService.ExtractRaid(infiltrator: Player): (boolean, string)
 	local session = activeRaids[infiltrator.UserId]
 	if not session then
 		return false, "No active raid session."
+	end
+
+	if os.time() >= session.deadlineTime then
+		session.phase = "Repelled"
+		activeRaids[infiltrator.UserId] = nil
+		local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
+		NetworkUtil.FireClient(stateEvent, infiltrator, session)
+		return false, "Raid time limit expired! The sanctum wards repelled you."
 	end
 
 	local completedSuccessfulSiphon = session.phase == "CofferBreached"
@@ -753,6 +801,7 @@ function BaseService.TriggerDecoyTrap(infiltrator: Player): (boolean, string)
 
 	session.alarmLevel = 100
 	session.deadlineTime = math.max(os.time() + 5, session.deadlineTime - 10)
+	scheduleRaidExpiration(infiltrator, session.raidId)
 
 	local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
 	NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
