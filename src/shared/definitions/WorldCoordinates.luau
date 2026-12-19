@@ -35,6 +35,53 @@ local WorldCoordinates = {
 			Vector3.new(-5030, 10.5, -40),
 		},
 	},
+
+	SunkenVault = {
+		Center = Vector3.new(0, 10, 5000),
+		Entrance = Vector3.new(0, 14, 3000),
+		ReturnPortal = Vector3.new(0, 14.3, 2985),
+		CausewayCenter = Vector3.new(0, 13.4, 3935.5),
+		CausewaySize = Vector3.new(36, 1, 1901),
+		CausewayAngle = math.atan2(2.4, 1901),
+		HeistSpawn = Vector3.new(0, 12, 4945),
+		VaultPedestal = Vector3.new(0, 12, 5052),
+		ExtractionPoints = {
+			exit_alpha = Vector3.new(0, 12, 4925),
+			exit_beta = Vector3.new(65, 12, 5020),
+			exit_gamma = Vector3.new(-65, 12, 5020),
+		},
+		RelicNodes = {
+			Vector3.new(-65, 12.5, 4940),
+			Vector3.new(65, 12.5, 4940),
+			Vector3.new(-65, 12.5, 5060),
+			Vector3.new(65, 12.5, 5060),
+			Vector3.new(0, 12.5, 5000),
+		},
+		Sentries = {
+			Courtyard = {
+				initialPos = Vector3.new(0, 12, 4940),
+				waypoints = {
+					Vector3.new(0, 12, 4935),
+					Vector3.new(18, 12, 4952),
+					Vector3.new(-18, 12, 4952),
+				},
+			},
+			Corridor = {
+				initialPos = Vector3.new(0, 12, 4980),
+				waypoints = {
+					Vector3.new(0, 12, 4975),
+					Vector3.new(0, 12, 5015),
+				},
+			},
+			Vault = {
+				initialPos = Vector3.new(-12, 12, 5035),
+				waypoints = {
+					Vector3.new(-12, 12, 5035),
+					Vector3.new(12, 12, 5035),
+				},
+			},
+		},
+	},
 }
 
 return WorldCoordinates
