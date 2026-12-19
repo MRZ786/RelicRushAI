@@ -16,7 +16,7 @@ Open the latest `.rbxlx` build in Roblox Studio. Do not publish it over the prod
 
 - [ ] Server starts with `RelicRushServerReady = true`.
 - [ ] Output contains `[ProfileService] Studio QA isolation enabled; using an in-memory store.`.
-- [ ] The vertical-slice runner completes with **0 failed assertions** (the current runner contains 131 assertion calls).
+- [ ] The vertical-slice runner completes with **0 failed assertions** (the current runner contains 132 assertion calls).
 - [ ] The Output window has no uncaught red errors after the QA suite and world builders finish.
 - [ ] The character spawns at the Forgotten Market spawn and can move, jump, and interact.
 - [ ] HUD appears with loaded Cash, Shards, inventory, quests, and region label.
@@ -24,8 +24,11 @@ Open the latest `.rbxlx` build in Roblox Studio. Do not publish it over the prod
 - [ ] Three treasure urns have cooldowns; invalid urn IDs and requests from outside the physical urn radius cannot grant rewards.
 - [ ] Base placement, moving, removal/refund, relic slotting, passive income, and collection work.
 - [ ] Heist routes, terminal, alarm, extraction, combat, guardian rewards, and PvP state work.
-- [ ] Base raids, coffer siphon limits, defense alerts, decoy, sentry, and cooldowns work.
-- [ ] Region unlocks, portals, discovery nodes, caches, lore, quests, milestones, and rebirth work.
+- [ ] Base raids require reaching the target coffer, obey the siphon cap, and require leaving through the server-verified perimeter ring to extract.
+- [ ] Dungeon runes/plates require physical proximity and valid indices; vault rewards remain claimable when inventory is full and deliver the relic before clearing the boss claim.
+- [ ] Merchant purchases and relic sales require proximity to Brimstone Bob; starter relic selection requires Elder Corvus proximity.
+- [ ] Regional travel requires the matching physical gateway; urns, nodes, caches, lore, NPC rewards, altar interactions, and dungeon objects enforce their server-side interaction ranges.
+- [ ] Base defenses, alerts, decoy, sentry, raid cooldowns, region unlocks, discovery nodes, quests, milestones, and rebirth work.
 
 Record the Studio output log and screenshots for any failing assertion or visible issue.
 
@@ -61,7 +64,8 @@ Follow the opt-in procedure in `STUDIO_TESTING.md`. Never run synthetic QA again
 - [ ] Lighting, shadows, atmosphere, material readability, and all region transitions look correct.
 - [ ] Sound effects and zone ambience work and settings persist during the session.
 - [ ] Merchant raid gadgets grant persistent charges and consume them on deployment; cosmetics are clearly marked preview-only until purchase/equip is implemented.
-- [ ] NPC reward remotes reject interactions outside prompt range; showcase IDs must belong to the player's inventory; heist starts require the Vance briefing location. Lore and cache rewards, altar interactions, crypt plinth, coffer collection/siphon, and terminal override also enforce physical proximity.
+- [ ] NPC reward and starter-selection remotes reject interactions outside the NPC prompt range; showcase IDs must belong to the player's inventory; heist starts require the Vance briefing location.
+- [ ] Lore, cache, treasure urn, discovery-node, dungeon puzzle/vault, terminal, merchant, regional gateway, coffer-collection, coffer-siphon, and raid-extraction interactions all enforce their intended server-side physical proximity.
 - [ ] Measure frame rate and memory in the largest populated zone and a two-client raid.
 - [ ] Streaming does not hide essential prompts, gates, portals, or active combat targets.
 
