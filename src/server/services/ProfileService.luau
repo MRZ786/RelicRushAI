@@ -123,62 +123,80 @@ local function createDefaultProfile(userId: number): PlayerProfile
 end
 
 local function migrateProfile(raw: any, userId: number): PlayerProfile
-	if not raw or type(raw) ~= "table" then
+	if raw == nil then
 		return createDefaultProfile(userId)
+	end
+	if type(raw) ~= "table" then
+		error(string.format("[ProfileService] Invalid profile record type for UserId %d.", userId))
+	end
+
+	local defaults = createDefaultProfile(userId)
+	local function ensureTableField(container: any, fieldName: string, fallback: any): any
+		local value = container[fieldName]
+		if value == nil then
+			value = fallback
+			container[fieldName] = value
+		elseif type(value) ~= "table" then
+			error(string.format("[ProfileService] Invalid profile field '%s' for UserId %d; expected table.", fieldName, userId))
+		end
+		return value
 	end
 
 	local version = raw.schemaVersion or 0
+	if type(version) ~= "number" then
+		error(string.format("[ProfileService] Invalid schema version for UserId %d.", userId))
+	end
+
+	-- Ensure the complete schema before any nested field access. Missing fields
+	-- are safely defaulted; malformed non-table fields fail closed (never wipe data).
+	local currencies = ensureTableField(raw, "currencies", defaults.currencies)
+	local baseData = ensureTableField(raw, "baseData", defaults.baseData)
+	ensureTableField(raw, "inventory", defaults.inventory)
+	ensureTableField(raw, "discoveredRelics", defaults.discoveredRelics)
+	ensureTableField(raw, "completedQuests", defaults.completedQuests)
+	ensureTableField(raw, "claimedQuests", defaults.claimedQuests)
+	ensureTableField(raw, "discoveredLore", defaults.discoveredLore)
+	ensureTableField(raw, "discoveredCaches", defaults.discoveredCaches)
+	ensureTableField(raw, "unlockedRegions", defaults.unlockedRegions)
+	ensureTableField(raw, "unlockedZones", defaults.unlockedZones)
+	ensureTableField(raw, "rebirthData", defaults.rebirthData)
+	ensureTableField(raw, "baseVaultStorage", defaults.baseVaultStorage)
+	ensureTableField(raw, "relicSynergies", defaults.relicSynergies)
+	ensureTableField(raw, "collectionMilestonesClaimed", defaults.collectionMilestonesClaimed)
+
 	if version < CURRENT_SCHEMA_VERSION then
+		-- Preserve the existing legacy migration rule for minimum starting cash.
+		if (currencies.Cash or 0) < EconomyConfig.STARTING_CASH then
+			currencies.Cash = EconomyConfig.STARTING_CASH
+		end
 		raw.schemaVersion = CURRENT_SCHEMA_VERSION
-		
-		-- Ensure starting cash is at least $500 for legacy profiles with less
-		raw.currencies = raw.currencies or {}
-		if (raw.currencies.Cash or 0) < EconomyConfig.STARTING_CASH then
-			raw.currencies.Cash = EconomyConfig.STARTING_CASH
-		end
-		raw.currencies.RelicShards = raw.currencies.RelicShards or 0
-
-		raw.inventory = raw.inventory or {}
-		raw.baseData = raw.baseData or {}
-		raw.baseData.plotId = raw.baseData.plotId or ("plot_" .. tostring(userId))
-		raw.baseData.plotIndex = raw.baseData.plotIndex or 1
-		raw.baseData.tier = raw.baseData.tier or 1
-		raw.baseData.placedObjects = raw.baseData.placedObjects or {}
-
-		-- Initialize 10 slots if absent
-		if not raw.baseData.slottedRelicIds then
-			raw.baseData.slottedRelicIds = {}
-			for i = 1, EconomyConfig.BASE_RELIC_SLOTS do
-				raw.baseData.slottedRelicIds[i] = nil
-			end
-		end
-
-		raw.baseData.uncollectedTributeCash = raw.baseData.uncollectedTributeCash or 0
-		raw.baseData.uncollectedTributeShards = raw.baseData.uncollectedTributeShards or 0
-		raw.baseData.lastIncomeTick = raw.baseData.lastIncomeTick or os.time()
-		raw.baseData.defenseRating = raw.baseData.defenseRating or 10
-
-		raw.unlockedZones = raw.unlockedZones or {}
-		raw.rebirthData = raw.rebirthData or { rebirthCount = 0, prestigeMultiplier = 1.0, totalRebirthSpentCash = 0 }
-		raw.collectionMilestonesClaimed = raw.collectionMilestonesClaimed or {}
 	end
 
-	-- Ensure all sub-tables are populated
-	if not raw.unlockedRegions then
-		raw.unlockedRegions = { ["ForgottenMarket"] = true }
-	end
+	currencies.Cash = currencies.Cash or defaults.currencies.Cash
+	currencies.RelicShards = currencies.RelicShards or defaults.currencies.RelicShards
+
+	baseData.plotId = baseData.plotId or defaults.baseData.plotId
+	baseData.plotIndex = baseData.plotIndex or defaults.baseData.plotIndex
+	baseData.tier = baseData.tier or defaults.baseData.tier
+	baseData.placedObjects = ensureTableField(baseData, "placedObjects", defaults.baseData.placedObjects)
+	baseData.slottedRelicIds = ensureTableField(baseData, "slottedRelicIds", defaults.baseData.slottedRelicIds)
+	baseData.uncollectedTributeCash = baseData.uncollectedTributeCash or defaults.baseData.uncollectedTributeCash
+	baseData.uncollectedTributeShards = baseData.uncollectedTributeShards or defaults.baseData.uncollectedTributeShards
+	baseData.lastIncomeTick = baseData.lastIncomeTick or defaults.baseData.lastIncomeTick
+	baseData.defenseRating = baseData.defenseRating or defaults.baseData.defenseRating
+
 	raw.unlockedRegions["ForgottenMarket"] = true
-	if not raw.baseData.slottedRelicIds then
-		raw.baseData.slottedRelicIds = {}
-		for i = 1, EconomyConfig.BASE_RELIC_SLOTS do
-			raw.baseData.slottedRelicIds[i] = nil
-		end
-	end
-	if raw.baseData.uncollectedTributeCash == nil then raw.baseData.uncollectedTributeCash = 0 end
-	if raw.baseData.uncollectedTributeShards == nil then raw.baseData.uncollectedTributeShards = 0 end
-	if not raw.unlockedZones then raw.unlockedZones = {} end
-	if not raw.rebirthData then raw.rebirthData = { rebirthCount = 0, prestigeMultiplier = 1.0, totalRebirthSpentCash = 0 } end
-	if not raw.collectionMilestonesClaimed then raw.collectionMilestonesClaimed = {} end
+	raw.rebirthData.rebirthCount = raw.rebirthData.rebirthCount or defaults.rebirthData.rebirthCount
+	raw.rebirthData.prestigeMultiplier = raw.rebirthData.prestigeMultiplier or defaults.rebirthData.prestigeMultiplier
+	raw.rebirthData.totalRebirthSpentCash = raw.rebirthData.totalRebirthSpentCash or defaults.rebirthData.totalRebirthSpentCash
+
+	raw.hasSelectedStarter = raw.hasSelectedStarter == true
+	raw.completedHeistsCount = raw.completedHeistsCount or 0
+	raw.tutorialStep = raw.tutorialStep or 0
+	raw.completedTutorial = raw.completedTutorial == true
+	raw.equippedRelicId = raw.equippedRelicId
+	raw.showcaseRelicId = raw.showcaseRelicId
+	raw.lastSavedTimestamp = raw.lastSavedTimestamp or os.time()
 
 	return raw :: PlayerProfile
 end
