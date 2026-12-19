@@ -65,6 +65,9 @@ jobs:
           rojo build default.project.json --output build/RelicRush.rbxlx
           test -s build/RelicRush.rbxlx
 
+      - name: Inspect built Roblox place hierarchy and script payloads
+        run: python tools/validate_place_artifact.py --place-file build/RelicRush.rbxlx
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
