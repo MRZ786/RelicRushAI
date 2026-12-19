@@ -61,7 +61,38 @@ function HeistService.GetActiveSession(player: Player): HeistSessionState?
 	return activeSessions[player.UserId]
 end
 
+local function validateHeistBriefingProximity(player: Player): (boolean, string)
+	if RunService:IsStudio() and ProfileService.IsMockMode() then
+		return true, "Studio mock QA."
+	end
+
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	local market = world and world:FindFirstChild("ForgottenMarket")
+	local vance = market and market:FindFirstChild("NPC_VanceShadow")
+	if not vance or not vance:IsA("Model") then
+		return false, "The infiltration briefing is not available."
+	end
+
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return false, "Your character must be present to start a heist."
+	end
+
+	local distance = (root.Position - vance:GetPivot().Position).Magnitude
+	if distance > 18 then
+		return false, string.format("Visit Vance the Shadow at the Market briefing table to start a heist (Distance: %.1f studs).", distance)
+	end
+
+	return true, ""
+end
+
 function HeistService.StartHeist(player: Player, heistId: string, chosenTool: string?): (boolean, string, HeistSessionState?)
+	local nearBriefing, proximityMessage = validateHeistBriefingProximity(player)
+	if not nearBriefing then
+		return false, proximityMessage, nil
+	end
+
 	if activeSessions[player.UserId] then
 		return false, "Player already has an active heist session.", nil
 	end
