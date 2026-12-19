@@ -165,6 +165,19 @@ function HeistService.HackSecurityTerminal(player: Player): (boolean, string)
 		return false, "No active heist session."
 	end
 
+	if not (RunService:IsStudio() and ProfileService.IsMockMode() and typeof(player) ~= "Instance") then
+		local world = Workspace:FindFirstChild("RelicRushWorld")
+		local desk = world and world:FindFirstChild("SecurityConsoleDesk", true)
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not root or not desk or not desk:IsA("BasePart") then
+			return false, "Reach the physical security terminal before attempting the override."
+		end
+		local distance = (root.Position - desk.Position).Magnitude
+		if distance > 18 then
+			return false, string.format("Move closer to the security terminal (Distance: %.1f studs).", distance)
+		end
+	end
+
 	session.lasersDisabledUntil = os.clock() + 20
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
