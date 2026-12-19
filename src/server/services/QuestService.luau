@@ -25,10 +25,10 @@ local function getUtcDateKey(): string
 	return os.date("!%Y-%m-%d")
 end
 
-local function resetDailyQuestProgress(profile: CommonTypes.PlayerProfile)
+local function resetDailyQuestProgress(profile: CommonTypes.PlayerProfile): boolean
 	local today = getUtcDateKey()
 	if profile.dailyQuestResetDate == today then
-		return
+		return false
 	end
 
 	for _, questId in ipairs(DAILY_QUEST_IDS) do
@@ -36,14 +36,14 @@ local function resetDailyQuestProgress(profile: CommonTypes.PlayerProfile)
 		profile.claimedQuests[questId] = nil
 	end
 	profile.dailyQuestResetDate = today
+	return true
 end
 
 function QuestService.EvaluateQuests(player: Player)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return end
 
-	resetDailyQuestProgress(profile)
-	local changed = false
+	local changed = resetDailyQuestProgress(profile)
 
 	-- Quest 1: The Calling
 	if profile.hasSelectedStarter and not profile.completedQuests["quest_the_calling"] then
