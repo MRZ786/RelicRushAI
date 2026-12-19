@@ -246,21 +246,6 @@ function EconomyService.Init()
 		return ProfileService.GetProfile(player)
 	end
 
-	local tutFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.CompleteTutorialStep)
-	tutFn.OnServerInvoke = function(player: Player, step: any)
-		local profile = ProfileService.GetProfile(player)
-		if not profile then
-			return { success = false, message = "Profile unavailable." }
-		end
-		if type(step) == "number" and step > profile.tutorialStep then
-			profile.tutorialStep = step
-			if step >= 4 then
-				profile.completedTutorial = true
-			end
-			EconomyService.SyncProfileToClient(player)
-		end
-		return { success = true, tutorialStep = profile.tutorialStep, completedTutorial = profile.completedTutorial }
-	end
 end
 
 return EconomyService
