@@ -20,41 +20,73 @@ type RelicInstance = CommonTypes.RelicInstance
 local DATASTORE_NAME = "RelicRush_PlayerData_v3"
 local CURRENT_SCHEMA_VERSION = 3
 local AUTO_SAVE_INTERVAL = 60
+local SESSION_LOCK_TTL = 180
+local PROFILE_ENVELOPE_FORMAT = "RelicRush.ProfileEnvelope.v1"
 
 local ProfileService = {}
 
 local activeProfiles: { [number]: PlayerProfile } = {}
 local activeSessions: { [number]: string } = {}
 local isMockMode = false
+local dataStoreError: string? = nil
 
--- Fallback in-memory store for Studio sessions where DataStore API is disabled
+-- Studio always uses an isolated in-memory store. Synthetic QA players must
+-- never read or overwrite real experience DataStore records.
 local mockStore: { [string]: any } = {}
 local dataStore: GlobalDataStore? = nil
 
+local function isProfileEnvelope(value: any): boolean
+	return type(value) == "table" and value._format == PROFILE_ENVELOPE_FORMAT
+end
+
+local function makeProfileEnvelope(profile: PlayerProfile, token: string, now: number)
+	return {
+		_format = PROFILE_ENVELOPE_FORMAT,
+		profile = profile,
+		session = {
+			token = token,
+			expiresAt = now + SESSION_LOCK_TTL,
+		},
+	}
+end
+
 local function initDataStore()
+	if RunService:IsStudio() then
+		isMockMode = true
+		dataStore = nil
+		dataStoreError = nil
+		print("[ProfileService] Studio QA isolation enabled; using an in-memory store.")
+		return
+	end
+
 	local success, result = pcall(function()
 		return DataStoreService:GetDataStore(DATASTORE_NAME)
 	end)
 
-	if success and result then
-		local testSuccess = pcall(function()
-			result:GetAsync("__connectivity_probe__")
-		end)
+	if not success or not result then
+		isMockMode = false
+		dataStore = nil
+		dataStoreError = tostring(result)
+		warn("[ProfileService] Production DataStore unavailable: " .. dataStoreError)
+		return
+	end
 
-		if testSuccess then
-			dataStore = result
-			isMockMode = false
-			print("[ProfileService] Production DataStore successfully connected.")
-		else
-			isMockMode = true
-			warn("[ProfileService] DataStore API disabled or unavailable. Falling back to Studio In-Memory Mock Store.")
-		end
+	local testSuccess, testResult = pcall(function()
+		result:GetAsync("__connectivity_probe__")
+	end)
+
+	if testSuccess then
+		dataStore = result
+		isMockMode = false
+		dataStoreError = nil
+		print("[ProfileService] Production DataStore successfully connected.")
 	else
-		isMockMode = true
-		warn("[ProfileService] DataStore unavailable. Falling back to Studio In-Memory Mock Store.")
+		isMockMode = false
+		dataStore = nil
+		dataStoreError = tostring(testResult)
+		warn("[ProfileService] Production DataStore probe failed: " .. dataStoreError)
 	end
 end
-
 local function createDefaultProfile(userId: number): PlayerProfile
 	-- Initialize 10 empty base relic slots
 	local initialSlots: { [number]: string? } = {}
@@ -286,47 +318,79 @@ end
 
 function ProfileService.LoadProfile(player: Player): PlayerProfile
 	local userId = player.UserId
-	local sessionToken = HttpService:GenerateGUID(false)
-	activeSessions[userId] = sessionToken
 
-	local rawData = nil
-	if isMockMode then
-		rawData = mockStore[tostring(userId)]
-	else
-		local attempts = 0
-		local success = false
-		local result = nil
-		while attempts < 3 and not success do
-			attempts += 1
-			success, result = pcall(function()
-				local store = dataStore :: GlobalDataStore
-				return store:GetAsync("player_" .. tostring(userId))
-			end)
-			if not success and attempts < 3 then
-				task.wait(1.5 * attempts)
-			end
-		end
-
-		if success then
-			rawData = result
-		else
-			warn(string.format("[ProfileService] Failed to load data for player %d after 3 attempts: %s", userId, tostring(result)))
-		end
+	-- One Roblox user can only have one active profile in a live server.
+	if not isMockMode and activeProfiles[userId] then
+		return activeProfiles[userId]
 	end
 
-	local profile = migrateProfile(rawData, userId)
+	if isMockMode then
+		assert(RunService:IsStudio(), "In-memory profile storage is forbidden outside Roblox Studio.")
+		local profile = migrateProfile(mockStore[tostring(userId)], userId)
+		activeProfiles[userId] = profile
+		processOfflineIncome(player, profile)
+		print(string.format("[ProfileService] Loaded isolated Studio profile for %s (UserId: %d).", player.Name, userId))
+		return profile
+	end
+
+	local store = dataStore
+	if not store then
+		error("[ProfileService] Refusing to create a temporary profile because production persistence is unavailable: "
+			.. tostring(dataStoreError))
+	end
+
+	local sessionToken = HttpService:GenerateGUID(false)
+	local now = os.time()
+	local observedLockConflict = false
+	local success, storedValue = pcall(function()
+		return store:UpdateAsync("player_" .. tostring(userId), function(raw: any)
+			observedLockConflict = false
+			local existingProfile = raw
+
+			if isProfileEnvelope(raw) then
+				local currentSession = raw.session
+				if type(currentSession) == "table"
+					and type(currentSession.token) == "string"
+					and type(currentSession.expiresAt) == "number"
+					and currentSession.expiresAt > now
+					and currentSession.token ~= sessionToken then
+					observedLockConflict = true
+					return nil
+				end
+				existingProfile = raw.profile
+			end
+
+			local profile = migrateProfile(existingProfile, userId)
+			return makeProfileEnvelope(profile, sessionToken, now)
+		end)
+	end)
+
+	if not success then
+		error(string.format("[ProfileService] Failed to acquire profile session for %d: %s", userId, tostring(storedValue)))
+	end
+
+	if not isProfileEnvelope(storedValue)
+		or type(storedValue.session) ~= "table"
+		or storedValue.session.token ~= sessionToken
+		or type(storedValue.profile) ~= "table" then
+		if observedLockConflict then
+			error(string.format("[ProfileService] Profile for user %d is already active on another server. Refusing a second session.", userId))
+		end
+		error(string.format("[ProfileService] Could not confirm ownership of the profile session for user %d.", userId))
+	end
+
+	local profile = migrateProfile(storedValue.profile, userId)
+	activeSessions[userId] = sessionToken
 	activeProfiles[userId] = profile
 
-	-- Process limited offline income from slotted relics
+	-- Process limited offline income only after the profile lock is owned.
 	processOfflineIncome(player, profile)
 
-	print(string.format("[ProfileService] Loaded profile for %s (UserId: %d, Cash: $%d, Items: %d, Slotted: %d, MockMode: %s)",
-		player.Name, userId, profile.currencies.Cash, #profile.inventory,
-		0, tostring(isMockMode)))
+	print(string.format("[ProfileService] Loaded profile for %s (UserId: %d, Cash: $%d, Items: %d, MockMode: false)",
+		player.Name, userId, profile.currencies.Cash, #profile.inventory))
 
 	return profile
 end
-
 function ProfileService.SaveProfile(player: Player): boolean
 	local userId = player.UserId
 	local profile = activeProfiles[userId]
@@ -334,59 +398,137 @@ function ProfileService.SaveProfile(player: Player): boolean
 		return false
 	end
 
-	profile.lastSavedTimestamp = os.time()
-
 	if isMockMode then
-		mockStore[tostring(userId)] = profile
-		return true
-	else
-		local attempts = 0
-		local success = false
-		local err = nil
-		while attempts < 3 and not success do
-			attempts += 1
-			success, err = pcall(function()
-				local store = dataStore :: GlobalDataStore
-				store:SetAsync("player_" .. tostring(userId), profile)
-			end)
-			if not success and attempts < 3 then
-				task.wait(1.5 * attempts)
-			end
-		end
-
-		if not success then
-			warn(string.format("[ProfileService] Error saving profile for %s after 3 attempts: %s", player.Name, tostring(err)))
+		if not RunService:IsStudio() then
+			warn("[ProfileService] Blocked an in-memory save outside Studio.")
 			return false
 		end
+		profile.lastSavedTimestamp = os.time()
+		mockStore[tostring(userId)] = profile
 		return true
 	end
-end
 
+	local store = dataStore
+	local sessionToken = activeSessions[userId]
+	if not store or not sessionToken then
+		warn(string.format("[ProfileService] Cannot save %s: DataStore or active session token is missing.", player.Name))
+		return false
+	end
+
+	local previousSavedTimestamp = profile.lastSavedTimestamp
+	profile.lastSavedTimestamp = os.time()
+
+	for attempt = 1, 3 do
+		local now = os.time()
+		local success, storedValue = pcall(function()
+			return store:UpdateAsync("player_" .. tostring(userId), function(raw: any)
+				if not isProfileEnvelope(raw)
+					or type(raw.session) ~= "table"
+					or raw.session.token ~= sessionToken then
+					return nil
+				end
+
+				return makeProfileEnvelope(profile, sessionToken, now)
+			end)
+		end)
+
+		if success and isProfileEnvelope(storedValue)
+			and type(storedValue.session) == "table"
+			and storedValue.session.token == sessionToken then
+			return true
+		end
+
+		if success then
+			-- UpdateAsync returned without our session token: another server may
+			-- own the record. Never overwrite that server's profile.
+			profile.lastSavedTimestamp = previousSavedTimestamp
+			warn(string.format("[ProfileService] Refusing to overwrite a profile whose session lock is no longer owned by %s.", player.Name))
+			return false
+		end
+
+		if attempt < 3 then
+			task.wait(1.5 * attempt)
+		else
+			warn(string.format("[ProfileService] Error saving profile for %s after 3 attempts: %s", player.Name, tostring(storedValue)))
+		end
+	end
+
+	profile.lastSavedTimestamp = previousSavedTimestamp
+	return false
+end
 function ProfileService.UnloadProfile(player: Player)
 	local userId = player.UserId
-	ProfileService.SaveProfile(player)
+	local saved = ProfileService.SaveProfile(player)
+	local sessionToken = activeSessions[userId]
+
+	-- Release only the session lock we own, and only after a successful save.
+	-- A failed save deliberately leaves the lock to expire, preventing a
+	-- different server from loading stale data immediately.
+	if saved and not isMockMode and dataStore and sessionToken then
+		local success, result = pcall(function()
+			return (dataStore :: GlobalDataStore):UpdateAsync("player_" .. tostring(userId), function(raw: any)
+				if not isProfileEnvelope(raw)
+					or type(raw.session) ~= "table"
+					or raw.session.token ~= sessionToken then
+					return nil
+				end
+				return {
+					_format = PROFILE_ENVELOPE_FORMAT,
+					profile = raw.profile,
+				}
+			end)
+		end)
+		if not success then
+			warn(string.format("[ProfileService] Could not release profile session for %s: %s", player.Name, tostring(result)))
+		end
+	end
+
 	activeProfiles[userId] = nil
 	activeSessions[userId] = nil
 end
-
 function ProfileService.Init()
 	initDataStore()
 
+	if not isMockMode and not dataStore then
+		error("[ProfileService] Production startup blocked: persistent player-data storage is not available.")
+	end
+
 	Players.PlayerAdded:Connect(function(player)
-		ProfileService.LoadProfile(player)
+		local ok, result = pcall(function()
+			return ProfileService.LoadProfile(player)
+		end)
+		if not ok then
+			warn(string.format("[ProfileService] Safe profile load failed for %s: %s", player.Name, tostring(result)))
+			if player.Parent then
+				player:Kick("Your saved data could not be loaded safely. Please rejoin in a moment.")
+			end
+		end
 	end)
 
 	Players.PlayerRemoving:Connect(function(player)
-		ProfileService.UnloadProfile(player)
+		local ok, err = pcall(function()
+			ProfileService.UnloadProfile(player)
+		end)
+		if not ok then
+			warn(string.format("[ProfileService] Profile unload failed for %s: %s", player.Name, tostring(err)))
+		end
 	end)
 
 	for _, player in ipairs(Players:GetPlayers()) do
 		task.spawn(function()
-			ProfileService.LoadProfile(player)
+			local ok, result = pcall(function()
+				return ProfileService.LoadProfile(player)
+			end)
+			if not ok then
+				warn(string.format("[ProfileService] Safe profile load failed for %s: %s", player.Name, tostring(result)))
+				if player.Parent then
+					player:Kick("Your saved data could not be loaded safely. Please rejoin in a moment.")
+				end
+			end
 		end)
 	end
 
-	-- Auto-save loop (every 60s)
+	-- Autosaves renew the 3-minute profile lease every 60 seconds.
 	task.spawn(function()
 		while true do
 			task.wait(AUTO_SAVE_INTERVAL)
@@ -396,13 +538,11 @@ function ProfileService.Init()
 		end
 	end)
 
-	-- Graceful server shutdown
 	game:BindToClose(function()
-		print("[ProfileService] Server shutting down, performing final save on all profiles...")
+		print("[ProfileService] Server shutting down, saving all active profiles...")
 		for _, player in ipairs(Players:GetPlayers()) do
-			ProfileService.SaveProfile(player)
+			ProfileService.UnloadProfile(player)
 		end
 	end)
 end
-
 return ProfileService
