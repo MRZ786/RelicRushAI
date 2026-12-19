@@ -117,6 +117,7 @@ export type PlayerProfile = {
 	playerId: number,
 	currencies: PlayerCurrencies,
 	inventory: { RelicInstance },
+	toolInventory: { [string]: number }, -- Saved counts for purchased raid/heist tools
 	equippedRelicId: string?,
 	baseData: BasePlotData,
 	discoveredRelics: { [string]: boolean },
