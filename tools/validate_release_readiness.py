@@ -173,6 +173,20 @@ check(
     and "RemoteRegistry.Events.ProfileUpdated" in profile,
     "The client must be notified when a real player profile finishes loading.",
 )
+client = read("src/client/init.client.luau")
+hud = read("src/client/controllers/HUDController.luau")
+for event_name, display_check in (
+    ("BaseRaidAlert", 'ShowToast('),
+    ("CombatDamageDealt", "ShowCombatDamage"),
+    ("PvPZoneStateChanged", "SetPvPState"),
+):
+    event_pattern = rf"local (\\w+) = NetworkUtil\\.GetEvent\\(RemoteRegistry\\.Events\\.{event_name}\\)\\s*\\n\\s*\\1\\.OnClientEvent:Connect"
+    has_listener = re.search(event_pattern, client) is not None
+    check(
+        f"Client handles {event_name}",
+        has_listener and display_check in (client + hud),
+        f"The {event_name} event needs a client listener and visible UI handling.",
+    )
 check(
     "Client retries the initial profile fetch and remote acquisition",
     "maxAttempts = 15" in read("src/client/init.client.luau")
