@@ -219,7 +219,7 @@ end)
 -- Profile loading can be slower than LocalScript startup, so retry a bounded
 -- number of times instead of leaving the HUD permanently uninitialized.
 task.spawn(function()
-	local getProfileFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.GetPlayerProfile)
+	local getProfileFn: RemoteFunction? = nil
 	local maxAttempts = 15
 
 	for attempt = 1, maxAttempts do
@@ -228,7 +228,10 @@ task.spawn(function()
 		end
 
 		local ok, initial = pcall(function()
-			return getProfileFn:InvokeServer()
+			if not getProfileFn then
+				getProfileFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.GetPlayerProfile)
+			end
+			return (getProfileFn :: RemoteFunction):InvokeServer()
 		end)
 
 		if ok and initial then
