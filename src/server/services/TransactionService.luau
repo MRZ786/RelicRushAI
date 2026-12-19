@@ -11,6 +11,7 @@ type CachedTransaction = {
 	receipt: TransactionReceipt,
 	data: any,
 	message: string,
+	reasonCode: string,
 }
 
 local TransactionService = {}
@@ -96,6 +97,10 @@ function TransactionService.Process<T>(
 
 	local cached = cache[key]
 	if cached then
+		if cached.reasonCode ~= reasonCode then
+			local collisionReceipt = createReceipt(player, key, false, "Idempotency key is already bound to a different action.")
+			return false, "This idempotency key was already used for a different transaction.", nil, collisionReceipt
+		end
 		return cached.receipt.success, cached.message, cached.data, cached.receipt
 	end
 
@@ -136,6 +141,7 @@ function TransactionService.Process<T>(
 		receipt = receipt,
 		data = resultData,
 		message = message,
+		reasonCode = reasonCode,
 	}
 	trimTransactionCache(cache)
 
