@@ -906,6 +906,21 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		slotOk == true and isSlotted == true,
 		"Failed to slot relic onto base plinth")
 
+	-- Check 59b: Removing a slotted relic must clear its base slot and showcase state.
+	travProfile.showcaseRelicId = testSlotRelic.instanceId
+	local slotDepositOk, _ = InventoryService.DepositToVault(testTraveler, testSlotRelic.instanceId)
+	local slotClearedAfterDeposit = true
+	for slotIndex = 1, EconomyConfig.BASE_RELIC_SLOTS do
+		if travProfile.baseData.slottedRelicIds[slotIndex] == testSlotRelic.instanceId then
+			slotClearedAfterDeposit = false
+		end
+	end
+	local showcaseClearedAfterDeposit = travProfile.showcaseRelicId == nil
+	local slotWithdrawOk, _ = InventoryService.WithdrawFromVault(testTraveler, testSlotRelic.instanceId)
+	assertTest("Check 59b: Vault Deposit Clears Slotted Relic and Showcase State",
+		slotDepositOk == true and slotClearedAfterDeposit and showcaseClearedAfterDeposit and slotWithdrawOk == true,
+		"Depositing a slotted relic left a stale plinth slot/showcase reference or failed to withdraw")
+
 	-- Check 60: Low-Risk Base Raiding (Siphons uncollected tribute, permanent relics 100% safe)
 	travProfile.baseData.uncollectedTributeCash = 400
 	travProfile.baseData.uncollectedTributeShards = 20
