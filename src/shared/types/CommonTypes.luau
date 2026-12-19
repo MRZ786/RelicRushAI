@@ -135,6 +135,7 @@ export type PlayerProfile = {
 	showcaseRelicId: string?,
 	relicSynergies: { string },
 	collectionMilestonesClaimed: { [string]: boolean },
+	dailyQuestResetDate: string,
 	lastSavedTimestamp: number,
 }
 
