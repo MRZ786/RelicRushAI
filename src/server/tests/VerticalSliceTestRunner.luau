@@ -449,16 +449,20 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	local canMarket, _ = RegionService.CanAccessRegion(testTraveler, "ForgottenMarket")
 	local canEmpireBefore, _ = RegionService.CanAccessRegion(testTraveler, "EmpireDistrict")
 	local canWildsBefore, _ = RegionService.CanAccessRegion(testTraveler, "WhisperingWilds")
+	local canWildsAliasBefore, _ = RegionService.CanAccessRegion(testTraveler, "ForgottenWilds")
 	local canHollowBefore, _ = RegionService.CanAccessRegion(testTraveler, "HollowRealm")
 
 	assertTest("Check 26: Gate Lock Enforcement on Fresh Profiles",
-		canMarket == true and canEmpireBefore == false and canWildsBefore == false and canHollowBefore == false,
+		canMarket == true and canEmpireBefore == false and canWildsBefore == false
+			and canWildsAliasBefore == false and canHollowBefore == false
+			and travProfile.unlockedZones.ForgottenWilds ~= true,
 		"Locked regions were accessible before prerequisites were met")
 
 	-- Unlock progression milestones
 	travProfile.hasSelectedStarter = true
 	InventoryService.AddRelic(testTraveler, "relic_scavenger_compass")
 	local canWildsAfter, _ = RegionService.CanAccessRegion(testTraveler, "WhisperingWilds")
+	local canWildsAliasAfter, _ = RegionService.CanAccessRegion(testTraveler, "ForgottenWilds")
 
 	travProfile.baseData.tier = 2
 	local canEmpireAfter, _ = RegionService.CanAccessRegion(testTraveler, "EmpireDistrict")
@@ -468,7 +472,7 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	local canHollowAfter, _ = RegionService.CanAccessRegion(testTraveler, "HollowRealm")
 
 	assertTest("Check 26b: Legitimate Progression Unlocks Regions Authoritatively",
-		canWildsAfter == true and canEmpireAfter == true and canHollowAfter == true,
+		canWildsAfter == true and canWildsAliasAfter == true and canEmpireAfter == true and canHollowAfter == true,
 		"Regions failed to unlock after meeting verified prerequisites")
 
 	-- Check 27: Region Travel Teleportation & Position Invariants (Expanded Universe Coordinates)
