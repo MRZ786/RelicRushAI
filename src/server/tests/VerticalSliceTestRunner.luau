@@ -961,6 +961,14 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	assertTest("Check 59b: Vault Deposit Clears Slotted Relic and Showcase State",
 		slotDepositOk == true and slotClearedAfterDeposit and showcaseClearedAfterDeposit and slotWithdrawOk == true,
 		"Depositing a slotted relic left a stale plinth slot/showcase reference or failed to withdraw")
+	local ownedShowcaseOk, _ = InventoryService.SetShowcaseRelic(testTraveler, testSlotRelic.instanceId)
+	local previousShowcase = travProfile.showcaseRelicId
+	local forgedShowcaseOk, _ = InventoryService.SetShowcaseRelic(testTraveler, "forged_relic_instance_not_owned")
+	local forgedShowcasePreserved = travProfile.showcaseRelicId == previousShowcase
+	local clearShowcaseOk, _ = InventoryService.SetShowcaseRelic(testTraveler, nil)
+	assertTest("Check 59c: Showcase Relic Must Be Owned",
+		ownedShowcaseOk == true and forgedShowcaseOk == false and forgedShowcasePreserved and clearShowcaseOk == true,
+		"Showcase accepted an unowned relic identifier or could not be cleared")
 
 	-- Check 60: Low-Risk Base Raiding (Siphons uncollected tribute, permanent relics 100% safe)
 	travProfile.baseData.uncollectedTributeCash = 400
