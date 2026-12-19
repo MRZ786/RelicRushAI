@@ -279,11 +279,15 @@ local function getVerifiedTutorialStep(profile: CommonTypes.PlayerProfile): numb
 		return maxStep
 	end
 
-	-- Step 8 is a harmless journal-open acknowledgement, only available after
-	-- the player has completed the economic/base milestones through Step 7.
-	maxStep = 8
-	if not profile.baseData.hasPlacedDefense and profile.completedHeistsCount < 1 then
+	-- Step 8 is a harmless journal-open acknowledgement. It is explicitly
+	-- recorded by the Quest Journal UI rather than inferred from client state.
+	maxStep = 7
+	if profile.tutorialStep < 8 then
 		return maxStep
+	end
+
+	if not profile.baseData.hasPlacedDefense and profile.completedHeistsCount < 1 then
+		return 8
 	end
 
 	return 9
@@ -304,7 +308,11 @@ function InteractionService.CompleteTutorialStep(player: Player, stepNumber: num
 	end
 
 	local verifiedStep = getVerifiedTutorialStep(profile)
-	if stepNumber > verifiedStep then
+	local maxAcceptedStep = verifiedStep
+	if stepNumber == 8 and verifiedStep >= 7 then
+		maxAcceptedStep = 8
+	end
+	if stepNumber > maxAcceptedStep then
 		return false, string.format(
 			"Complete the current objective first. Verified progress: %d of 9.",
 			verifiedStep
