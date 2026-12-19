@@ -121,6 +121,17 @@ local function initDataStore()
 		warn("[ProfileService] Production DataStore probe failed: " .. dataStoreError)
 	end
 end
+local function notifyProfileLoaded(player: Player, profile: PlayerProfile)
+	-- Automated QA uses table-shaped synthetic players; only actual Player
+	-- instances receive a replicated profile snapshot.
+	if typeof(player) ~= "Instance" or not player:IsA("Player") or not player.Parent then
+		return
+	end
+
+	local updateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.ProfileUpdated)
+	updateEvent:FireClient(player, profile)
+end
+
 local function createDefaultProfile(userId: number): PlayerProfile
 	-- Initialize 10 empty base relic slots
 	local initialSlots: { [number]: string? } = {}
@@ -403,6 +414,7 @@ local function loadProfileInternal(player: Player): PlayerProfile
 		local profile = deserializeProfile(mockStore[tostring(userId)], userId)
 		activeProfiles[userId] = profile
 		processOfflineIncome(player, profile)
+		notifyProfileLoaded(player, profile)
 		print(string.format("[ProfileService] Loaded isolated Studio profile for %s (UserId: %d).", player.Name, userId))
 		return profile
 	end
@@ -459,6 +471,7 @@ local function loadProfileInternal(player: Player): PlayerProfile
 
 	-- Process limited offline income only after the profile lock is owned.
 	processOfflineIncome(player, profile)
+	notifyProfileLoaded(player, profile)
 
 	print(string.format("[ProfileService] Loaded profile for %s (UserId: %d, Cash: $%d, Items: %d, MockMode: false)",
 		player.Name, userId, profile.currencies.Cash, #profile.inventory))
