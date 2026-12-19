@@ -86,6 +86,10 @@ for key, expected in (
 profile = read("src/server/services/ProfileService.luau")
 server = read("src/server/init.server.luau")
 tests = read("src/server/tests/VerticalSliceTestRunner.luau")
+economy_service = read("src/server/services/EconomyService.luau")
+interaction_service = read("src/server/services/InteractionService.luau")
+base_service = read("src/server/services/BaseService.luau")
+exploration_service = read("src/server/services/ExplorationService.luau")
 gitignore = read(".gitignore")
 rokit = read("rokit.toml")
 
@@ -257,22 +261,63 @@ missing_references = sorted(
     if (name not in (declared_functions if namespace == "Functions" else declared_events))
 )
 
-server_function_wirings: set[str] = set()
+server_function_wiring_counts: dict[str, int] = {}
 for source_path in (ROOT / "src" / "server").rglob("*.luau"):
     source_text = source_path.read_text(encoding="utf-8")
-    server_function_wirings.update(
-        re.findall(r"NetworkUtil\.GetFunction\(RemoteRegistry\.Functions\.([A-Za-z_][A-Za-z0-9_]*)\)", source_text)
-    )
-missing_handlers = sorted(declared_functions - server_function_wirings)
+    for function_name in re.findall(
+        r"NetworkUtil\.GetFunction\(RemoteRegistry\.Functions\.([A-Za-z_][A-Za-z0-9_]*)\)",
+        source_text,
+    ):
+        server_function_wiring_counts[function_name] = server_function_wiring_counts.get(function_name, 0) + 1
+missing_handlers = sorted(name for name in declared_functions if server_function_wiring_counts.get(name, 0) == 0)
+duplicate_handlers = sorted(name for name, count in server_function_wiring_counts.items() if count > 1)
 check(
     "All RemoteRegistry references are declared",
     not missing_references,
     "Missing registry entries: " + ", ".join(missing_references),
 )
 check(
-    "Every registered RemoteFunction has a server handler",
-    not missing_handlers,
-    "Missing server handlers: " + ", ".join(missing_handlers),
+    "Every registered RemoteFunction has exactly one server handler",
+    not missing_handlers and not duplicate_handlers,
+    "Missing handlers: " + ", ".join(missing_handlers)
+    + "; duplicate handlers: " + ", ".join(duplicate_handlers),
+)
+check(
+    "Tutorial progression has one authoritative RemoteFunction handler",
+    interaction_service.count("NetworkUtil.GetFunction(RemoteRegistry.Functions.CompleteTutorialStep)") == 1
+    and "RemoteRegistry.Functions.CompleteTutorialStep" not in economy_service
+    and "stepNumber > 9" in interaction_service
+    and "stepNumber < 1" in interaction_service,
+    "Tutorial progression must have one bounded, authoritative server handler.",
+)
+check(
+    "Tutorial skip awards the bonus once",
+    "if profile.completedTutorial then" in interaction_service
+    and "profile.currencies.Cash += 200" in interaction_service
+    and "profile.currencies.RelicShards += 25" in interaction_service
+    and "repeatSkipOk" in tests,
+    "Tutorial skip must award the onboarding bonus exactly once.",
+)
+check(
+    "Treasure urn payout is restricted to configured urn IDs",
+    "urnIndex < 1 or urnIndex > 3" in exploration_service
+    and "Check 23d: Treasure Urn Index Bounds (Only 1 Through 3)" in tests,
+    "The server must reject arbitrary/fractional urn IDs that bypass the three urn cooldowns.",
+)
+check(
+    "Base placement rejects non-finite coordinates and rotations",
+    "not isFiniteNumber(position.X)" in base_service
+    and "not isFiniteNumber(position.Y)" in base_service
+    and "not isFiniteNumber(position.Z)" in base_service
+    and "not isFiniteNumber(rotationY)" in base_service
+    and "not isFiniteNumber(newRotationY)" in base_service,
+    "NaN/infinite coordinates or angles must not enter saved base placement data.",
+)
+check(
+    "Base slot and raid identifiers require finite integers",
+    "not isFiniteInteger(slotIndex)" in base_service
+    and "not isFiniteInteger(targetUserId)" in base_service,
+    "Fractional, NaN, or infinite indexes/target IDs must be rejected.",
 )
 check(
     "QA suite verifies RemoteFunction handlers at runtime",
