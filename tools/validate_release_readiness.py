@@ -82,10 +82,17 @@ for key, expected in (
         f"{key} is not mapped to {expected}",
     )
 
+check(
+    "Rojo build version is pinned",
+    'rojo = "rojo-rbx/rojo@7.8.0"' in rokit,
+    "The Rojo CLI version must be pinned for reproducible builds.",
+)
+
 profile = read("src/server/services/ProfileService.luau")
 server = read("src/server/init.server.luau")
 tests = read("src/server/tests/VerticalSliceTestRunner.luau")
 gitignore = read(".gitignore")
+rokit = read("rokit.toml")
 
 check(
     "Profile saves use atomic UpdateAsync",
@@ -104,6 +111,17 @@ check(
     "Profile lock ownership is verified before save",
     "raw.session.token ~= sessionToken" in profile,
     "A server must never overwrite a profile after losing its session lock.",
+)
+check(
+    "Duplicate concurrent profile loads are serialized",
+    "loadingProfiles" in profile and "while loadingProfiles[userId] do" in profile,
+    "The same user must not race two profile acquisitions during startup.",
+)
+check(
+    "Legacy profile sub-tables are normalized",
+    'if type(raw.baseData) ~= "table" then raw.baseData = {} end' in profile
+    and 'if type(raw.currencies) ~= "table" then raw.currencies = {} end' in profile,
+    "A partial legacy record must be repaired before fields are accessed.",
 )
 check(
     "Base placement Vector3 values are DataStore-safe",
