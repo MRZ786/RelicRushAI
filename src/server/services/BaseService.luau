@@ -1645,8 +1645,10 @@ function BaseService.Rebirth(player: Player): (boolean, string)
 	profile.rebirthData.totalRebirthSpentCash += profile.currencies.Cash
 
 	profile.currencies.Cash = EconomyConfig.STARTING_CASH
-	profile.unlockedZones = { ["ForgottenWilds"] = true }
-	profile.unlockedRegions = { ["ForgottenMarket"] = true, ["ForgottenWilds"] = true }
+	-- Rebirth resets permanent paid/progression zone flags. The Wilds are
+	-- re-granted through the starter-bond prerequisite, not by a default flag.
+	profile.unlockedZones = {}
+	profile.unlockedRegions = { ["ForgottenMarket"] = true }
 
 	EconomyService.SyncProfileToClient(player)
 
