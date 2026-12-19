@@ -234,6 +234,19 @@ registry_functions = registry.split("Functions = {", 1)[1].split("},", 1)[0]
 registry_events = registry.split("Events = {", 1)[1].split("},", 1)[0]
 declared_functions = set(re.findall(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=", registry_functions, re.M))
 declared_events = set(re.findall(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=", registry_events, re.M))
+client_source_text = "\\n".join(
+    path.read_text(encoding="utf-8")
+    for path in (ROOT / "src" / "client").rglob("*.luau")
+)
+client_event_references = set(
+    re.findall(r"NetworkUtil\\.GetEvent\\(RemoteRegistry\\.Events\\.([A-Za-z_][A-Za-z0-9_]*)\\)", client_source_text)
+)
+missing_client_events = sorted(declared_events - client_event_references)
+check(
+    "Every registered RemoteEvent is consumed by a client",
+    not missing_client_events,
+    "Missing client event references: " + ", ".join(missing_client_events),
+)
 remote_references: set[tuple[str, str]] = set()
 for source_path in (ROOT / "src").rglob("*.luau"):
     source_text = source_path.read_text(encoding="utf-8")
