@@ -1989,7 +1989,8 @@ function BaseService.Init()
 			end
 			-- Step 5 requires the player to physically return to their assigned plot.
 			task.spawn(function()
-				while player.Parent and not (profile.tutorialMilestones and profile.tutorialMilestones["5"]) do
+				while player.Parent and not profile.completedTutorial
+					and not (profile.tutorialMilestones and profile.tutorialMilestones["5"]) do
 					local character = player.Character
 					local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 					if root and (root.Position - plotCenter).Magnitude <= EconomyConfig.BASE_PLOT_HALF_SIZE + 12 then
