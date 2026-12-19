@@ -418,6 +418,7 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	} :: any
 
 	travProfile = ProfileService.LoadProfile(testTraveler)
+	BaseService.RegisterQATestPlayer(testTraveler)
 	local canMarket, _ = RegionService.CanAccessRegion(testTraveler, "ForgottenMarket")
 	local canEmpireBefore, _ = RegionService.CanAccessRegion(testTraveler, "EmpireDistrict")
 	local canWildsBefore, _ = RegionService.CanAccessRegion(testTraveler, "WhisperingWilds")
@@ -1028,6 +1029,7 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		}
 	} :: any
 	local custProfile = ProfileService.LoadProfile(custPlayer)
+	BaseService.RegisterQATestPlayer(custPlayer)
 	custProfile.currencies.Cash = 5000 -- Give ample cash for testing placements
 	BaseService.AssignPlot(custPlayer)
 
@@ -1390,6 +1392,7 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	local raiderP = { UserId = 99999917, Name = "TestPlayer_Cooldown" } :: any
 	ProfileService.LoadProfile(targetP)
 	ProfileService.LoadProfile(raiderP)
+	BaseService.RegisterQATestPlayer(targetP)
 	local raid1Ok, _, _ = BaseService.StartRaid(raiderP, targetP.UserId)
 	local raid2Ok, _, _ = BaseService.StartRaid(raiderP, targetP.UserId)
 	assertTest("Check 94: Raid Cooldown Enforcement Invariant (3-Minute Lockout)",
@@ -1447,7 +1450,9 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		"Smoke capsule failed to register active concealment window")
 
 	-- Check 98: Siphon Reward Invariant (Max 25% of Coffer)
-	local richProfile = ProfileService.LoadProfile({ UserId = 99999922, Name = "TestPlayer_Rich" } :: any)
+	local richTargetPlayer = { UserId = 99999922, Name = "TestPlayer_Rich" } :: any
+	local richProfile = ProfileService.LoadProfile(richTargetPlayer)
+	BaseService.RegisterQATestPlayer(richTargetPlayer)
 	richProfile.baseData.uncollectedTributeCash = 400
 	local siphonRaider = { UserId = 99999923, Name = "TestPlayer_Siphon" } :: any
 	ProfileService.LoadProfile(siphonRaider)
@@ -1506,6 +1511,7 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 
 	-- Clean up mock allocations
 	BaseService.ReleasePlot(mockPlayer)
+	BaseService.ClearQATestPlayers()
 	mockHrp:Destroy()
 
 	print("==================================================")
