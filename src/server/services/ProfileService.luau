@@ -439,6 +439,28 @@ function ProfileService.LoadProfile(player: Player): PlayerProfile
 	end
 
 	local result = loadResult :: { sessionToken: string, profile: PlayerProfile }
+
+	-- A player can leave while the DataStore claim is yielding. Release the
+	-- just-acquired token instead of leaving an orphaned active profile session.
+	if not isMockMode and not player.Parent then
+		local store = dataStore
+		if store then
+			pcall(function()
+				store:UpdateAsync("player_" .. tostring(userId), function(current: any)
+					if type(current) ~= "table" or current._sessionToken ~= result.sessionToken then
+						return nil
+					end
+					local unlocked = table.clone(current)
+					unlocked._sessionToken = nil
+					unlocked._sessionExpiresAt = nil
+					return unlocked
+				end)
+			end)
+		end
+		loadingProfiles[userId] = nil
+		error(string.format("[ProfileService] Player %d left before profile loading completed.", userId))
+	end
+
 	activeSessions[userId] = result.sessionToken
 	activeProfiles[userId] = result.profile
 	activePlayerRefs[userId] = player
