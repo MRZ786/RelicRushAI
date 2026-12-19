@@ -64,6 +64,55 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	local testTraveler: any = nil
 	local travProfile: any = nil
 
+	local function setMockCharacterPosition(player: any, position: Vector3)
+		local character = player.Character
+		local root = if character and type(character.FindFirstChild) == "function"
+			then character:FindFirstChild("HumanoidRootPart")
+			else nil
+
+		if typeof(root) ~= "Instance" or not root:IsA("BasePart") then
+			root = Instance.new("Part")
+			root.Name = "HumanoidRootPart"
+			root.Size = Vector3.new(2, 2, 1)
+			root.Anchored = true
+			root.CanCollide = false
+			root.Transparency = 1
+			player.Character = {
+				HumanoidRootPart = root,
+				FindFirstChild = function(self: any, name: string)
+					if name == "HumanoidRootPart" then
+						return self.HumanoidRootPart
+					end
+					return nil
+				end,
+			}
+		end
+
+		root.CFrame = CFrame.new(position)
+		return root
+	end
+
+	local function setMockAtWorldObject(player: any, objectName: string): boolean
+		local target = worldContainer and worldContainer:FindFirstChild(objectName, true)
+		if not target then
+			return false
+		end
+
+		local targetPosition: Vector3?
+		if target:IsA("BasePart") then
+			targetPosition = target.Position
+		elseif target:IsA("Model") then
+			targetPosition = target:GetPivot().Position
+		end
+
+		if not targetPosition then
+			return false
+		end
+
+		setMockCharacterPosition(player, targetPosition)
+		return true
+	end
+
 	do
 	-- Check 1: Required Remote Contracts Exist
 	local expectedFunctions = {
@@ -198,10 +247,14 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	assertTest("Check 13c: Duplicate Quest Claim Rejection", dupClaimOk == false, "Allowed duplicate quest reward claim")
 
 	-- Check 14: Heist Initiation & Phase Verification
+	local atVance = setMockAtWorldObject(mockPlayer, "NPC_VanceShadow")
+	assertTest("Check 14a: QA reaches Vance before starting a heist", atVance, "Vance NPC model was not found")
 	local heistStartOk, _, session = HeistService.StartHeist(mockPlayer, "heist_obsidian_outpost", "tool_smoke_capsule")
 	assertTest("Check 14: Heist Start & Infiltration Phase", heistStartOk == true and session ~= nil and session.phase == "Infiltration", "Heist failed to start")
 
 	-- Check 15: Security Terminal Override Hack
+	local atSecurityTerminal = setMockAtWorldObject(mockPlayer, "SecurityConsoleDesk")
+	assertTest("Check 15a: QA reaches the security terminal", atSecurityTerminal, "SecurityConsoleDesk was not found")
 	local hackOk, _ = HeistService.HackSecurityTerminal(mockPlayer)
 	assertTest("Check 15: Security Terminal Override", hackOk == true and session ~= nil and session.lasersDisabledUntil ~= nil and session.lasersDisabledUntil > os.clock(), "Terminal override failed")
 
@@ -210,6 +263,8 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	assertTest("Check 16: Smoke Gadget Laser Suppression", toolOk == true and session ~= nil and session.toolUsed == true, "Smoke gadget failed")
 
 	-- Check 17: Objective Theft & 60s Extraction Timer
+	local atChalice = setMockAtWorldObject(mockPlayer, "Relic_ObsidianChalice_Model")
+	assertTest("Check 17a: QA reaches the Obsidian Chalice", atChalice, "Chalice model was not found")
 	local stealOk, _, sSteal = HeistService.InteractObjective(mockPlayer)
 	assertTest("Check 17: Chalice Theft & Extraction Timer", stealOk == true and sSteal ~= nil and sSteal.phase == "ObjectiveSecured" and sSteal.extractionDeadline ~= nil, "Theft or deadline not set")
 
@@ -282,6 +337,9 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		steleOk == true and expProfile.discoveredLore["stele_chronicles"] == true,
 		"Lore stele deciphering failed")
 
+	assertTest("Check 23a: QA character positioned at generated treasure urn",
+		setMockAtWorldObject(exploreMock, "TreasureUrn_1"),
+		"Could not locate TreasureUrn_1 in the generated market")
 	local urnOk, _ = ExplorationService.LootTreasureUrn(exploreMock, 1)
 	local cashAfterUrn = expProfile.currencies.Cash
 	assertTest("Check 23b: Authoritative Treasure Urn Salvage",
@@ -430,6 +488,8 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		"Regional caches loot or cooldown enforcement failed")
 
 	-- Check 30: Heist Extraction Gamma (Deep Sub-Level Catacombs)
+	local travelerAtVance = setMockAtWorldObject(testTraveler, "NPC_VanceShadow")
+	assertTest("Check 30a: Traveler reaches Vance before starting a heist", travelerAtVance, "Vance NPC model was not found")
 	HeistService.StartHeist(testTraveler, "heist_obsidian_outpost", "tool_smoke_capsule")
 	testTraveler.Character.HumanoidRootPart.Position = Vector3.new(500, 52, 552)
 	testTraveler.Character.HumanoidRootPart.CFrame = CFrame.new(500, 52, 552)
@@ -443,11 +503,14 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		"Extraction Gamma failed or did not award Catacombs quest progress")
 
 	-- Check 31: Settlement Inhabitant NPC Services (Valeria, Ignis, Torvald)
+	local travelerAtValeria = setMockAtWorldObject(testTraveler, "NPC_AntiquarianValeria")
 	local valeriaOk, _, valeriaData = InteractionService.InteractNPC(testTraveler, "Valeria")
+	local travelerAtTorvald = setMockAtWorldObject(testTraveler, "NPC_TorvaldBlacksmith")
 	local torvaldOk, _, torvaldData = InteractionService.InteractNPC(testTraveler, "Torvald")
 
 	assertTest("Check 31: Settlement Inhabitant Services (Valeria Appraisal, Torvald Forging)",
-		valeriaOk == true and valeriaData ~= nil and valeriaData.shards == 15
+		travelerAtValeria and travelerAtTorvald
+		and valeriaOk == true and valeriaData ~= nil and valeriaData.shards == 15
 		and torvaldOk == true and torvaldData ~= nil and torvaldData.cash == 25,
 		"Valeria or Torvald interaction service failed")
 
