@@ -92,12 +92,7 @@ function QuestService.EvaluateQuests(player: Player)
 		changed = true
 	end
 
-	-- Quest 8: Shadow Infiltration (Started an infiltration raid)
-	if profile.completedHeistsCount >= 1 and not profile.completedQuests["quest_shadow_infiltration"] then
-		profile.completedQuests["quest_shadow_infiltration"] = true
-		changed = true
-	end
-
+	-- Quest 8 is completed only by the server-validated raid_started event.
 	-- Quest 9 is completed only by the successful raid_extracted event.
 
 	-- Quest 10: The Sunken Catacombs (Unlocked Sunken Vault)
@@ -119,12 +114,7 @@ function QuestService.EvaluateQuests(player: Player)
 	end
 
 	-- Daily objectives are completed by their same-day gameplay events below.
-	-- Repeatable: Tithe
-	if hasSlotted and not profile.completedQuests["repeatable_tribute_collect"] then
-		profile.completedQuests["repeatable_tribute_collect"] = true
-		changed = true
-	end
-
+	-- The repeatable tithe is completed only by the server-validated income_collected event.
 	if changed then
 		local evt = NetworkUtil.GetEvent(RemoteRegistry.Events.QuestProgressUpdated)
 		evt:FireClient(player, profile.completedQuests, profile.claimedQuests)
