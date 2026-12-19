@@ -120,6 +120,7 @@ export type PlayerProfile = {
 	playerId: number,
 	currencies: PlayerCurrencies,
 	inventory: { RelicInstance },
+	ownedItems: { [string]: number },
 	equippedRelicId: string?,
 	baseData: BasePlotData,
 	discoveredRelics: { [string]: boolean },
