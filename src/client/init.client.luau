@@ -9,6 +9,8 @@ print("==================================================")
 
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local UserInputService = game:GetService("UserInputService")
+local ContextActionService = game:GetService("ContextActionService")
+local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 
@@ -165,7 +167,121 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt,
 	-- are handled directly by server-side ProximityPrompt listeners in WorldBuilder.luau
 end)
 
--- 4. Keybind Listeners ([B] Collection, [J] Quests, [M] Settings, [Q] Smoke Capsule)
+-- 4. Cross-platform action combat: F / right trigger / touch button.
+-- The server remains authoritative for target range, PvP-zone membership and swing timing.
+local COMBAT_ACTION_NAME = "RelicRushStrike"
+local lastCombatInputAt = 0
+local CLIENT_COMBAT_INPUT_COOLDOWN = 0.55
+local PVP_CRUCIBLE_BOUNDS = {
+	minX = -80, maxX = 80,
+	minZ = -4580, maxZ = -4420,
+	minY = 0, maxY = 60,
+}
+
+local BOSS_TARGETS = {
+	{ folder = "WhisperingWilds", model = "Guardian_DruidGolem_Model", targetId = "Guardian_DruidGolem" },
+	{ folder = "EmpireDistrict", model = "Guardian_PraetorCenturion_Model", targetId = "Guardian_PraetorCenturion" },
+	{ folder = "HollowRealm", model = "Guardian_VoidSentinel_Model", targetId = "Guardian_VoidSentinel" },
+}
+
+local function isInsideCrucible(position: Vector3): boolean
+	return position.X >= PVP_CRUCIBLE_BOUNDS.minX and position.X <= PVP_CRUCIBLE_BOUNDS.maxX
+		and position.Z >= PVP_CRUCIBLE_BOUNDS.minZ and position.Z <= PVP_CRUCIBLE_BOUNDS.maxZ
+		and position.Y >= PVP_CRUCIBLE_BOUNDS.minY and position.Y <= PVP_CRUCIBLE_BOUNDS.maxY
+end
+
+local function findNearestCombatTarget(root: BasePart): string?
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	if not world then
+		return nil
+	end
+
+	local nearestTarget: string? = nil
+	local nearestDistance = math.huge
+
+	for _, spec in ipairs(BOSS_TARGETS) do
+		local region = world:FindFirstChild(spec.folder)
+		local boss = region and region:FindFirstChild(spec.model)
+		local prompt = boss and boss:FindFirstChildWhichIsA("ProximityPrompt", true)
+		if boss and boss:IsA("Model") and prompt and prompt.Enabled then
+			local distance = (root.Position - boss:GetPivot().Position).Magnitude
+			if distance <= math.min(prompt.MaxActivationDistance + 2, 20) and distance < nearestDistance then
+				nearestDistance = distance
+				nearestTarget = spec.targetId
+			end
+		end
+	end
+
+	if isInsideCrucible(root.Position) then
+		for _, targetPlayer in ipairs(Players:GetPlayers()) do
+			if targetPlayer ~= player then
+				local character = targetPlayer.Character
+				local targetRoot = character and character:FindFirstChild("HumanoidRootPart")
+				local targetHumanoid = character and character:FindFirstChildOfClass("Humanoid")
+				if targetRoot and targetRoot:IsA("BasePart") and targetHumanoid and targetHumanoid.Health > 0
+					and isInsideCrucible(targetRoot.Position) then
+					local distance = (root.Position - targetRoot.Position).Magnitude
+					if distance <= 18 and distance < nearestDistance then
+						nearestDistance = distance
+						nearestTarget = tostring(targetPlayer.UserId)
+					end
+				end
+			end
+		end
+	end
+
+	return nearestTarget
+end
+
+local function onCombatAction(_actionName: string, inputState: Enum.UserInputState): Enum.ContextActionResult
+	if inputState ~= Enum.UserInputState.Begin then
+		return Enum.ContextActionResult.Pass
+	end
+
+	local now = os.clock()
+	if now - lastCombatInputAt < CLIENT_COMBAT_INPUT_COOLDOWN then
+		return Enum.ContextActionResult.Sink
+	end
+	lastCombatInputAt = now
+
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not root or not root:IsA("BasePart") or not humanoid or humanoid.Health <= 0 then
+		return Enum.ContextActionResult.Sink
+	end
+
+	local targetId = findNearestCombatTarget(root)
+	if not targetId then
+		return Enum.ContextActionResult.Pass
+	end
+
+	task.spawn(function()
+		local attackFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.RequestCombatAttack)
+		local ok, result = pcall(function()
+			return attackFn:InvokeServer(targetId)
+		end)
+		if not ok then
+			HUDController.ShowToast("Strike Unavailable", "Combat request could not reach the server.", "Warning")
+		elseif result and not result.success and result.message ~= "Recover before your next strike." then
+			HUDController.ShowToast("Strike Blocked", result.message or "Target is no longer in range.", "Info")
+		end
+	end)
+
+	return Enum.ContextActionResult.Sink
+end
+
+ContextActionService:BindAction(
+	COMBAT_ACTION_NAME,
+	onCombatAction,
+	true,
+	Enum.KeyCode.F,
+	Enum.KeyCode.ButtonR2
+)
+ContextActionService:SetTitle(COMBAT_ACTION_NAME, "Strike")
+ContextActionService:SetPosition(COMBAT_ACTION_NAME, UDim2.new(0.82, 0, 0.7, 0))
+
+-- 5. Keybind Listeners ([B] Collection, [J] Quests, [M] Settings, [Q] Smoke Capsule)
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 	if gameProcessed then
 		return
