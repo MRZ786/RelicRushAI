@@ -129,6 +129,7 @@ end)
 runSubsystem("WorldBuilder", true, function()
 	local WorldBuilder = require(script.world.WorldBuilder)
 	WorldBuilder.Build(HeistService, ExplorationService, RegionService, InteractionService, DungeonCombatService)
+	ExplorationService.StartWorldSystems()
 end)
 
 -- 4. Dynamic Sentry AI Service
