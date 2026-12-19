@@ -119,7 +119,7 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt,
 	elseif prompt.Name == "Prompt_BaseWorkbench" then
 		BaseController.OpenBaseManager(currentProfile)
 	elseif prompt.Name == "Prompt_Plinth" then
-		CollectionController.OpenShowcase(currentProfile)
+		BaseController.OpenBaseManager(currentProfile, "plinths")
 	elseif prompt.Name == "Prompt_StorageChest" then
 		CollectionController.OpenShowcase(currentProfile)
 	elseif prompt.Name == "Prompt_Valeria" then
@@ -153,7 +153,13 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt,
 		local siphonFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.RequestSiphonCoffer)
 		siphonFn:InvokeServer()
 	elseif prompt.Name == "PlinthPrompt" then
-		CollectionController.OpenShowcase(currentProfile)
+		local plinthModel = prompt.Parent and prompt.Parent.Parent
+		local slotIndex = nil
+		if plinthModel then
+			local slotText = string.match(plinthModel.Name, "^Plinth_(%d+)$")
+			slotIndex = if slotText then tonumber(slotText) else nil
+		end
+		BaseController.OpenBaseManager(currentProfile, "plinths", slotIndex)
 	end
 	-- Note: Server operations (Gates, Steles, Altars, Caches, Heist Objective, Extractions)
 	-- are handled directly by server-side ProximityPrompt listeners in WorldBuilder.luau
