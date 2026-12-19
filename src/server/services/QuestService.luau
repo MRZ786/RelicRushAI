@@ -202,11 +202,19 @@ function QuestService.Init()
 		return { success = ok, message = msg }
 	end
 
-	Players.PlayerAdded:Connect(function(player)
-		task.delay(2, function()
-			QuestService.EvaluateQuests(player)
+	local function evaluateWhenProfileReady(player: Player)
+		task.spawn(function()
+			local profile = ProfileService.WaitForProfile(player, 30)
+			if profile and player.Parent then
+				QuestService.EvaluateQuests(player)
+			end
 		end)
-	end)
+	end
+
+	Players.PlayerAdded:Connect(evaluateWhenProfileReady)
+	for _, player in ipairs(Players:GetPlayers()) do
+		evaluateWhenProfileReady(player)
+	end
 end
 
 return QuestService
