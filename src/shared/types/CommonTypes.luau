@@ -138,7 +138,7 @@ export type PlayerProfile = {
 	lastSavedTimestamp: number,
 }
 
-export type RaidPhase = "Preparation" | "Infiltrating" | "CofferBreached" | "Escaped" | "Repelled"
+export type RaidPhase = "Preparation" | "Infiltrating" | "CofferBreached" | "Escaped" | "Repelled" | "Aborted"
 
 export type RivalBaseInfo = {
 	userId: number,
