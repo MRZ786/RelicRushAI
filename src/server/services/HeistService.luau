@@ -99,10 +99,10 @@ function HeistService.StartHeist(player: Player, heistId: string, chosenTool: st
 	end
 
 	local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.HeistStateChanged)
-	stateEvent:FireClient(player, session)
+	NetworkUtil.FireClient(stateEvent, player, session)
 
 	local notifEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notifEvent:FireClient(player, "Heist Begun", "Infiltrate the vault and secure the Obsidian Chalice!", "Info")
+	NetworkUtil.FireClient(notifEvent, player, "Heist Begun", "Infiltrate the vault and secure the Obsidian Chalice!", "Info")
 
 	local questServiceModule = script.Parent:FindFirstChild("QuestService")
 	if questServiceModule then
@@ -122,7 +122,7 @@ function HeistService.HackSecurityTerminal(player: Player): (boolean, string)
 	session.lasersDisabledUntil = os.clock() + 20
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(player, "Security Override Active", "Lasers bypassed for 20 seconds!", "Success")
+	NetworkUtil.FireClient(notif, player, "Security Override Active", "Lasers bypassed for 20 seconds!", "Success")
 
 	return true, "Laser defenses disabled for 20s."
 end
@@ -160,10 +160,10 @@ function HeistService.UseHeistTool(player: Player): (boolean, string)
 	end
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(player, "Smoke Capsule Deployed", "Lasers suppressed for 10 seconds!", "Success")
+	NetworkUtil.FireClient(notif, player, "Smoke Capsule Deployed", "Lasers suppressed for 10 seconds!", "Success")
 
 	local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.HeistStateChanged)
-	stateEvent:FireClient(player, session)
+	NetworkUtil.FireClient(stateEvent, player, session)
 
 	return true, "Smoke tool activated."
 end
@@ -182,7 +182,7 @@ function HeistService.TriggerAlarm(player: Player, amount: number, reason: strin
 	-- Check if smoke capsule is active
 	if session.smokeActiveUntil and os.clock() < session.smokeActiveUntil then
 		local notifEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notifEvent:FireClient(player, "Alarm Suppressed", "Smoke obscured security sensors!", "Info")
+		NetworkUtil.FireClient(notifEvent, player, "Alarm Suppressed", "Smoke obscured security sensors!", "Info")
 		return
 	end
 
@@ -205,15 +205,15 @@ function HeistService.TriggerAlarm(player: Player, amount: number, reason: strin
 	session.alarmLevel = math.clamp(session.alarmLevel + amount, 0, 100)
 
 	local alarmEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.AlarmTriggered)
-	alarmEvent:FireClient(player, session.alarmLevel, reason)
+	NetworkUtil.FireClient(alarmEvent, player, session.alarmLevel, reason)
 
 	local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.HeistStateChanged)
-	stateEvent:FireClient(player, session)
+	NetworkUtil.FireClient(stateEvent, player, session)
 
 	if session.alarmLevel >= 100 and session.phase ~= "AlarmLockdown" then
 		session.phase = "AlarmLockdown"
 		local notifEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notifEvent:FireClient(player, "LOCKDOWN TRIGGERED", "Security alarms have reached maximum! Escape immediately!", "Warning")
+		NetworkUtil.FireClient(notifEvent, player, "LOCKDOWN TRIGGERED", "Security alarms have reached maximum! Escape immediately!", "Warning")
 	end
 end
 
@@ -289,18 +289,18 @@ function HeistService.InteractObjective(player: Player): (boolean, string, Heist
 			activeSessions[player.UserId] = nil
 
 			local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.HeistStateChanged)
-			stateEvent:FireClient(player, session)
+			NetworkUtil.FireClient(stateEvent, player, session)
 
 			local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-			notif:FireClient(player, "Heist Failed", "Extraction window expired! Security forces closed the gates.", "Warning")
+			NetworkUtil.FireClient(notif, player, "Heist Failed", "Extraction window expired! Security forces closed the gates.", "Warning")
 		end
 	end)
 
 	local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.HeistStateChanged)
-	stateEvent:FireClient(player, session)
+	NetworkUtil.FireClient(stateEvent, player, session)
 
 	local notifEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notifEvent:FireClient(player, "Objective Secured", "Obsidian Chalice secured! Escape to an Extraction Point before the 60s timer expires!", "Success")
+	NetworkUtil.FireClient(notifEvent, player, "Objective Secured", "Obsidian Chalice secured! Escape to an Extraction Point before the 60s timer expires!", "Success")
 
 	return true, "Objective secured.", session
 end
@@ -320,7 +320,7 @@ function HeistService.ExtractHeist(player: Player, extractionPointId: string): (
 		-- Tactical retreat before securing the vault chalice
 		HeistService.AbortHeist(player, false)
 		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notif:FireClient(player, "Tactical Retreat", "Infiltration retreated. Returned safely to Forgotten Market.", "Info")
+		NetworkUtil.FireClient(notif, player, "Tactical Retreat", "Infiltration retreated. Returned safely to Forgotten Market.", "Info")
 		return true, "Retreated safely to Forgotten Market.", nil
 	end
 
@@ -416,10 +416,10 @@ function HeistService.ExtractHeist(player: Player, extractionPointId: string): (
 	activeSessions[player.UserId] = nil
 
 	local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.HeistStateChanged)
-	stateEvent:FireClient(player, session)
+	NetworkUtil.FireClient(stateEvent, player, session)
 
 	local notifEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notifEvent:FireClient(player, "Heist Complete!", string.format("Escaped with %d Cash! (Rating: %s)", cashReward, stealthRating), "Success")
+	NetworkUtil.FireClient(notifEvent, player, "Heist Complete!", string.format("Escaped with %d Cash! (Rating: %s)", cashReward, stealthRating), "Success")
 
 	return true, "Heist successfully extracted!", outcome
 end
@@ -442,7 +442,7 @@ function HeistService.AbortHeist(player: Player, isDeath: boolean?): (boolean, s
 	activeSessions[player.UserId] = nil
 
 	local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.HeistStateChanged)
-	stateEvent:FireClient(player, session)
+	NetworkUtil.FireClient(stateEvent, player, session)
 
 	return true, "Heist aborted."
 end
