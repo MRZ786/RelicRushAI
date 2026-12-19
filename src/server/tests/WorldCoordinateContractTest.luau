@@ -90,16 +90,17 @@ function WorldCoordinateContractTest.Run(): TestReport
 			string.format("Expected %s, got %s.", tostring(wildsConfig.HighwaySize), tostring(highway.Size)))
 		local highwayStart = highway.Position.X - highway.Size.X / 2
 		local highwayEnd = highway.Position.X + highway.Size.X / 2
-		local forestWestEdge = wildsConfig.Center.X - 95
+		local forestEastEdge = wildsConfig.Center.X + 95
 		check("Emerald Highway joins the return threshold", math.abs(highwayEnd - wildsConfig.ReturnPortal.X) <= POSITION_TOLERANCE,
 			"Highway end does not meet the return portal.")
-		check("Emerald Highway reaches the forest floor", math.abs(highwayStart - forestWestEdge) <= POSITION_TOLERANCE,
+		check("Emerald Highway reaches the forest floor", math.abs(highwayStart - forestEastEdge) <= POSITION_TOLERANCE,
 			"Highway does not reach the eastern edge of the forest floor.")
 		local forestTopY = if floor and floor:IsA("BasePart")
 			then floor.Position.Y + floor.Size.Y / 2
-			else highway.Position.Y
-		check("Emerald Highway remains level with the forest", math.abs(highway.Position.Y - forestTopY) <= 1,
-			"Highway surface is not close to the forest surface.")
+			else highway.Position.Y + highway.Size.Y / 2
+		local highwayTopY = highway.Position.Y + highway.Size.Y / 2
+		check("Emerald Highway remains level with the forest", math.abs(highwayTopY - forestTopY) <= POSITION_TOLERANCE,
+			"Highway surface is not level with the forest surface.")
 	end
 
 	local portal = wilds:FindFirstChild("WildsPortalVeil")
