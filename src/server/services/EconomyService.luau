@@ -155,7 +155,7 @@ function EconomyService.SellRelic(player: Player, instanceId: string, idempotenc
 	local sellPrice = EconomyService.CalculateRelicSellValue(player, targetInst.definitionId, targetInst.upgradeLevel)
 	local InventoryService = require(script.Parent.InventoryService)
 
-	local success, message = TransactionService.Process(player, idempotencyKey, "SellRelic", function()
+	local success, message = TransactionService.Process(player, idempotencyKey, "SellRelic:" .. instanceId, function()
 		local removeOk, removeMsg, removedItem = InventoryService.RemoveRelic(player, instanceId)
 		if not removeOk or not removedItem then
 			return false, removeMsg, nil
