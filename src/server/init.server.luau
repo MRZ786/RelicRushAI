@@ -133,18 +133,13 @@ else
 end
 print("==================================================")
 
--- 5. Comprehensive QA Assertion Suite (Runs asynchronously after boot)
-task.defer(function()
-	local ok, TestRunner = pcall(function()
-		return require(script.tests.VerticalSliceTestRunner)
-	end)
-	if ok and TestRunner then
-		pcall(function()
-			TestRunner.RunAllTests()
-		end)
-	else
-		warn("[ServerInit] VerticalSliceTestRunner module failed to load: " .. tostring(TestRunner))
-	end
-end)
+-- QA suites are deliberately not executed during production startup.
+-- Run focused test modules manually in Roblox Studio after the world and services
+-- have initialized. Test execution must never mutate live player data on server boot.
+print("[ServerInit] Automated QA was not started during server boot; run Studio test modules explicitly.")
 
-print("[ServerInit] Relic Rush server is fully ready and accepting player sessions.")
+if #failureLog == 0 then
+	print("[ServerInit] All configured startup subsystems initialized. Runtime gameplay remains subject to Studio verification.")
+else
+	warn("[ServerInit] Startup completed with subsystem failures. This server is NOT a verified release candidate.")
+end
