@@ -417,7 +417,7 @@ function ExplorationService.HarvestRelicNode(player: Player, nodeId: string): (b
 	end
 
 	-- Record the authoritative excavation event for progression and daily quests.
-	QuestService.RecordEvent(player, "node_harvested")
+	QuestService.RecordEvent(player, "node_harvested", nodeInfo.zoneId)
 
 	-- Deplete node and set cooldown (75 seconds)
 	local cooldownDuration = 75
