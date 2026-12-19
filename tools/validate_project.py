@@ -104,6 +104,8 @@ def main() -> None:
         fail("Daily quest fields are not initialized and migrated.")
     if "unlockedZones = {}," not in profile_source:
         fail("Fresh profiles must not start with Forgotten Wilds unlocked.")
+    if "hasHarvestedWildsNode = false" not in profile_source:
+        fail("Player profile does not persist the region-specific Wilds excavation milestone.")
     if "if not raw.hasSelectedStarter then" not in profile_source:
         fail("Legacy profile migration must clear Wilds unlock aliases before starter bond.")
     required_profile_invariants = {
@@ -179,7 +181,10 @@ def main() -> None:
     if "currentProfile.dailyRelicNodesHarvested = dailyRelicNodesHarvested" not in quest_client:
         fail("Client does not apply daily excavation progress updates.")
     for required in ("resetDailyQuestsIfNeeded", "dailyRelicNodesHarvested >= 2",
-                     'profile.claimedQuests["repeatable_tribute_collect"] = nil'):
+                     'profile.claimedQuests["repeatable_tribute_collect"] = nil',
+                     'eventDetail == "ForgottenWilds"',
+                     "profile.hasHarvestedWildsNode or profile.discoveredCaches["):
+
         if required not in quest_service:
             fail("Daily/repeatable quest invariant missing: " + required)
     if 'profile.completedQuests["quest_vault_breach"] = true' not in quest_service:
