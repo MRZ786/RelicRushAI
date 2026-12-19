@@ -7,13 +7,13 @@
 
 <p align="center">
   <a href="https://github.com/MRZ786/RelicRushAI"><img alt="Repository" src="https://img.shields.io/badge/project-Roblox%20%7C%20Luau-00A2FF?logo=roblox&logoColor=white"></a>
-  <img alt="Status" src="https://img.shields.io/badge/status-in%20development-orange">
+  <img alt="Status" src="https://img.shields.io/badge/status-internal%20release%20candidate-yellow">
   <img alt="License" src="https://img.shields.io/badge/license-not%20yet%20specified-lightgrey">
 </p>
 
 Relic Rush is an independent Roblox game-development project. Its creative direction blends dark fantasy environments with a relic-hunting adventure: explore mysterious locations, uncover powerful artifacts, and build a world where discovery and danger go hand in hand.
 
-**This repository is a work-in-progress development snapshot.** The design direction and assets are being developed alongside the game systems. Not every planned feature is implemented or playable yet; this repository is not a production release.
+**Current status: internal Release Candidate.** The repository has an automated source-contract, Luau-compilation, and Rojo-build pipeline. A generated place artifact is available from successful GitHub Actions runs. This does not yet constitute a public release: real Roblox Studio runtime, published DataStore, multiplayer, device, and experience-settings acceptance must be completed before the experience is made public. See [PUBLISH_CHECKLIST.md](PUBLISH_CHECKLIST.md).
 
 ## Visual direction
 
@@ -64,9 +64,11 @@ Some asset-generation utilities may additionally require Blender and Python pack
 
 The game world is assembled by `src/server/world/WorldBuilder.luau` during server startup. The Rojo mapping includes the client, server, shared modules, lighting, and market spawn location.
 
-## Development status
+## Build and release validation
 
-Relic Rush is actively structured as a development project, but feature completeness and runtime stability have not been independently verified. Treat the source and tools as experimental. Review scripts before executing them and test changes in a separate Roblox Studio place before using them in a live experience.
+The GitHub Actions workflow validates remote contracts and server/client wiring, compiles every Luau source file, builds a `RelicRush.rbxlx` place with the pinned Rojo toolchain, and uploads that place as a workflow artifact. The workflow is a source/build gate; it does not launch Roblox Studio or prove live gameplay, multiplayer, DataStore, or device behavior.
+
+Before public release, use the generated artifact in a private staging experience and complete every required check in [PUBLISH_CHECKLIST.md](PUBLISH_CHECKLIST.md).
 
 ## Contributing
 
