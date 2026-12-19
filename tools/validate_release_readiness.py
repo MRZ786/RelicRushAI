@@ -181,6 +181,12 @@ check(
     "Check 1b: Every Registered Remote Has the Correct Class" in tests,
     "The complete RemoteRegistry integration check is missing.",
 )
+test_user_ids = re.findall(r"UserId\\s*=\\s*(\\d+)", tests)
+check(
+    "Synthetic QA players use unique UserIds",
+    len(test_user_ids) == len(set(test_user_ids)),
+    "Two synthetic QA players share a UserId and may overwrite each other's mock profiles.",
+)
 
 check(
     "Sensitive local configuration is ignored",
