@@ -27,6 +27,7 @@ local ProfileService = {}
 
 local activeProfiles: { [number]: PlayerProfile } = {}
 local activeSessions: { [number]: string } = {}
+local loadingProfiles: { [number]: boolean } = {}
 local isMockMode = false
 local dataStoreError: string? = nil
 
@@ -382,7 +383,7 @@ function ProfileService.UpdateProfile(player: Player, updater: (PlayerProfile) -
 	return true
 end
 
-function ProfileService.LoadProfile(player: Player): PlayerProfile
+local function loadProfileInternal(player: Player): PlayerProfile
 	local userId = player.UserId
 
 	-- One Roblox user can only have one active profile in a live server.
@@ -457,6 +458,42 @@ function ProfileService.LoadProfile(player: Player): PlayerProfile
 
 	return profile
 end
+
+function ProfileService.LoadProfile(player: Player): PlayerProfile
+	local userId = player.UserId
+	if isMockMode then
+		-- Synthetic Studio QA players intentionally use isolated, repeatable loads.
+		return loadProfileInternal(player)
+	end
+
+	while loadingProfiles[userId] do
+		task.wait(0.05)
+	end
+	if activeProfiles[userId] then
+		return activeProfiles[userId]
+	end
+
+	loadingProfiles[userId] = true
+	local ok, result = pcall(function()
+		return loadProfileInternal(player)
+	end)
+	loadingProfiles[userId] = nil
+
+	if not ok then
+		error(result)
+	end
+
+	local profile = result :: PlayerProfile
+	-- A player may disconnect while the DataStore acquisition yields. Persist
+	-- and release the lock rather than leaving an orphaned local session.
+	if not player.Parent then
+		task.spawn(function()
+			ProfileService.UnloadProfile(player)
+		end)
+	end
+	return profile
+end
+
 function ProfileService.SaveProfile(player: Player): boolean
 	local userId = player.UserId
 	local profile = activeProfiles[userId]
