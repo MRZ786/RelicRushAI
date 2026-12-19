@@ -275,7 +275,7 @@ function HeistService.TriggerAlarm(player: Player, amount: number, reason: strin
 	-- Check if player has Shadow Talisman equipped for alarm reduction
 	local profile = ProfileService.GetProfile(player)
 	if not profile then
-		return false, "Player profile unavailable; extraction reward was not committed.", nil
+		return
 	end
 
 	if profile.equippedRelicId then
