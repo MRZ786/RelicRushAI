@@ -285,6 +285,7 @@ function BaseService.AssignPlot(player: Player): number
 
 	for idx, uid in pairs(plotAssignments) do
 		if uid == player.UserId then
+			profile.baseData.plotAssigned = true
 			return idx
 		end
 	end
@@ -305,6 +306,7 @@ function BaseService.AssignPlot(player: Player): number
 
 	plotAssignments[assignedIndex] = player.UserId
 	profile.baseData.plotIndex = assignedIndex
+	profile.baseData.plotAssigned = true
 
 	local plotFolder = getPlotFolder(assignedIndex)
 	if plotFolder then
@@ -312,6 +314,7 @@ function BaseService.AssignPlot(player: Player): number
 		updateSignpostBillboard(assignedIndex, player, profile)
 	end
 
+	EconomyService.SyncProfileToClient(player)
 	print(string.format("[BaseService] Allocated Base Plot #%d to %s", assignedIndex, player.Name))
 	return assignedIndex
 end
@@ -448,6 +451,7 @@ function BaseService.CollectIncome(player: Player): (boolean, string, number, nu
 
 	profile.currencies.Cash += collectedCash
 	profile.currencies.RelicShards += collectedShards
+	profile.baseData.hasCollectedTribute = true
 	profile.baseData.uncollectedTributeCash = 0
 	profile.baseData.uncollectedTributeShards = 0
 
@@ -1386,6 +1390,9 @@ function BaseService.PlaceObject(
 		}
 
 		table.insert(profile.baseData.placedObjects, newPlaced)
+		if item.category == "Defense" then
+			profile.baseData.hasPlacedDefense = true
+		end
 
 		local baseTierDef = if profile.baseData.tier == 3 then 40 elseif profile.baseData.tier == 2 then 25 else 10
 		local placedDef = 0
