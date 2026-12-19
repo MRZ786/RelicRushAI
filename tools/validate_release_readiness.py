@@ -384,6 +384,14 @@ check(
     "A reused plot must not leak decorations, relic displays, theme, or tier upgrades.",
 )
 check(
+    "Plot allocation rejects servers beyond configured plot capacity",
+    "local assignedIndex: number? = nil" in base_service
+    and "if not assignedIndex then" in base_service
+    and "if not plotIndex then" in base_service
+    and "player:Kick(\"This server has no free base plots." in base_service,
+    "When every configured plot is assigned, a joining player must not overwrite plot 1.",
+)
+check(
     "QA suite verifies RemoteFunction handlers at runtime",
     "Check 1c: Every RemoteFunction Has a Server Handler" in tests,
     "The runtime RemoteFunction handler assertion is missing.",
