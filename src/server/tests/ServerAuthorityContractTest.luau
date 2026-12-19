@@ -13,6 +13,7 @@ local HeistService = require(script.Parent.Parent.services.HeistService)
 local BaseService = require(script.Parent.Parent.services.BaseService)
 local ExplorationService = require(script.Parent.Parent.services.ExplorationService)
 local DungeonCombatService = require(script.Parent.Parent.services.DungeonCombatService)
+local InventoryService = require(script.Parent.Parent.services.InventoryService)
 
 type TestReport = {
 	passed: number,
@@ -122,6 +123,26 @@ function ServerAuthorityContractTest.Run(): TestReport
 	local attackOk = DungeonCombatService.PlayerAttack(remoteOnlyPlayer, "Guardian_DruidGolem")
 	check("Dungeon combat rejects callers without a live character", attackOk == false,
 		"Combat accepted an attack from a caller with no live character.")
+
+	local slotOk = BaseService.SlotRelic(remoteOnlyPlayer, 1, "qa_remote_relic")
+	check("Relic slotting rejects callers without an owned profile", slotOk == false,
+		"A caller without a loaded profile changed a Sanctum plinth.")
+
+	local unslotOk = BaseService.UnslotRelic(remoteOnlyPlayer, 1)
+	check("Relic unslotting rejects callers without an owned profile", unslotOk == false,
+		"A caller without a loaded profile changed a Sanctum plinth.")
+
+	local depositOk = InventoryService.DepositToVault(remoteOnlyPlayer, "qa_remote_relic")
+	check("Vault deposit rejects callers without a loaded profile", depositOk == false,
+		"A caller without a loaded profile changed the Sanctum Vault.")
+
+	local withdrawOk = InventoryService.WithdrawFromVault(remoteOnlyPlayer, "qa_remote_relic")
+	check("Vault withdrawal rejects callers without a loaded profile", withdrawOk == false,
+		"A caller without a loaded profile changed the Sanctum Vault.")
+
+	local showcaseOk = InventoryService.SetShowcaseRelic(remoteOnlyPlayer, "qa_remote_relic")
+	check("Showcase changes reject callers without an owned profile", showcaseOk == false,
+		"A caller without a loaded profile changed the Sanctum display.")
 
 	local nanVector = Vector3.new(0 / 0, 0, 0)
 	local infiniteVector = Vector3.new(math.huge, 0, 0)
