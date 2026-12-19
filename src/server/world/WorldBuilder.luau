@@ -355,6 +355,16 @@ function WorldBuilder.Build(heistService: any, explorationService: any?, regionS
 
 	-- 11. Connect Market Inhabitant Prompts
 	if interactionService then
+		local guide = market:FindFirstChild("NPC_ElderCorvus")
+		if guide then
+			local prompt = guide:FindFirstChildWhichIsA("ProximityPrompt", true)
+			if prompt then
+				prompt.Triggered:Connect(function(player)
+					interactionService.InteractNPC(player, "ElderCorvus")
+				end)
+			end
+		end
+
 		local valeria = market:FindFirstChild("NPC_AntiquarianValeria")
 		if valeria then
 			local prompt = valeria:FindFirstChildWhichIsA("ProximityPrompt", true)
