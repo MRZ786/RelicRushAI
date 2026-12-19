@@ -86,13 +86,6 @@ local function playerIsAtSecurityTerminal(player: Player): boolean
 	return isNearPrompt(player, findPrompt(desk, "Prompt_HackTerminal"))
 end
 
-local function releaseChalice(userId: number)
-	if chaliceOwnerUserId == userId then
-		chaliceOwnerUserId = nil
-		setChaliceModelVisible(true)
-	end
-end
-
 -- World positions
 local HUB_SPAWN_POSITION = Vector3.new(0, 5, 52)
 local HEIST_SPAWN_POSITION = WorldCoordinates.SunkenVault.HeistSpawn
@@ -118,6 +111,13 @@ local function setChaliceModelVisible(visible: boolean)
 		if chalice:IsA("BasePart") then
 			chalice.Transparency = if visible then 0 else 0.95
 		end
+	end
+end
+
+local function releaseChalice(userId: number)
+	if chaliceOwnerUserId == userId then
+		chaliceOwnerUserId = nil
+		setChaliceModelVisible(true)
 	end
 end
 
@@ -428,8 +428,6 @@ function HeistService.ExtractHeist(player: Player, extractionPointId: string): (
 	if not heistDef then
 		return false, "Missing heist definition.", nil
 	end
-
-	session.phase = "Extracted"
 
 	-- Calculate rewards & stealth bonus
 	local cashReward = heistDef.completionCashReward
