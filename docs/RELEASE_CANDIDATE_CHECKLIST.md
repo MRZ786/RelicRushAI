@@ -16,12 +16,12 @@ Open the latest `.rbxlx` build in Roblox Studio. Do not publish it over the prod
 
 - [ ] Server starts with `RelicRushServerReady = true`.
 - [ ] Output contains `[ProfileService] Studio QA isolation enabled; using an in-memory store.`.
-- [ ] The vertical-slice runner completes with **0 failed assertions** (the current runner contains 129 assertion calls).
+- [ ] The vertical-slice runner completes with **0 failed assertions** (the current runner contains 131 assertion calls).
 - [ ] The Output window has no uncaught red errors after the QA suite and world builders finish.
 - [ ] The character spawns at the Forgotten Market spawn and can move, jump, and interact.
 - [ ] HUD appears with loaded Cash, Shards, inventory, quests, and region label.
-- [ ] Starter relic selection and the full 9-step onboarding work; skip awards the bonus once.
-- [ ] Three treasure urns have cooldowns; invalid urn IDs cannot grant rewards.
+- [ ] Starter relic selection and the full 9-step onboarding work; each step is backed by a server-recorded milestone, cannot be skipped by a forged remote request, and skip awards the bonus once.
+- [ ] Three treasure urns have cooldowns; invalid urn IDs and requests from outside the physical urn radius cannot grant rewards.
 - [ ] Base placement, moving, removal/refund, relic slotting, passive income, and collection work.
 - [ ] Heist routes, terminal, alarm, extraction, combat, guardian rewards, and PvP state work.
 - [ ] Base raids, coffer siphon limits, defense alerts, decoy, sentry, and cooldowns work.
