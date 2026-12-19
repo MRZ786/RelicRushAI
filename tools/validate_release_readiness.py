@@ -484,6 +484,22 @@ check(
     "The server must reject arbitrary/fractional urn IDs that bypass the three urn cooldowns.",
 )
 check(
+    "Regional travel requires the matching physical gateway",
+    "validateGatewayProximity(player, targetRegion)" in region_service
+    and "GATE_PROMPTS_BY_REGION" in region_service
+    and "Prompt_Gate_WhisperingWilds" in region_service
+    and "Prompt_ReturnMarket_Vault" in region_service,
+    "Unlocked-region RemoteFunction calls must not teleport players from arbitrary locations.",
+)
+check(
+    "Lore and cache rewards require a nearby living character",
+    "Your character must be present to read this inscription." in exploration_service
+    and "Your character must be present to search this cache." in exploration_service
+    and "Too far from {steleData.name}" in exploration_service
+    and "Too far from {cacheData.name}" in exploration_service,
+    "Remote lore/cache reward calls must reject players without a character or outside the interaction radius.",
+)
+check(
     "Base placement rejects non-finite coordinates and rotations",
     "not isFiniteNumber(position.X)" in base_service
     and "not isFiniteNumber(position.Y)" in base_service
