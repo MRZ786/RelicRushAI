@@ -70,6 +70,55 @@ local function getPlotCenter(plotIndex: number): Vector3
 	return coords[1]
 end
 
+local function getCharacterPosition(player: Player): Vector3?
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return nil
+	end
+
+	-- Real BaseParts expose Position. Test doubles may expose a CFrame instead;
+	-- prefer the CFrame because server teleport operations update it.
+	local rootCFrame = (root :: any).CFrame
+	if typeof(rootCFrame) == "CFrame" then
+		return rootCFrame.Position
+	end
+	local position = (root :: any).Position
+	return if typeof(position) == "Vector3" then position else nil
+end
+
+local function getCofferPosition(plotIndex: number): Vector3?
+	local plotFolder = getPlotFolder(plotIndex)
+	local coffer = plotFolder and plotFolder:FindFirstChild("VaultCoffer")
+	local chest = coffer and coffer:FindFirstChild("CofferChest")
+	if chest and chest:IsA("BasePart") then
+		return chest.Position
+	end
+	if coffer and coffer:IsA("Model") then
+		return coffer:GetPivot().Position
+	end
+	return nil
+end
+
+local function validateCofferProximity(player: Player, plotIndex: number, maximumDistance: number): (boolean, string, Vector3?)
+	local playerPosition = getCharacterPosition(player)
+	if not playerPosition then
+		return false, "Character unavailable.", nil
+	end
+
+	local cofferPosition = getCofferPosition(plotIndex)
+	if not cofferPosition then
+		return false, "Vault coffer is unavailable.", nil
+	end
+
+	local distance = (playerPosition - cofferPosition).Magnitude
+	if distance > maximumDistance then
+		return false, string.format("Move closer to the vault coffer (Distance: %.1f studs).", distance), playerPosition
+	end
+
+	return true, "Authorized.", playerPosition
+end
+
 local PLINTH_RELATIVE_OFFSETS: { Vector3 } = {
 	Vector3.new(-12, 0, -12),
 	Vector3.new(-12, 0, -6),
@@ -384,6 +433,11 @@ function BaseService.CollectIncome(player: Player): (boolean, string, number, nu
 		return false, "Profile unavailable.", 0, 0
 	end
 
+	local nearCoffer, proximityMessage = validateCofferProximity(player, profile.baseData.plotIndex or 1, 16)
+	if not nearCoffer then
+		return false, proximityMessage, 0, 0
+	end
+
 	local collectedCash = profile.baseData.uncollectedTributeCash
 	local collectedShards = profile.baseData.uncollectedTributeShards
 
@@ -454,6 +508,7 @@ function BaseService.StartRaid(infiltrator: Player, targetUserId: number): (bool
 		alarmLevel = 0,
 		smokeActiveUntil = 0,
 		bypassWireActive = false,
+		targetPlotIndex = targetProfile.baseData.plotIndex or 1,
 	}
 
 	activeRaids[infiltrator.UserId] = session
@@ -492,9 +547,21 @@ function BaseService.SiphonCoffer(infiltrator: Player): (boolean, string, number
 
 	local targetPlayer = Players:GetPlayerByUserId(session.targetUserId)
 	local targetProfile = if targetPlayer then ProfileService.GetProfile(targetPlayer) else nil
+	if not targetProfile then
+		return false, "The target sanctum is no longer available.", 0, 0
+	end
 
-	local uncollectedCash = if targetProfile then targetProfile.baseData.uncollectedTributeCash else 0
-	local uncollectedShards = if targetProfile then targetProfile.baseData.uncollectedTributeShards else 0
+	local nearCoffer, proximityMessage = validateCofferProximity(
+		infiltrator,
+		session.targetPlotIndex or targetProfile.baseData.plotIndex or 1,
+		16
+	)
+	if not nearCoffer then
+		return false, proximityMessage, 0, 0
+	end
+
+	local uncollectedCash = targetProfile.baseData.uncollectedTributeCash
+	local uncollectedShards = targetProfile.baseData.uncollectedTributeShards
 
 	-- Exploit prevention: A raid must not generate free currency when no valid tribute exists!
 	if uncollectedCash <= 0 and uncollectedShards <= 0 then
@@ -574,11 +641,22 @@ end
 function BaseService.ExtractRaid(infiltrator: Player): (boolean, string)
 	local session = activeRaids[infiltrator.UserId]
 	if not session then
-		if infiltrator.Character and infiltrator.Character:FindFirstChild("HumanoidRootPart") then
-			local hrp = infiltrator.Character.HumanoidRootPart :: BasePart
-			hrp.CFrame = CFrame.new(Vector3.new(0, 4, 0))
+		return false, "No active raid session."
+	end
+
+	if session.phase == "CofferBreached" then
+		local playerPosition = getCharacterPosition(infiltrator)
+		if not playerPosition then
+			return false, "Character unavailable."
 		end
-		return true, "Returned safely to Forgotten Market."
+		local targetCenter = getPlotCenter(session.targetPlotIndex or 1)
+		local offset = playerPosition - targetCenter
+		local horizontalDistance = Vector3.new(offset.X, 0, offset.Z).Magnitude
+		if math.abs(offset.Y) > 20 or horizontalDistance < 18 or horizontalDistance > 30 then
+			return false, "Reach the target sanctum's perimeter ring to extract."
+		end
+	elseif session.phase ~= "Infiltrating" then
+		return false, "This raid can no longer be extracted."
 	end
 
 	session.phase = "Escaped"
