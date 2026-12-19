@@ -84,6 +84,7 @@ for key, expected in (
     )
 
 profile = read("src/server/services/ProfileService.luau")
+network_util = read("src/shared/network/NetworkUtil.luau")
 server = read("src/server/init.server.luau")
 tests = read("src/server/tests/VerticalSliceTestRunner.luau")
 economy_service = read("src/server/services/EconomyService.luau")
@@ -275,6 +276,26 @@ check(
     "All RemoteRegistry references are declared",
     not missing_references,
     "Missing registry entries: " + ", ".join(missing_references),
+)
+check(
+    "Synthetic QA client-event sends are safely suppressed",
+    'typeof(player) ~= "Instance"' in network_util
+    and 'not player:IsA("Player")' in network_util
+    and "remoteEvent:FireClient(player, ...)" in network_util
+    and "Check 1d: Synthetic QA Event Dispatch Is Safely Suppressed" in tests,
+    "RemoteEvent sends to table-based QA fixtures must be ignored safely.",
+)
+direct_fire_files = []
+for source_path in (ROOT / "src" / "server").rglob("*.luau"):
+    if source_path.name == "NetworkUtil.luau":
+        continue
+    source_text = source_path.read_text(encoding="utf-8")
+    if re.search(r"\\b[A-Za-z_][A-Za-z0-9_]*:FireClient\\(", source_text):
+        direct_fire_files.append(str(source_path.relative_to(ROOT)))
+check(
+    "All server RemoteEvent sends use guarded dispatch",
+    not direct_fire_files,
+    "Direct FireClient calls remain in: " + ", ".join(direct_fire_files),
 )
 check(
     "Every registered RemoteFunction has exactly one server handler",
