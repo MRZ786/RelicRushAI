@@ -340,6 +340,8 @@ function BaseService.SlotRelic(player: Player, slotIndex: number, instanceId: st
 		end
 	end
 
+	local InteractionService = require(script.Parent.InteractionService)
+	InteractionService.RecordTutorialMilestone(player, "tutorial_slotted_relic")
 	EconomyService.SyncProfileToClient(player)
 	local relicDef = RelicDefinitions.Get(targetInstance.definitionId)
 	local relicName = if relicDef then relicDef.name else "Relic"
@@ -393,6 +395,8 @@ function BaseService.CollectIncome(player: Player): (boolean, string, number, nu
 	profile.baseData.uncollectedTributeCash = 0
 	profile.baseData.uncollectedTributeShards = 0
 
+	local InteractionService = require(script.Parent.InteractionService)
+	InteractionService.RecordTutorialMilestone(player, "tutorial_collected_tribute")
 	EconomyService.SyncProfileToClient(player)
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
