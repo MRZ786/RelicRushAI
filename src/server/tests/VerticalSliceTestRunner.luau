@@ -296,6 +296,26 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	local heistStartOk, _, session = HeistService.StartHeist(mockPlayer, "heist_obsidian_outpost", "tool_smoke_capsule")
 	assertTest("Check 14: Heist Start & Infiltration Phase", heistStartOk == true and session ~= nil and session.phase == "Infiltration", "Heist failed to start")
 
+	-- The outpost contains one shared chalice. A second player must not take
+	-- ownership of the same world objective while this heist is active.
+	local competingHeistPlayer = {
+		UserId = 99999928,
+		Name = "CompetingHeistPlayer",
+		DisplayName = "Competing Heist Player",
+	} :: any
+	ProfileService.LoadProfile(competingHeistPlayer)
+	EconomyService.BuyShopItem(competingHeistPlayer, "tool_smoke_capsule", "qa_competing_heist_tool")
+	local competitorAtVance = setMockAtWorldObject(competingHeistPlayer, "NPC_VanceShadow")
+	local competingHeistOk, competingHeistMessage = HeistService.StartHeist(
+		competingHeistPlayer,
+		"heist_obsidian_outpost",
+		"tool_smoke_capsule"
+	)
+	assertTest("Check 14b: Shared Chalice Allows Only One Active Heist",
+		competitorAtVance and competingHeistOk == false
+			and string.find(competingHeistMessage, "currently part of another player's active heist", 1, true) ~= nil,
+		"Two players were allowed to start competing sessions for one shared chalice")
+
 	-- Check 15: Security Terminal Override Hack
 	local atSecurityTerminal = setMockAtWorldObject(mockPlayer, "SecurityConsoleDesk")
 	assertTest("Check 15a: QA reaches the security terminal", atSecurityTerminal, "SecurityConsoleDesk was not found")
