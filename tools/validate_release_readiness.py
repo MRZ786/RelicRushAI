@@ -90,6 +90,7 @@ tests = read("src/server/tests/VerticalSliceTestRunner.luau")
 economy_service = read("src/server/services/EconomyService.luau")
 interaction_service = read("src/server/services/InteractionService.luau")
 base_service = read("src/server/services/BaseService.luau")
+inventory_service = read("src/server/services/InventoryService.luau")
 base_service_source = base_service
 exploration_service = read("src/server/services/ExplorationService.luau")
 gitignore = read(".gitignore")
@@ -382,6 +383,21 @@ check(
     and 'FindFirstChild("WorkshopTier2Visuals")' in base_service
     and 'FindFirstChild("SanctuaryTier3Visuals")' in base_service,
     "A reused plot must not leak decorations, relic displays, theme, or tier upgrades.",
+)
+check(
+    "Selling and vaulting a relic clears its plinth slot and showcase pointer",
+    "clearRelicFromBaseSlots(player, profile, instanceId)" in inventory_service
+    and "profile.baseData.slottedRelicIds[slotIndex] = nil" in inventory_service
+    and "profile.showcaseRelicId = nil" in inventory_service
+    and "Check 59b: Vault Deposit Clears Slotted Relic and Showcase State" in tests,
+    "Relics removed from active inventory must not remain in base plinths or showcase references.",
+)
+check(
+    "Player base restoration reapplies saved themes and plinth relics",
+    "BaseService.SetBaseTheme(player, profile.baseData.theme" in base_service
+    and "RelicMeshBuilder.SpawnRelicModel(" in base_service
+    and "profile.baseData.slottedRelicIds[slotIndex]" in base_service,
+    "Reconnect must rebuild the player's saved theme and physical relic plinth displays.",
 )
 check(
     "Plot allocation rejects servers beyond configured plot capacity",
