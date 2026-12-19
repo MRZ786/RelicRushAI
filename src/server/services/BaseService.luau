@@ -1871,6 +1871,57 @@ function BaseService.Init()
 
 			ensureBaseInfrastructure(plotIndex, plotFolder)
 			updateSignpostBillboard(plotIndex, player, profile)
+
+			-- Reapply the saved architectural theme and physical relic displays.
+			if type(profile.baseData.theme) == "string" then
+				local themeOk, themeErr = pcall(function()
+					BaseService.SetBaseTheme(player, profile.baseData.theme :: string)
+				end)
+				if not themeOk then
+					warn(string.format("[BaseService] Could not restore base theme for %s: %s", player.Name, tostring(themeErr)))
+				end
+			end
+
+			local plinthsFolder = plotFolder:FindFirstChild("RelicPlinthsFolder")
+			if plinthsFolder then
+				for slotIndex = 1, EconomyConfig.BASE_RELIC_SLOTS do
+					local instanceId = profile.baseData.slottedRelicIds[slotIndex]
+					if type(instanceId) == "string" then
+						local slottedInstance: RelicInstance? = nil
+						for _, relic in ipairs(profile.inventory) do
+							if relic.instanceId == instanceId then
+								slottedInstance = relic
+								break
+							end
+						end
+
+						local plinth = plinthsFolder:FindFirstChild("Plinth_" .. tostring(slotIndex))
+						local cushion = plinth and (plinth:FindFirstChild("VelvetCushion") :: BasePart?)
+						if not slottedInstance then
+							profile.baseData.slottedRelicIds[slotIndex] = nil
+							warn(string.format("[BaseService] Cleared stale relic slot %d for %s.", slotIndex, player.Name))
+						elseif plinth and cushion then
+							local ok, result = pcall(function()
+								local oldDisplay = plinth:FindFirstChild("SlottedRelicDisplay")
+								if oldDisplay then oldDisplay:Destroy() end
+								local display = RelicMeshBuilder.SpawnRelicModel(
+									slottedInstance.definitionId,
+									plinth,
+									cushion.CFrame * CFrame.new(0, 1.2, 0)
+								)
+								if display then
+									display.Name = "SlottedRelicDisplay"
+								end
+							end)
+							if not ok then
+								warn(string.format("[BaseService] Could not restore relic plinth %d for %s: %s",
+									slotIndex, player.Name, tostring(result)))
+							end
+						end
+					end
+				end
+			end
+
 			if profile.baseData.tier >= 2 then
 				BaseService.ApplyVisualUpgrade(plotIndex, profile.baseData.tier)
 			end
