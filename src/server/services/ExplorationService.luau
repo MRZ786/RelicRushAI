@@ -102,6 +102,7 @@ local REGIONAL_CACHES: { [string]: { pos: Vector3, name: string, minCash: number
 local cacheCooldowns: { [string]: number } = {}
 local urnCooldowns: { [string]: number } = {}
 local altarCooldowns: { [string]: number } = {}
+local worldSystemsStarted = false
 
 local function getCharacterPosition(player: Player): Vector3?
 	local character = player.Character
@@ -720,11 +721,24 @@ function ExplorationService.Init()
 		return { success = ok, message = msg, data = data }
 	end
 
-	-- Spawn all dynamic relic discovery nodes and start surge cycle
-	task.delay(2.0, function()
-		ExplorationService.SpawnAllZoneNodes()
-		startTreasureSurgeCycle()
-	end)
+end
+
+-- Called by ServerInit only after WorldBuilder has constructed all five regions.
+-- This prevents delayed node spawning from racing or creating placeholder regions.
+function ExplorationService.StartWorldSystems()
+	if worldSystemsStarted then
+		return
+	end
+	worldSystemsStarted = true
+
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	if not world or not world:FindFirstChild("WhisperingWilds") or not world:FindFirstChild("ObsidianOutpost") then
+		worldSystemsStarted = false
+		error("[ExplorationService] Cannot start world systems before the complete world exists.")
+	end
+
+	ExplorationService.SpawnAllZoneNodes()
+	startTreasureSurgeCycle()
 end
 
 return ExplorationService
