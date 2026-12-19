@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: relic-rush-validation-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     name: Static contracts and Rojo build
