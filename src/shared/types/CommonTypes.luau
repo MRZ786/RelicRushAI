@@ -117,6 +117,7 @@ export type PlayerProfile = {
 	playerId: number,
 	currencies: PlayerCurrencies,
 	inventory: { RelicInstance },
+	ownedTools: { [string]: number },
 	equippedRelicId: string?,
 	baseData: BasePlotData,
 	discoveredRelics: { [string]: boolean },
