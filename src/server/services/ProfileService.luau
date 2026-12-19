@@ -348,8 +348,10 @@ function ProfileService.LoadProfile(player: Player): PlayerProfile
 	end
 
 	loadingProfiles[userId] = true
+	local claimedSessionToken: string? = nil
 	local ok, loadResult = pcall(function()
 		local sessionToken = HttpService:GenerateGUID(false)
+		claimedSessionToken = sessionToken
 		local rawData: any = nil
 
 		if isMockMode then
@@ -434,6 +436,28 @@ function ProfileService.LoadProfile(player: Player): PlayerProfile
 	end)
 
 	if not ok then
+		-- Migration/validation can fail after the atomic lease is acquired.
+		-- Release only our own token so corrupt records fail closed without a
+		-- stranded lease blocking a repaired/retried profile indefinitely.
+		if not isMockMode and claimedSessionToken then
+			local store = dataStore
+			if store then
+				local released, releaseError = pcall(function()
+					store:UpdateAsync("player_" .. tostring(userId), function(current: any)
+						if type(current) ~= "table" or current._sessionToken ~= claimedSessionToken then
+							return nil
+						end
+						local unlocked = table.clone(current)
+						unlocked._sessionToken = nil
+						unlocked._sessionExpiresAt = nil
+						return unlocked
+					end)
+				end)
+				if not released then
+					warn(string.format("[ProfileService] Could not release failed-load lease for UserId %d: %s", userId, tostring(releaseError)))
+				end
+			end
+		end
 		loadingProfiles[userId] = nil
 		error(loadResult)
 	end
