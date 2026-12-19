@@ -320,6 +320,37 @@ end
 function BaseService.ReleasePlot(player: Player)
 	for idx, uid in pairs(plotAssignments) do
 		if uid == player.UserId then
+			local plotFolder = getPlotFolder(idx)
+			if plotFolder then
+				local placedFolder = plotFolder:FindFirstChild("PlacedObjectsFolder")
+				if placedFolder then
+					placedFolder:ClearAllChildren()
+				end
+
+				local plinths = plotFolder:FindFirstChild("RelicPlinthsFolder")
+				if plinths then
+					for _, plinth in ipairs(plinths:GetChildren()) do
+						local display = plinth:FindFirstChild("SlottedRelicDisplay")
+						if display then
+							display:Destroy()
+						end
+					end
+				end
+
+				local floor = plotFolder:FindFirstChild("PlotFloor")
+				if floor and floor:IsA("BasePart") then
+					floor.Material = Enum.Material.WoodPlanks
+					floor.Color = Color3.fromRGB(90, 80, 72)
+				end
+				for cornerIndex = 1, 4 do
+					local post = plotFolder:FindFirstChild("CornerPost_" .. tostring(cornerIndex))
+					if post and post:IsA("BasePart") then
+						post.Color = Color3.fromRGB(60, 60, 65)
+					end
+				end
+				BaseService.ApplyVisualUpgrade(idx, 1)
+			end
+
 			plotAssignments[idx] = nil
 			updateSignpostBillboard(idx, nil, nil)
 			break
@@ -1276,9 +1307,12 @@ function BaseService.ApplyVisualUpgrade(plotIndex: number, tier: number)
 	if not plotFolder then return end
 	local plotCenter = getPlotCenter(plotIndex)
 
-	if tier >= 2 then
-		local s1 = plotFolder:FindFirstChild("StarterShelterTier1")
-		if s1 then s1:Destroy() end
+	if tier < 2 then
+		local t2 = plotFolder:FindFirstChild("WorkshopTier2Visuals")
+		if t2 then t2:Destroy() end
+	else
+		local starter = plotFolder:FindFirstChild("StarterShelterTier1")
+		if starter then starter:Destroy() end
 
 		local existingT2 = plotFolder:FindFirstChild("WorkshopTier2Visuals")
 		if not existingT2 then
@@ -1289,7 +1323,10 @@ function BaseService.ApplyVisualUpgrade(plotIndex: number, tier: number)
 		end
 	end
 
-	if tier >= 3 then
+	if tier < 3 then
+		local t3 = plotFolder:FindFirstChild("SanctuaryTier3Visuals")
+		if t3 then t3:Destroy() end
+	else
 		local existingT3 = plotFolder:FindFirstChild("SanctuaryTier3Visuals")
 		if not existingT3 then
 			local t3Folder = Instance.new("Folder")
@@ -1304,6 +1341,41 @@ function BaseService.ApplyVisualUpgrade(plotIndex: number, tier: number)
 				EnvironmentProps.CreateFlutedColumn(t3Folder, 15, 1.1, CFrame.new(plotCenter + off), Color3.fromRGB(235, 230, 238))
 			end
 		end
+	end
+
+	if tier < 2 and not plotFolder:FindFirstChild("StarterShelterTier1") then
+		local starter = Instance.new("Folder")
+		starter.Name = "StarterShelterTier1"
+		starter.Parent = plotFolder
+		EnvironmentProps.CreatePitchedRoof(starter, 18, 14, CFrame.new(plotCenter + Vector3.new(0, 9.5, -16)), 28, Color3.fromRGB(55, 42, 32))
+		for _, spec in ipairs({
+			{ name = "ShelterPostL", offset = Vector3.new(-8, 5.5, -10) },
+			{ name = "ShelterPostR", offset = Vector3.new(8, 5.5, -10) },
+			{ name = "ShelterPostBL", offset = Vector3.new(-8, 5.5, -22) },
+			{ name = "ShelterPostBR", offset = Vector3.new(8, 5.5, -22) },
+		}) do
+			local post = Instance.new("Part")
+			post.Name = spec.name
+			post.Size = Vector3.new(1.2, 8, 1.2)
+			post.CFrame = CFrame.new(plotCenter + spec.offset)
+			post.Color = Color3.fromRGB(60, 42, 28)
+			post.Material = Enum.Material.Wood
+			post.Anchored = true
+			post.Parent = starter
+		end
+		local lantern = Instance.new("Part")
+		lantern.Name = "ShelterLantern"
+		lantern.Size = Vector3.new(1, 1.4, 1)
+		lantern.CFrame = CFrame.new(plotCenter + Vector3.new(0, 7.5, -10))
+		lantern.Color = Color3.fromRGB(255, 180, 50)
+		lantern.Material = Enum.Material.Neon
+		lantern.Anchored = true
+		lantern.Parent = starter
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 180, 60)
+		light.Brightness = 2
+		light.Range = 14
+		light.Parent = lantern
 	end
 end
 
@@ -1802,12 +1874,32 @@ function BaseService.Init()
 		return { success = ok, message = msg }
 	end
 
-	-- Handle player connection / plot allocation only after the profile is ready.
+	-- WorldBuilder runs after service initialization. Never allocate a plot before
+	-- all 20 static plot folders and their base infrastructure exist.
 	local function initializePlayerBase(player: Player)
 		task.spawn(function()
 			local profile = ProfileService.WaitForProfile(player, 30)
 			if not profile then
 				warn("[BaseService] Base initialization skipped because profile loading did not complete for " .. player.Name)
+				return
+			end
+
+			local world = Workspace:WaitForChild("RelicRushWorld", 60)
+			if not world then
+				if player.Parent then
+					player:Kick("Your Sanctum could not be loaded. Please rejoin in a moment.")
+				end
+				return
+			end
+
+			local deadline = os.clock() + 60
+			while world:GetAttribute("WorldBuildComplete") ~= true and os.clock() < deadline do
+				task.wait(0.25)
+			end
+			if world:GetAttribute("WorldBuildComplete") ~= true or not player.Parent then
+				if player.Parent then
+					player:Kick("Your Sanctum world is still initializing. Please rejoin in a moment.")
+				end
 				return
 			end
 
@@ -1818,9 +1910,7 @@ function BaseService.Init()
 				end
 				return
 			end
-			if profile.baseData.tier >= 2 then
-				BaseService.ApplyVisualUpgrade(plotIndex, profile.baseData.tier)
-			end
+			BaseService.ApplyVisualUpgrade(plotIndex, profile.baseData.tier)
 
 			local plotFolder = getPlotFolder(plotIndex)
 			if plotFolder then
@@ -1830,6 +1920,32 @@ function BaseService.Init()
 					placedFolder = Instance.new("Folder")
 					placedFolder.Name = "PlacedObjectsFolder"
 					placedFolder.Parent = plotFolder
+				else
+					placedFolder:ClearAllChildren()
+				end
+
+				local plinthsFolder = plotFolder:FindFirstChild("RelicPlinthsFolder")
+				if plinthsFolder then
+					for slotIndex = 1, EconomyConfig.BASE_RELIC_SLOTS do
+						local plinthModel = plinthsFolder:FindFirstChild("Plinth_" .. tostring(slotIndex))
+						local cushion = plinthModel and plinthModel:FindFirstChild("VelvetCushion")
+						local instanceId = profile.baseData.slottedRelicIds[slotIndex]
+						if plinthModel and cushion and cushion:IsA("BasePart") and type(instanceId) == "string" then
+							for _, relicInstance in ipairs(profile.inventory) do
+								if relicInstance.instanceId == instanceId then
+									local display = RelicMeshBuilder.SpawnRelicModel(
+										relicInstance.definitionId,
+										plinthModel,
+										(cushion :: BasePart).CFrame * CFrame.new(0, 1.2, 0)
+									)
+									if display then
+										display.Name = "SlottedRelicDisplay"
+									end
+									break
+								end
+							end
+						end
+					end
 				end
 
 				for _, placed in ipairs(profile.baseData.placedObjects) do
