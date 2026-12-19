@@ -1,0 +1,28 @@
+name: Relic Rush release-readiness guards
+
+on:
+  push:
+    branches:
+      - main
+      - release-readiness-hardening
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-invariants:
+    name: Source structure and safety invariants
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run release-readiness guards
+        run: python tools/validate_release_readiness.py
