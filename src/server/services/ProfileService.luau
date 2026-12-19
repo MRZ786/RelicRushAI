@@ -345,6 +345,9 @@ end
 
 function ProfileService.LoadProfile(player: Player): PlayerProfile
 	local userId = player.UserId
+	if invalidSessions[userId] then
+		error(string.format("[ProfileService] Previous session for UserId %d lost its persistent lease and is still being released.", userId))
+	end
 	local existingProfile = activeProfiles[userId]
 	if existingProfile then
 		activePlayerRefs[userId] = player
@@ -565,6 +568,9 @@ end
 
 function ProfileService.SaveProfile(player: Player): boolean
 	local userId = player.UserId
+	if invalidSessions[userId] then
+		return false
+	end
 	local profile = activeProfiles[userId]
 	local sessionToken = activeSessions[userId]
 	if not profile or not sessionToken then
