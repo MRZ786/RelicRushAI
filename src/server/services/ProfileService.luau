@@ -88,8 +88,9 @@ local function initDataStore()
 
 	-- Read access alone is insufficient: verify that the exact write primitives
 	-- used by profile saves and session locking are available before admitting players.
+	local probeKey = "__write_probe_" .. HttpService:GenerateGUID(false)
 	local profileWriteSuccess, profileWriteError = pcall(function()
-		(result :: GlobalDataStore):SetAsync("__write_probe__", {
+		(result :: GlobalDataStore):SetAsync(probeKey, {
 			createdAt = os.time(),
 			jobId = game.JobId,
 		})
@@ -101,12 +102,13 @@ local function initDataStore()
 		), 0)
 	end
 	pcall(function()
-		(result :: GlobalDataStore):RemoveAsync("__write_probe__")
+		(result :: GlobalDataStore):RemoveAsync(probeKey)
 	end)
 
 	local lockProbeToken = HttpService:GenerateGUID(false)
+	local lockProbeKey = "__write_probe_" .. lockProbeToken
 	local lockWriteSuccess, lockWriteResult = pcall(function()
-		return (sessionResult :: GlobalDataStore):UpdateAsync("__write_probe__", function()
+		return (sessionResult :: GlobalDataStore):UpdateAsync(lockProbeKey, function()
 			return {
 				token = lockProbeToken,
 				jobId = game.JobId,
@@ -121,7 +123,7 @@ local function initDataStore()
 		), 0)
 	end
 	pcall(function()
-		(sessionResult :: GlobalDataStore):RemoveAsync("__write_probe__")
+		(sessionResult :: GlobalDataStore):RemoveAsync(lockProbeKey)
 	end)
 
 	dataStore = result :: GlobalDataStore
