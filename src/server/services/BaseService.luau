@@ -26,6 +26,14 @@ type RaidSessionState = CommonTypes.RaidSessionState
 
 local BaseService = {}
 
+local function isFiniteNumber(value: number): boolean
+	return value == value and value > -math.huge and value < math.huge
+end
+
+local function isFiniteInteger(value: number): boolean
+	return isFiniteNumber(value) and value % 1 == 0
+end
+
 -- Plot allocations: [plotIndex] = Player.UserId
 local plotAssignments: { [number]: number } = {}
 
@@ -273,7 +281,7 @@ end
 -- =============================================================================
 
 function BaseService.SlotRelic(player: Player, slotIndex: number, instanceId: string): (boolean, string)
-	if slotIndex < 1 or slotIndex > EconomyConfig.BASE_RELIC_SLOTS then
+	if not isFiniteInteger(slotIndex) or slotIndex < 1 or slotIndex > EconomyConfig.BASE_RELIC_SLOTS then
 		return false, "Invalid relic plinth slot index (must be 1–10)."
 	end
 
@@ -343,7 +351,7 @@ function BaseService.SlotRelic(player: Player, slotIndex: number, instanceId: st
 end
 
 function BaseService.UnslotRelic(player: Player, slotIndex: number): (boolean, string)
-	if slotIndex < 1 or slotIndex > EconomyConfig.BASE_RELIC_SLOTS then
+	if not isFiniteInteger(slotIndex) or slotIndex < 1 or slotIndex > EconomyConfig.BASE_RELIC_SLOTS then
 		return false, "Invalid slot index."
 	end
 
@@ -406,6 +414,10 @@ end
 -- =============================================================================
 
 function BaseService.StartRaid(infiltrator: Player, targetUserId: number): (boolean, string, RaidSessionState?)
+	if not isFiniteInteger(targetUserId) or targetUserId <= 0 then
+		return false, "Invalid target player identifier.", nil
+	end
+
 	if infiltrator.UserId == targetUserId then
 		return false, "You cannot raid your own base.", nil
 	end
@@ -1237,6 +1249,10 @@ function BaseService.SetBaseTheme(player: Player, themeId: string): (boolean, st
 end
 
 function BaseService.ValidatePlacement(position: Vector3): boolean
+	if not isFiniteNumber(position.X) or not isFiniteNumber(position.Y) or not isFiniteNumber(position.Z) then
+		return false
+	end
+
 	local halfSize = EconomyConfig.BASE_PLOT_HALF_SIZE
 	if math.abs(position.X) > halfSize or math.abs(position.Z) > halfSize then
 		return false
@@ -1260,6 +1276,11 @@ function BaseService.PlaceObject(
 	if #profile.baseData.placedObjects >= EconomyConfig.MAX_PLACED_OBJECTS_PER_BASE then
 		return false, string.format("Base placement limit reached (Max %d objects). Remove existing objects to place more.", EconomyConfig.MAX_PLACED_OBJECTS_PER_BASE), nil
 	end
+
+	if not isFiniteNumber(rotationY) then
+		return false, "Rotation must be a finite number.", nil
+	end
+	rotationY = rotationY % 360
 
 	local item = EconomyConfig.GetItem(itemId)
 	if not item or (item.category ~= "Decoration" and item.category ~= "Defense") then
@@ -1330,6 +1351,10 @@ function BaseService.MoveObject(
 	if not BaseService.ValidatePlacement(newRelativePosition) then
 		return false, "New position exceeds plot boundaries.", nil
 	end
+	if not isFiniteNumber(newRotationY) then
+		return false, "Rotation must be a finite number.", nil
+	end
+	newRotationY = newRotationY % 360
 
 	local targetPlaced: BasePlacedObject? = nil
 	for _, p in ipairs(profile.baseData.placedObjects) do
