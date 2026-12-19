@@ -587,6 +587,11 @@ function ProfileService.SaveProfile(player: Player): boolean
 	end
 
 	profile.lastSavedTimestamp = previousSavedTimestamp
+	activeSessions[userId] = nil
+	warn(string.format("[ProfileService] Ending %s's session because persistent saving failed after 3 attempts.", player.Name))
+	if player.Parent then
+		player:Kick("Your progress could not be saved safely. Please rejoin when data services are available.")
+	end
 	return false
 end
 function ProfileService.UnloadProfile(player: Player)
