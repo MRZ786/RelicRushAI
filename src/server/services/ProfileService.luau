@@ -288,6 +288,22 @@ function ProfileService.GetProfile(player: Player): PlayerProfile?
 	return activeProfiles[player.UserId]
 end
 
+function ProfileService.WaitForProfile(player: Player, timeoutSeconds: number?): PlayerProfile?
+	local deadline = os.clock() + (timeoutSeconds or 30)
+	repeat
+		local profile = activeProfiles[player.UserId]
+		if profile then
+			return profile
+		end
+		if not player.Parent then
+			return nil
+		end
+		task.wait(0.1)
+	until os.clock() >= deadline
+
+	return activeProfiles[player.UserId]
+end
+
 function ProfileService.UpdateProfile(player: Player, updater: (PlayerProfile) -> PlayerProfile): boolean
 	local current = activeProfiles[player.UserId]
 	if not current then
