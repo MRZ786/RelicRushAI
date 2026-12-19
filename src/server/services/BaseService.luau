@@ -17,6 +17,7 @@ local RemoteRegistry = require(game:GetService("ReplicatedStorage"):WaitForChild
 local ProfileService = require(script.Parent.ProfileService)
 local TransactionService = require(script.Parent.TransactionService)
 local EconomyService = require(script.Parent.EconomyService)
+local InteractionService = require(script.Parent.InteractionService)
 local RelicMeshBuilder = require(script.Parent.Parent.world.RelicMeshBuilder)
 local EnvironmentProps = require(script.Parent.Parent.world.EnvironmentProps)
 
@@ -466,6 +467,7 @@ function BaseService.SlotRelic(player: Player, slotIndex: number, instanceId: st
 		end
 	end
 
+	InteractionService.RecordTutorialMilestone(player, 6, false)
 	EconomyService.SyncProfileToClient(player)
 	local relicDef = RelicDefinitions.Get(targetInstance.definitionId)
 	local relicName = if relicDef then relicDef.name else "Relic"
@@ -518,6 +520,7 @@ function BaseService.CollectIncome(player: Player): (boolean, string, number, nu
 	profile.currencies.RelicShards += collectedShards
 	profile.baseData.uncollectedTributeCash = 0
 	profile.baseData.uncollectedTributeShards = 0
+	InteractionService.RecordTutorialMilestone(player, 7, false)
 
 	EconomyService.SyncProfileToClient(player)
 
@@ -585,6 +588,7 @@ function BaseService.StartRaid(infiltrator: Player, targetUserId: number): (bool
 
 	activeRaids[infiltrator.UserId] = session
 	targetRaidCooldowns[targetUserId] = now
+	InteractionService.RecordTutorialMilestone(infiltrator, 9, false)
 
 	local targetPlotIdx = targetProfile.baseData.plotIndex or 1
 	local targetCenter = getPlotCenter(targetPlotIdx)
@@ -1478,6 +1482,9 @@ function BaseService.PlaceObject(
 
 		local worldCF = CFrame.new(plotCenter + relativePosition) * CFrame.Angles(0, math.rad(rotationY), 0)
 		spawnPhysicalModel(itemId, worldCF, placedFolder, placementId)
+		if item.category == "Defense" then
+			InteractionService.RecordTutorialMilestone(player, 9, false)
+		end
 
 		updateSignpostBillboard(plotIndex, player, profile)
 		EconomyService.SyncProfileToClient(player)
@@ -1980,6 +1987,18 @@ function BaseService.Init()
 					warn(string.format("[BaseService] Skipped malformed saved base placement for %s.", player.Name))
 				end
 			end
+			-- Step 5 requires the player to physically return to their assigned plot.
+			task.spawn(function()
+				while player.Parent and not (profile.tutorialMilestones and profile.tutorialMilestones["5"]) do
+					local character = player.Character
+					local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+					if root and (root.Position - plotCenter).Magnitude <= EconomyConfig.BASE_PLOT_HALF_SIZE + 12 then
+						InteractionService.RecordTutorialMilestone(player, 5)
+						break
+					end
+					task.wait(1)
+				end
+			end)
 			print(string.format("[BaseService] Restored base plot #%d for %s.", plotIndex, player.Name))
 		end)
 	end
