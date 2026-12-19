@@ -360,17 +360,7 @@ function BaseService.ReleasePlot(player: Player)
 					end
 				end
 
-				local floor = plotFolder:FindFirstChild("PlotFloor")
-				if floor and floor:IsA("BasePart") then
-					floor.Material = Enum.Material.WoodPlanks
-					floor.Color = Color3.fromRGB(90, 80, 72)
-				end
-				for cornerIndex = 1, 4 do
-					local post = plotFolder:FindFirstChild("CornerPost_" .. tostring(cornerIndex))
-					if post and post:IsA("BasePart") then
-						post.Color = Color3.fromRGB(60, 60, 65)
-					end
-				end
+				BaseService.ApplyBaseTheme(idx, "GothicFortress")
 				BaseService.ApplyVisualUpgrade(idx, 1)
 			end
 
@@ -1463,6 +1453,27 @@ function BaseService.ApplyVisualUpgrade(plotIndex: number, tier: number)
 	end
 end
 
+function BaseService.ApplyBaseTheme(plotIndex: number, themeId: string?)
+	local themeKey = if themeId and EconomyConfig.BaseThemes[themeId] then themeId else "GothicFortress"
+	local themeDef = EconomyConfig.BaseThemes[themeKey]
+	local plotFolder = getPlotFolder(plotIndex)
+	if not plotFolder or not themeDef then
+		return
+	end
+
+	local floor = plotFolder:FindFirstChild("PlotFloor")
+	if floor and floor:IsA("BasePart") then
+		floor.Material = themeDef.floorMaterial
+		floor.Color = themeDef.floorColor
+	end
+	for cornerIndex = 1, 4 do
+		local post = plotFolder:FindFirstChild("CornerPost_" .. tostring(cornerIndex))
+		if post and post:IsA("BasePart") then
+			post.Color = themeDef.pillarColor
+		end
+	end
+end
+
 function BaseService.SetBaseTheme(player: Player, themeId: string): (boolean, string)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Profile unavailable." end
@@ -1476,22 +1487,7 @@ function BaseService.SetBaseTheme(player: Player, themeId: string): (boolean, st
 	end
 
 	profile.baseData.theme = themeId
-
-	local plotIndex = profile.baseData.plotIndex or 1
-	local plotFolder = getPlotFolder(plotIndex)
-	if plotFolder then
-		local floor = plotFolder:FindFirstChild("PlotFloor") :: BasePart?
-		if floor then
-			floor.Material = themeDef.floorMaterial
-			floor.Color = themeDef.floorColor
-		end
-		for cIdx = 1, 4 do
-			local post = plotFolder:FindFirstChild("CornerPost_" .. tostring(cIdx)) :: BasePart?
-			if post then
-				post.Color = themeDef.pillarColor
-			end
-		end
-	end
+	BaseService.ApplyBaseTheme(profile.baseData.plotIndex or 1, themeId)
 
 	EconomyService.SyncProfileToClient(player)
 	return true, "Sanctum architectural style transformed to " .. themeDef.name
@@ -2015,6 +2011,7 @@ function BaseService.Init()
 				return
 			end
 			BaseService.ApplyVisualUpgrade(plotIndex, profile.baseData.tier)
+			BaseService.ApplyBaseTheme(plotIndex, profile.baseData.theme)
 
 			local plotFolder = getPlotFolder(plotIndex)
 			if plotFolder then
