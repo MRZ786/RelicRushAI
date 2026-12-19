@@ -32,27 +32,40 @@ local mockStore: { [string]: any } = {}
 local dataStore: GlobalDataStore? = nil
 
 local function initDataStore()
+	-- Studio always uses an isolated mock store so automated tests never touch real player data.
+	if RunService:IsStudio() then
+		dataStore = nil
+		isMockMode = true
+		print("[ProfileService] Studio session detected. Using isolated in-memory profiles; production DataStore is untouched.")
+		return
+	end
+
+	-- Published servers must never silently switch to volatile storage.
 	local success, result = pcall(function()
 		return DataStoreService:GetDataStore(DATASTORE_NAME)
 	end)
 
-	if success and result then
-		local testSuccess = pcall(function()
-			result:GetAsync("__connectivity_probe__")
-		end)
-
-		if testSuccess then
-			dataStore = result
-			isMockMode = false
-			print("[ProfileService] Production DataStore successfully connected.")
-		else
-			isMockMode = true
-			warn("[ProfileService] DataStore API disabled or unavailable. Falling back to Studio In-Memory Mock Store.")
-		end
-	else
-		isMockMode = true
-		warn("[ProfileService] DataStore unavailable. Falling back to Studio In-Memory Mock Store.")
+	if not success or not result then
+		error(string.format(
+			"[ProfileService] Production DataStore could not be acquired (%s). Refusing to start with volatile player data.",
+			tostring(result)
+		), 0)
 	end
+
+	local probeSuccess, probeError = pcall(function()
+		(result :: GlobalDataStore):GetAsync("__connectivity_probe__")
+	end)
+
+	if not probeSuccess then
+		error(string.format(
+			"[ProfileService] Production DataStore connectivity probe failed (%s). Refusing to start with volatile player data.",
+			tostring(probeError)
+		), 0)
+	end
+
+	dataStore = result :: GlobalDataStore
+	isMockMode = false
+	print("[ProfileService] Production DataStore successfully connected.")
 end
 
 local function createDefaultProfile(userId: number): PlayerProfile
@@ -310,7 +323,12 @@ function ProfileService.LoadProfile(player: Player): PlayerProfile
 		if success then
 			rawData = result
 		else
-			warn(string.format("[ProfileService] Failed to load data for player %d after 3 attempts: %s", userId, tostring(result)))
+			local loadError = tostring(result)
+			warn(string.format("[ProfileService] Failed to load data for player %d after 3 attempts: %s", userId, loadError))
+			-- Do not create and later save a blank profile over data that may still exist in DataStore.
+			activeSessions[userId] = nil
+			player:Kick("We couldn't safely load your saved data. No progress was changed. Please rejoin.")
+			return createDefaultProfile(userId)
 		end
 	end
 
