@@ -33,6 +33,52 @@ local EXTRACTION_POSITIONS = {
 	["exit_gamma"] = Vector3.new(435, 52, 520), -- Catacombs escape grate
 }
 
+local function getPlayerPosition(player: Player): Vector3?
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return nil
+	end
+	local rootCFrame = (root :: any).CFrame
+	if typeof(rootCFrame) == "CFrame" then
+		return rootCFrame.Position
+	end
+	local position = (root :: any).Position
+	return if typeof(position) == "Vector3" then position else nil
+end
+
+local function getWorldTargetPosition(zoneName: string, targetName: string): Vector3?
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	local zone = world and world:FindFirstChild(zoneName)
+	local target = zone and zone:FindFirstChild(targetName, true)
+	if not target then
+		return nil
+	end
+	if target:IsA("BasePart") then
+		return target.Position
+	elseif target:IsA("Model") then
+		return target:GetPivot().Position
+	end
+	local part = target:FindFirstChildWhichIsA("BasePart", true)
+	return if part then part.Position else nil
+end
+
+local function validateWorldProximity(player: Player, zoneName: string, targetName: string, maxDistance: number): (boolean, string)
+	local playerPosition = getPlayerPosition(player)
+	if not playerPosition then
+		return false, "Character unavailable."
+	end
+	local targetPosition = getWorldTargetPosition(zoneName, targetName)
+	if not targetPosition then
+		return false, targetName .. " is unavailable."
+	end
+	local distance = (playerPosition - targetPosition).Magnitude
+	if distance > maxDistance then
+		return false, string.format("Move closer to %s (Distance: %.1f studs).", targetName, distance)
+	end
+	return true, "Authorized."
+end
+
 local function setChaliceModelVisible(visible: boolean)
 	local world = Workspace:FindFirstChild("RelicRushWorld")
 	if not world then return end
@@ -62,6 +108,11 @@ end
 function HeistService.StartHeist(player: Player, heistId: string, chosenTool: string?): (boolean, string, HeistSessionState?)
 	if activeSessions[player.UserId] then
 		return false, "Player already has an active heist session.", nil
+	end
+
+	local nearVance, proximityMessage = validateWorldProximity(player, "ForgottenMarket", "NPC_VanceShadow", 18)
+	if not nearVance then
+		return false, proximityMessage, nil
 	end
 
 	local heistDef = HeistDefinitions.Get(heistId)
@@ -117,6 +168,11 @@ function HeistService.HackSecurityTerminal(player: Player): (boolean, string)
 	local session = activeSessions[player.UserId]
 	if not session or session.phase == "Extracted" or session.phase == "Failed" then
 		return false, "No active heist session."
+	end
+
+	local nearTerminal, proximityMessage = validateWorldProximity(player, "ObsidianOutpost", "SecurityConsoleDesk", 18)
+	if not nearTerminal then
+		return false, proximityMessage
 	end
 
 	session.lasersDisabledUntil = os.clock() + 20
