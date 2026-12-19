@@ -98,6 +98,10 @@ def main() -> None:
         fail("Rojo project is missing DataModel roots: " + ", ".join(missing_roots))
 
     profile_source = (SRC / "server" / "services" / "ProfileService.luau").read_text(encoding="utf-8")
+    if "local CURRENT_SCHEMA_VERSION = 4" not in profile_source:
+        fail("Player profile schema version is not incremented for the daily quest fields.")
+    if "dailyQuestDay = math.floor(os.time() / 86400)" not in profile_source or "raw.dailyRelicNodesHarvested" not in profile_source:
+        fail("Daily quest fields are not initialized and migrated.")
     if "unlockedZones = {}," not in profile_source:
         fail("Fresh profiles must not start with Forgotten Wilds unlocked.")
     if "if not raw.hasSelectedStarter then" not in profile_source:
@@ -169,8 +173,22 @@ def main() -> None:
             fail("Persisted tutorial milestone write missing: " + required)
 
     quest_service = (SRC / "server" / "services" / "QuestService.luau").read_text(encoding="utf-8")
+    for required in ("resetDailyQuestsIfNeeded", "dailyRelicNodesHarvested >= 2",
+                     'profile.claimedQuests["repeatable_tribute_collect"] = nil'):
+        if required not in quest_service:
+            fail("Daily/repeatable quest invariant missing: " + required)
+    if 'profile.completedQuests["quest_vault_breach"] = true' not in quest_service:
+        fail("Raid extraction event does not complete the vault-breach quest.")
     if "for _, player in ipairs(Players:GetPlayers()) do" not in quest_service:
         fail("Quest initialization does not evaluate already-connected players.")
+
+    if 'QuestService.RecordEvent(player, "income_collected")' not in base_service:
+        fail("Base income collection is not connected to quest events.")
+    if 'QuestService.RecordEvent(infiltrator, "raid_started")' not in base_service or 'QuestService.RecordEvent(infiltrator, "raid_extracted")' not in base_service:
+        fail("Base raid start/extraction are not connected to quest events.")
+    exploration_source = (SRC / "server" / "services" / "ExplorationService.luau").read_text(encoding="utf-8")
+    if 'QuestService.RecordEvent(player, "node_harvested")' not in exploration_source:
+        fail("Relic node harvest is not connected to daily quest events.")
 
     base = (SRC / "server" / "services" / "BaseService.luau").read_text(encoding="utf-8")
     for required in ("validateCofferProximity", "targetPlotIndex", "session.phase == \"CofferBreached\""):
