@@ -91,6 +91,9 @@ economy_service = read("src/server/services/EconomyService.luau")
 interaction_service = read("src/server/services/InteractionService.luau")
 base_service = read("src/server/services/BaseService.luau")
 inventory_service = read("src/server/services/InventoryService.luau")
+heist_service = read("src/server/services/HeistService.luau")
+shop_controller = read("src/client/controllers/ShopController.luau")
+types_source = read("src/shared/types/CommonTypes.luau")
 base_service_source = base_service
 exploration_service = read("src/server/services/ExplorationService.luau")
 gitignore = read(".gitignore")
@@ -383,6 +386,42 @@ check(
     and 'FindFirstChild("WorkshopTier2Visuals")' in base_service
     and 'FindFirstChild("SanctuaryTier3Visuals")' in base_service,
     "A reused plot must not leak decorations, relic displays, theme, or tier upgrades.",
+)
+check(
+    "Tool charges are part of profile schema and migrate safely",
+    "toolInventory: { [string]: number }" in types_source
+    and "toolInventory = {}" in profile
+    and "if type(raw.toolInventory) ~= \"table\" then raw.toolInventory = {} end" in profile
+    and "CURRENT_SCHEMA_VERSION = 4" in profile,
+    "The profile schema must persist and migrate purchased raid/heist tool charges.",
+)
+check(
+    "Merchant only sells tools and no longer auto-places base decorations",
+    'shopItem.category ~= "Tool"' in economy_service
+    and "profile.toolInventory[itemId] = ownedCount + 1" in economy_service
+    and 'if item.category ~= "Tool" then' in shop_controller
+    and "profile.baseData.placedObjects" not in economy_service[economy_service.find("function EconomyService.BuyShopItem"):economy_service.find("function EconomyService.SyncProfileToClient")],
+    "Merchant purchases must grant tool charges; base objects must use the workshop's placement transaction.",
+)
+check(
+    "Raid gadgets require and consume a stored tool charge",
+    'profile.toolInventory[gadgetItemId]' in base_service
+    and "charges - 1" in base_service
+    and "Check 73: Raid Gadgets Require and Consume Saved Tool Charges" in tests,
+    "A player must own a charge before using a raid gadget, and each successful use consumes one.",
+)
+check(
+    "Heist gadget start and deployment validate owned tool charges",
+    "profile.toolInventory[chosenTool]" in heist_service
+    and "profile.toolInventory[session.chosenTool]" in heist_service
+    and "charges - 1" in heist_service
+    and "toolDefinition.category ~= \"Tool\"" in heist_service,
+    "Heists must reject forged/unowned gadgets and consume a charge when the gadget is deployed.",
+)
+check(
+    "Merchant and workshop separation has a runtime regression test",
+    "Check 103: Merchant Tool Charges and Workshop-Only Base Items" in tests,
+    "The shop purchase routing and stored tool charge behavior must be covered by Studio QA.",
 )
 check(
     "Selling and vaulting a relic clears its plinth slot and showcase pointer",
