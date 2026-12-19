@@ -1612,6 +1612,7 @@ function BaseService.UnlockZone(player: Player, zoneId: string): (boolean, strin
 	profile.unlockedZones[zoneId] = true
 	profile.unlockedRegions[zoneId] = true
 	EconomyService.SyncProfileToClient(player)
+	QuestService.EvaluateQuests(player)
 
 	return true, string.format("Successfully unlocked %s! Venture forth to uncover its secrets.", zoneId)
 end
