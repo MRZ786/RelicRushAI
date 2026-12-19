@@ -1068,12 +1068,32 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	BaseService.AssignPlot(emptyTarget)
 	emptyTargetProfile.baseData.uncollectedTributeCash = 0
 	emptyTargetProfile.baseData.uncollectedTributeShards = 0
-	local emptyRaidOk, _, _ = BaseService.StartRaid(mockRaider, emptyTarget.UserId)
+	local emptyRaidOk, _, emptyRaidSession = BaseService.StartRaid(mockRaider, emptyTarget.UserId)
 	local emptyRaiderAtCoffer = setMockAtPlotObject(mockRaider, emptyTargetProfile, "CofferChest")
 	local emptySiphonOk, _, emptyCash, emptyShards = BaseService.SiphonCoffer(mockRaider)
-	assertTest("Check 60b: Empty Coffer Exploit Prevention (Zero Free Currency Generated)",
-		emptyRaidOk == true and emptyRaiderAtCoffer and emptySiphonOk == false and emptyCash == 0 and emptyShards == 0,
-		"Exploit detected: Empty coffer yielded free currency!")
+	assertTest("Check 60b: Empty Coffer Is Repelled Without False Breach",
+		emptyRaidOk == true and emptyRaiderAtCoffer and emptySiphonOk == false
+			and emptyCash == 0 and emptyShards == 0
+			and emptyRaidSession ~= nil and emptyRaidSession.phase == "Repelled",
+		"An empty vault coffer created free currency or reported a false successful breach")
+
+	-- Check 60c: The server refuses extraction after the raid's authoritative deadline.
+	local timeoutTarget = {
+		UserId = 99999927,
+		Name = "TimeoutTarget",
+		DisplayName = "Timeout Target",
+	} :: any
+	local timeoutProfile = ProfileService.LoadProfile(timeoutTarget)
+	BaseService.AssignPlot(timeoutTarget)
+	local timeoutRaidOk, _, timeoutSession = BaseService.StartRaid(mockRaider, timeoutTarget.UserId)
+	if timeoutSession then
+		timeoutSession.deadlineTime = os.time() - 1
+	end
+	local timeoutExtractOk, timeoutExtractMessage = BaseService.ExtractRaid(mockRaider)
+	assertTest("Check 60c: Raid Deadline Is Enforced Server-Side",
+		timeoutRaidOk == true and timeoutProfile.baseData.plotIndex > 0
+			and timeoutExtractOk == false and timeoutSession ~= nil and timeoutSession.phase == "Repelled",
+		"An expired raid session was extracted successfully: " .. tostring(timeoutExtractMessage))
 
 	-- Check 61: BaseDistrict vs ForgottenMarket Hierarchy Resolution
 	local marketF = Workspace:FindFirstChild("RelicRushWorld") and Workspace.RelicRushWorld:FindFirstChild("ForgottenMarket")
