@@ -94,6 +94,14 @@ check(
     'rojo = "rojo-rbx/rojo@7.8.0"' in rokit,
     "The Rojo CLI version must be pinned for reproducible builds.",
 )
+check(
+    "CI compiles all Luau source with pinned compiler",
+    "luau-lang/luau" in read(".github/workflows/release-readiness.yml")
+    and 'ref: "0.751"' in read(".github/workflows/release-readiness.yml")
+    and "Luau.Compile.CLI" in read(".github/workflows/release-readiness.yml")
+    and "luau-compile" in read(".github/workflows/release-readiness.yml"),
+    "The release pipeline must syntax-compile every Luau source file with a pinned compiler.",
+)
 
 
 check(
