@@ -100,6 +100,13 @@ check(
     "The Rojo CLI version must be pinned for reproducible builds.",
 )
 check(
+    "CI inspects the built Roblox place before artifact upload",
+    "tools/validate_place_artifact.py" in read(".github/workflows/release-readiness.yml")
+    and "validate_place_artifact.py" in read(".github/workflows/release-readiness.yml")
+    and (ROOT / "tools" / "validate_place_artifact.py").is_file(),
+    "CI must parse the generated .rbxlx and verify critical scripts are embedded before upload.",
+)
+check(
     "CI compiles all Luau source with pinned compiler",
     "luau-lang/luau" in read(".github/workflows/release-readiness.yml")
     and 'ref: "0.751"' in read(".github/workflows/release-readiness.yml")
