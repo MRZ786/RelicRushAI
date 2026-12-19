@@ -162,9 +162,11 @@ def main() -> None:
 
     dungeon = (SRC / "server" / "services" / "DungeonCombatService.luau").read_text(encoding="utf-8")
     for required in ("validateDungeonAccess", "validateDungeonProximity", "DUNGEON_WORLD_TARGETS",
-                     "getDungeonTargetPosition", "Guardian_DruidGolem_Model", "SingularityReliquary"):
+                     "getDungeonTargetPosition", "isDungeonPuzzleSolved(player, guardian.dungeonId)",
+                     "isDungeonPuzzleSolved(player, dungeonId)", "Guardian_DruidGolem_Model",
+                     "SingularityReliquary"):
         if required not in dungeon:
-            fail("Dungeon access/proximity invariant missing: " + required)
+            fail("Dungeon access/puzzle/proximity invariant missing: " + required)
 
     base_service = (SRC / "server" / "services" / "BaseService.luau").read_text(encoding="utf-8")
     if "getPlotFolder(EconomyConfig.PLOT_COUNT)" not in base_service:
