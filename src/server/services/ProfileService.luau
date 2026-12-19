@@ -1,7 +1,7 @@
 --!strict
 -- ProfileService.luau
 -- Robust, versioned persistence manager with session locking and Studio fallback
--- Schema Version 3: 20-Player Server, Starting Cash $500, 10 Relic Base Plinths, Limited Offline Income, Safe Raids
+-- Schema Version 4: adds persisted tool charges for raid and heist gadget purchases
 
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
@@ -18,7 +18,7 @@ type PlayerProfile = CommonTypes.PlayerProfile
 type RelicInstance = CommonTypes.RelicInstance
 
 local DATASTORE_NAME = "RelicRush_PlayerData_v3"
-local CURRENT_SCHEMA_VERSION = 3
+local CURRENT_SCHEMA_VERSION = 4
 local AUTO_SAVE_INTERVAL = 60
 local SESSION_LOCK_TTL = 180
 local PROFILE_ENVELOPE_FORMAT = "RelicRush.ProfileEnvelope.v1"
@@ -147,6 +147,7 @@ local function createDefaultProfile(userId: number): PlayerProfile
 			RelicShards = EconomyConfig.STARTING_SHARDS,
 		},
 		inventory = {},
+		toolInventory = {},
 		equippedRelicId = nil,
 		baseData = {
 			plotId = "plot_" .. tostring(userId),
@@ -211,6 +212,18 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 	end
 
 	if type(raw.inventory) ~= "table" then raw.inventory = {} end
+	if type(raw.toolInventory) ~= "table" then raw.toolInventory = {} end
+	for itemId, count in pairs(raw.toolInventory) do
+		if type(itemId) ~= "string" or type(count) ~= "number"
+			or count ~= count or count < 0 or count == math.huge then
+			raw.toolInventory[itemId] = nil
+		else
+			raw.toolInventory[itemId] = math.floor(count)
+			if raw.toolInventory[itemId] <= 0 then
+				raw.toolInventory[itemId] = nil
+			end
+		end
+	end
 	if type(raw.baseData) ~= "table" then raw.baseData = {} end
 	if type(raw.baseData.plotId) ~= "string" then raw.baseData.plotId = "plot_" .. tostring(userId) end
 	if type(raw.baseData.plotIndex) ~= "number" then raw.baseData.plotIndex = 1 end
