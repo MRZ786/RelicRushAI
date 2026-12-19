@@ -26,6 +26,8 @@ local progressLbl: TextLabel? = nil
 local skipBtn: TextButton? = nil
 local welcomeModalShown = false
 local currentStep = 1
+local lastSavedStep = 0
+local advanceInFlight = false
 
 local TUTORIAL_STEPS = {
 	[1] = {
@@ -166,15 +168,30 @@ function OnboardingController.Init()
 end
 
 function OnboardingController.AdvanceStep(newStep: number)
-	if newStep <= currentStep then return end
-	currentStep = newStep
+	if advanceInFlight or newStep < 1 or newStep > 9 or newStep ~= lastSavedStep + 1 then
+		return
+	end
 
-	local tutFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.CompleteTutorialStep)
-	tutFn:InvokeServer(newStep)
+	advanceInFlight = true
+	local ok, result = pcall(function()
+		local tutFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.CompleteTutorialStep)
+		return tutFn:InvokeServer(newStep)
+	end)
+	advanceInFlight = false
 
-	if newStep > 9 then
-		if tutorialBanner then tutorialBanner.Visible = false end
-		NavigationController.ClearTarget()
+	if not ok or type(result) ~= "table" or not result.success then
+		if not ok then
+			warn("[OnboardingController] Tutorial progression request failed: " .. tostring(result))
+		end
+		return
+	end
+
+	lastSavedStep = newStep
+	currentStep = math.clamp(lastSavedStep + 1, 1, 9)
+	if type(result.profile) == "table" then
+		task.defer(function()
+			OnboardingController.UpdateProfile(result.profile)
+		end)
 	end
 end
 
@@ -225,6 +242,7 @@ end
 
 function OnboardingController.UpdateProfile(profile: PlayerProfile)
 	if profile.completedTutorial then
+		lastSavedStep = 9
 		if tutorialBanner then
 			tutorialBanner.Visible = false
 		end
@@ -242,40 +260,28 @@ function OnboardingController.UpdateProfile(profile: PlayerProfile)
 		return
 	end
 
-	-- Determine step based on saved profile progress or actions
-	local step = math.clamp(profile.tutorialStep or 1, 1, 9)
-
-	if not profile.hasSelectedStarter then
-		step = 1
-	elseif #profile.inventory < 2 and (not profile.discoveredCaches or not profile.discoveredCaches["cache_wilds_offering"]) then
-		-- Has starter, needs to explore wilds and excavate
-		step = if step < 3 then 3 else step
-	elseif #profile.inventory >= 2 then
-		-- Check if player has placed any relics on plinths
-		local hasSlotted = false
-		if profile.baseData and profile.baseData.slottedRelicIds then
-			for _, rid in pairs(profile.baseData.slottedRelicIds) do
-				if rid ~= nil then
-					hasSlotted = true
-					break
-				end
-			end
-		end
-
-		if not hasSlotted then
-			step = if step < 5 then 5 else step
-		end
-	end
-
-	currentStep = step
-	local stepInfo = TUTORIAL_STEPS[step] or TUTORIAL_STEPS[1]
+	-- Only display the next persisted server step. Milestones are written by
+	-- validated gameplay actions and are committed in strict order.
+	lastSavedStep = math.max(lastSavedStep, math.clamp(profile.tutorialStep or 0, 0, 9))
+	currentStep = math.clamp(lastSavedStep + 1, 1, 9)
+	local stepInfo = TUTORIAL_STEPS[currentStep] or TUTORIAL_STEPS[1]
 
 	tutorialBanner.Visible = true
 	stepNumberLbl.Text = string.format("🧭 %s", stepInfo.title)
 	instructionLbl.Text = stepInfo.instruction
-	progressLbl.Text = string.format("[%d/9]", step)
+	progressLbl.Text = string.format("[%d/9]", currentStep)
 
-	-- Update 3D Navigation Waypoint & Screen Compass
+	-- If the corresponding server-side action already happened, persist the
+	-- next step automatically. A new profile update will trigger the next one.
+	local milestoneKey = tostring(currentStep)
+	if not advanceInFlight and profile.tutorialMilestones
+		and profile.tutorialMilestones[milestoneKey] == true then
+		local nextStep = currentStep
+		task.defer(function()
+			OnboardingController.AdvanceStep(nextStep)
+		end)
+	end
+
 	if stepInfo.navTarget then
 		NavigationController.SetTargetByName(stepInfo.navTarget)
 	else
