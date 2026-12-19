@@ -18,6 +18,56 @@ local EconomyService = require(script.Parent.EconomyService)
 
 local InteractionService = {}
 
+local NPC_MODEL_BY_NAME: { [string]: string } = {
+	Valeria = "NPC_AntiquarianValeria",
+	NPC_AntiquarianValeria = "NPC_AntiquarianValeria",
+	Ignis = "NPC_AlchemistIgnis",
+	NPC_AlchemistIgnis = "NPC_AlchemistIgnis",
+	Torvald = "NPC_TorvaldBlacksmith",
+	NPC_TorvaldBlacksmith = "NPC_TorvaldBlacksmith",
+	Aurelius = "NPC_TribuneAurelius",
+	NPC_TribuneAurelius = "NPC_TribuneAurelius",
+	Sylva = "NPC_KeeperSylva",
+	NPC_KeeperSylva = "NPC_KeeperSylva",
+	VoidEcho = "NPC_VoidEcho",
+	NPC_VoidEcho = "NPC_VoidEcho",
+	ElderCorvus = "NPC_ElderCorvus",
+	Corvus = "NPC_ElderCorvus",
+	NPC_ElderCorvus = "NPC_ElderCorvus",
+}
+
+local function validateNPCProximity(player: Player, npcName: string): (boolean, string)
+	-- Synthetic players are used by the Studio-only in-memory QA harness.
+	if RunService:IsStudio() and ProfileService.IsMockMode() then
+		return true, "Studio mock QA."
+	end
+
+	local modelName = NPC_MODEL_BY_NAME[npcName]
+	if not modelName then
+		return false, "Unknown NPC."
+	end
+
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	local npcModel = world and world:FindFirstChild(modelName, true)
+	if not npcModel or not npcModel:IsA("Model") then
+		return false, "This NPC is not currently available in the world."
+	end
+
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return false, "Your character must be present to interact with an NPC."
+	end
+
+	local distance = (root.Position - npcModel:GetPivot().Position).Magnitude
+	if distance > 18 then
+		return false, string.format("Move closer to %s to interact (Distance: %.1f studs).", modelName, distance)
+	end
+
+	return true, ""
+end
+
+
 function InteractionService.RecordTutorialMilestone(player: Player, stepNumber: number, shouldSync: boolean?): boolean
 	if type(stepNumber) ~= "number" or stepNumber ~= stepNumber
 		or stepNumber % 1 ~= 0 or stepNumber < 1 or stepNumber > 9 then
@@ -47,6 +97,11 @@ function InteractionService.SelectStarterRelic(
 	relicDefId: string,
 	idempotencyKey: string?
 ): (boolean, string, any)
+	local nearElder, proximityMessage = validateNPCProximity(player, "ElderCorvus")
+	if not nearElder then
+		return false, proximityMessage, nil
+	end
+
 	local profile = ProfileService.GetProfile(player)
 	if not profile then
 		return false, "Profile unavailable.", nil
@@ -95,55 +150,6 @@ function InteractionService.SelectStarterRelic(
 
 		return true, "Starter relic acquired and equipped.", profile
 	end)
-end
-
-local NPC_MODEL_BY_NAME: { [string]: string } = {
-	Valeria = "NPC_AntiquarianValeria",
-	NPC_AntiquarianValeria = "NPC_AntiquarianValeria",
-	Ignis = "NPC_AlchemistIgnis",
-	NPC_AlchemistIgnis = "NPC_AlchemistIgnis",
-	Torvald = "NPC_TorvaldBlacksmith",
-	NPC_TorvaldBlacksmith = "NPC_TorvaldBlacksmith",
-	Aurelius = "NPC_TribuneAurelius",
-	NPC_TribuneAurelius = "NPC_TribuneAurelius",
-	Sylva = "NPC_KeeperSylva",
-	NPC_KeeperSylva = "NPC_KeeperSylva",
-	VoidEcho = "NPC_VoidEcho",
-	NPC_VoidEcho = "NPC_VoidEcho",
-	ElderCorvus = "NPC_ElderCorvus",
-	Corvus = "NPC_ElderCorvus",
-	NPC_ElderCorvus = "NPC_ElderCorvus",
-}
-
-local function validateNPCProximity(player: Player, npcName: string): (boolean, string)
-	-- Synthetic players are used by the Studio-only in-memory QA harness.
-	if RunService:IsStudio() and ProfileService.IsMockMode() then
-		return true, "Studio mock QA."
-	end
-
-	local modelName = NPC_MODEL_BY_NAME[npcName]
-	if not modelName then
-		return false, "Unknown NPC."
-	end
-
-	local world = Workspace:FindFirstChild("RelicRushWorld")
-	local npcModel = world and world:FindFirstChild(modelName, true)
-	if not npcModel or not npcModel:IsA("Model") then
-		return false, "This NPC is not currently available in the world."
-	end
-
-	local character = player.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not root then
-		return false, "Your character must be present to interact with an NPC."
-	end
-
-	local distance = (root.Position - npcModel:GetPivot().Position).Magnitude
-	if distance > 18 then
-		return false, string.format("Move closer to %s to interact (Distance: %.1f studs).", modelName, distance)
-	end
-
-	return true, ""
 end
 
 function InteractionService.InteractNPC(player: Player, npcName: string): (boolean, string, any)
