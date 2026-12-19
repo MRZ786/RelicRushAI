@@ -243,7 +243,8 @@ function EconomyService.Init()
 
 	local getProfileFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.GetPlayerProfile)
 	getProfileFn.OnServerInvoke = function(player: Player)
-		return ProfileService.GetProfile(player)
+		-- The client may request its profile before the DataStore-backed join load finishes.
+		return ProfileService.WaitForProfile(player, 30)
 	end
 
 	local tutFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.CompleteTutorialStep)
