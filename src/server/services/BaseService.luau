@@ -1753,6 +1753,12 @@ function BaseService.Init()
 			local now = os.time()
 
 			for infiltratorUserId, session in pairs(activeRaids) do
+				-- Synthetic QA raid sessions are manually controlled by the test
+				-- runner and must not be expired or cleaned up by the live monitor.
+				if RunService:IsStudio() and ProfileService.IsMockMode() and qaPlayersByUserId[infiltratorUserId] ~= nil then
+					continue
+				end
+
 				local infiltrator = getPlayerByUserId(infiltratorUserId)
 				if not infiltrator or not infiltrator.Parent then
 					activeRaids[infiltratorUserId] = nil
