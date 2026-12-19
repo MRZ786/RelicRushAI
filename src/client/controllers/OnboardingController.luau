@@ -242,30 +242,10 @@ function OnboardingController.UpdateProfile(profile: PlayerProfile)
 		return
 	end
 
-	-- Determine step based on saved profile progress or actions
-	local step = math.clamp(profile.tutorialStep or 1, 1, 9)
-
-	if not profile.hasSelectedStarter then
-		step = 1
-	elseif #profile.inventory < 2 and (not profile.discoveredCaches or not profile.discoveredCaches["cache_wilds_offering"]) then
-		-- Has starter, needs to explore wilds and excavate
-		step = if step < 3 then 3 else step
-	elseif #profile.inventory >= 2 then
-		-- Check if player has placed any relics on plinths
-		local hasSlotted = false
-		if profile.baseData and profile.baseData.slottedRelicIds then
-			for _, rid in pairs(profile.baseData.slottedRelicIds) do
-				if rid ~= nil then
-					hasSlotted = true
-					break
-				end
-			end
-		end
-
-		if not hasSlotted then
-			step = if step < 5 then 5 else step
-		end
-	end
+	-- Tutorial progression is server-owned and based on completed gameplay milestones.
+	-- The banner presents the next objective; it does not skip steps based on inventory size.
+	local completedStep = math.clamp(profile.tutorialStep or 0, 0, 9)
+	local step = math.clamp(completedStep + 1, 1, 9)
 
 	currentStep = step
 	local stepInfo = TUTORIAL_STEPS[step] or TUTORIAL_STEPS[1]
