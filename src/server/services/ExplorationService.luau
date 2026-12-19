@@ -51,7 +51,7 @@ local LORE_STELES: { [string]: { pos: Vector3, name: string, loreText: string, r
 		rewardShards = 25,
 	},
 	["stele_empire_annals"] = {
-		pos = Vector3.new(0, 5, -206),
+		pos = WorldCoordinates.AshenDomain.LoreStele,
 		name = "The Imperial Annals",
 		loreText = "From blood and gold rose the triumphal eagle. No emperor shall kneel before the void.",
 		rewardCash = 75,
@@ -75,7 +75,7 @@ local LORE_STELES: { [string]: { pos: Vector3, name: string, loreText: string, r
 
 local REGIONAL_CACHES: { [string]: { pos: Vector3, name: string, minCash: number, maxCash: number, shards: number, cooldown: number } } = {
 	["cache_empire_tribute"] = {
-		pos = Vector3.new(61, 2, -220),
+		pos = WorldCoordinates.AshenDomain.TributeCache,
 		name = "Imperial Tribute Chest",
 		minCash = 40,
 		maxCash = 70,
