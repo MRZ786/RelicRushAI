@@ -21,7 +21,7 @@ local DATASTORE_NAME = "RelicRush_PlayerData_v3"
 local SESSION_LOCK_STORE_NAME = "RelicRush_PlayerSessions_v1"
 local SESSION_LOCK_LEASE_SECONDS = 180
 local SESSION_LOCK_ATTEMPTS = 5
-local CURRENT_SCHEMA_VERSION = 4
+local CURRENT_SCHEMA_VERSION = 5
 local AUTO_SAVE_INTERVAL = 60
 
 local ProfileService = {}
@@ -292,6 +292,7 @@ local function createDefaultProfile(userId: number): PlayerProfile
 			RelicShards = EconomyConfig.STARTING_SHARDS,
 		},
 		inventory = {},
+		ownedItems = {},
 		equippedRelicId = nil,
 		baseData = {
 			plotId = "plot_" .. tostring(userId),
@@ -392,6 +393,19 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 	raw.baseData.tier = tonumber(raw.baseData.tier) or 1
 	raw.baseData.placedObjects = if type(raw.baseData.placedObjects) == "table" then raw.baseData.placedObjects else {}
 	if type(raw.inventory) ~= "table" then raw.inventory = {} end
+	if type(raw.ownedItems) ~= "table" then raw.ownedItems = {} end
+	for itemId, quantity in pairs(raw.ownedItems) do
+		if type(itemId) ~= "string" or type(quantity) ~= "number" then
+			raw.ownedItems[itemId] = nil
+		else
+			local normalizedQuantity = math.max(0, math.floor(quantity))
+			if normalizedQuantity == 0 then
+				raw.ownedItems[itemId] = nil
+			else
+				raw.ownedItems[itemId] = normalizedQuantity
+			end
+		end
+	end
 	if type(raw.baseData.slottedRelicIds) ~= "table" then
 		raw.baseData.slottedRelicIds = {}
 		for i = 1, EconomyConfig.BASE_RELIC_SLOTS do
