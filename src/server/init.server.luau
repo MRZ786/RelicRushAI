@@ -156,8 +156,9 @@ print("==================================================")
 
 -- 5. Automated QA is restricted to Studio and explicitly enabled private test servers.
 task.defer(function()
+	-- VerticalSliceTestRunner uses isolated mock Player/profile fixtures. Never
+	-- execute it against a published server's real DataStores, even in private servers.
 	local qaEnabled = RunService:IsStudio()
-		or (ReplicatedStorage:GetAttribute("EnableRelicRushQA") == true and game.PrivateServerId ~= "")
 
 	if not qaEnabled then
 		print("[ServerInit] Automated QA skipped on public production servers.")
