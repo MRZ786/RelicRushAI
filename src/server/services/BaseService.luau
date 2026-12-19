@@ -229,7 +229,9 @@ end
 
 function BaseService.AssignPlot(player: Player): number
 	local profile = ProfileService.GetProfile(player)
-	if not profile then return 1 end
+	if not profile then
+		return 0
+	end
 
 	for idx, uid in pairs(plotAssignments) do
 		if uid == player.UserId then
@@ -237,12 +239,18 @@ function BaseService.AssignPlot(player: Player): number
 		end
 	end
 
-	local assignedIndex = 1
+	local assignedIndex: number? = nil
 	for idx = 1, EconomyConfig.PLOT_COUNT do
 		if not plotAssignments[idx] then
 			assignedIndex = idx
 			break
 		end
+	end
+
+	if not assignedIndex then
+		warn(string.format("[BaseService] All %d personal plots are occupied; rejecting player %s.", EconomyConfig.PLOT_COUNT, player.Name))
+		player:Kick("This server's 20 personal sanctums are full. Please join another server.")
+		return 0
 	end
 
 	plotAssignments[assignedIndex] = player.UserId
@@ -1688,6 +1696,10 @@ function BaseService.Init()
 			end
 
 			local plotIndex = BaseService.AssignPlot(player)
+			if plotIndex < 1 then
+				plotSetupStarted[player.UserId] = nil
+				return
+			end
 			if profile.baseData.tier >= 2 then
 				BaseService.ApplyVisualUpgrade(plotIndex, profile.baseData.tier)
 			end
