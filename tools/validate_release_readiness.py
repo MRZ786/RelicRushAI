@@ -82,17 +82,18 @@ for key, expected in (
         f"{key} is not mapped to {expected}",
     )
 
+profile = read("src/server/services/ProfileService.luau")
+server = read("src/server/init.server.luau")
+tests = read("src/server/tests/VerticalSliceTestRunner.luau")
+gitignore = read(".gitignore")
+rokit = read("rokit.toml")
+
 check(
     "Rojo build version is pinned",
     'rojo = "rojo-rbx/rojo@7.8.0"' in rokit,
     "The Rojo CLI version must be pinned for reproducible builds.",
 )
 
-profile = read("src/server/services/ProfileService.luau")
-server = read("src/server/init.server.luau")
-tests = read("src/server/tests/VerticalSliceTestRunner.luau")
-gitignore = read(".gitignore")
-rokit = read("rokit.toml")
 
 check(
     "Profile saves use atomic UpdateAsync",
