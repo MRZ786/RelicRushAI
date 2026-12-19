@@ -190,18 +190,20 @@ task.spawn(function()
 				local rName = "Forgotten Market"
 				local rSub = "Sanctum Base District"
 
-				if pos.Y > 75 and pos.X > 150 then
+				-- Match the documented 5,000-stud regional bounds. The former
+				-- 100-300 stud thresholds mislabeled large parts of the central market.
+				if pos.X > 2500 then
 					rName = "Celestial Rift"
 					rSub = "Astral Void & Crown Spire"
-				elseif pos.X > 300 and pos.Z > 300 then
+				elseif pos.Z > 2500 then
 					rName = "Sunken Vault"
 					rSub = "Submerged Catacombs & Fortress"
-				elseif pos.X < -120 then
-					rName = "Forgotten Wilds"
-					rSub = "Overgrown Forest Ruins"
-				elseif pos.Z < -100 then
+				elseif pos.Z < -2500 then
 					rName = "Ashen Domain"
 					rSub = "Scorched Imperial Ruins"
+				elseif pos.X < -2500 then
+					rName = "Forgotten Wilds"
+					rSub = "Overgrown Forest Ruins"
 				end
 
 				if rName ~= lastDetectedRegion then
