@@ -1,0 +1,130 @@
+--!strict
+-- ServerAuthorityContractTest.luau
+-- Focused, non-mutating Studio tests for requests that must fail closed when
+-- the caller is not physically present at the relevant world interaction.
+
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local ProfileService = require(script.Parent.Parent.services.ProfileService)
+local InteractionService = require(script.Parent.Parent.services.InteractionService)
+local RegionService = require(script.Parent.Parent.services.RegionService)
+local HeistService = require(script.Parent.Parent.services.HeistService)
+local BaseService = require(script.Parent.Parent.services.BaseService)
+local ExplorationService = require(script.Parent.Parent.services.ExplorationService)
+
+type TestReport = {
+	passed: number,
+	failed: number,
+	results: { string },
+}
+
+local ServerAuthorityContractTest = {}
+
+function ServerAuthorityContractTest.Run(): TestReport
+	local report: TestReport = {
+		passed = 0,
+		failed = 0,
+		results = {},
+	}
+
+	local function check(name: string, condition: boolean, detail: string)
+		if condition then
+			report.passed += 1
+			table.insert(report.results, "[PASS] " .. name)
+			print("[ServerAuthorityContractTest][PASS] " .. name)
+		else
+			report.failed += 1
+			local message = name .. " — " .. detail
+			table.insert(report.results, "[FAIL] " .. message)
+			warn("[ServerAuthorityContractTest][FAIL] " .. message)
+		end
+	end
+
+	if not RunService:IsStudio() then
+		check("Studio-only execution", false, "This suite may only run in Roblox Studio.")
+		return report
+	end
+	if not ProfileService.IsMockMode() then
+		check("Mock profile store required", false, "Refusing to run unless ProfileService uses the in-memory Studio mock.")
+		return report
+	end
+
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	check("World build is complete", world ~= nil and world:GetAttribute("WorldBuildComplete") == true,
+		"Workspace.RelicRushWorld has not published WorldBuildComplete=true.")
+	if not world or world:GetAttribute("WorldBuildComplete") ~= true then
+		return report
+	end
+
+	-- Deliberately has no Character/Humanoid/root. This models a remote-only
+	-- request from a client that has not performed the required world interaction.
+	local remoteOnlyPlayer = {
+		UserId = 987654321,
+		Name = "QA_RemoteOnly",
+		DisplayName = "QA Remote Only",
+		Character = nil,
+	} :: any
+
+	local starterOk = InteractionService.SelectStarterRelic(
+		remoteOnlyPlayer,
+		"relic_scavenger_compass",
+		"qa_remote_starter"
+	)
+	check("Starter selection rejects remote-only callers", starterOk == false,
+		"A starter relic was granted without proximity to Elder Corvus.")
+
+	local npcOk = InteractionService.InteractNPC(remoteOnlyPlayer, "Valeria")
+	check("NPC rewards reject remote-only callers", npcOk == false,
+		"An NPC interaction succeeded without proximity to its physical prompt.")
+
+	local travelOk = RegionService.TravelToRegion(remoteOnlyPlayer, "ForgottenMarket")
+	check("Region travel rejects remote-only callers", travelOk == false,
+		"A caller was teleported without standing at a real gateway/return prompt.")
+
+	local heistStartOk = HeistService.StartHeist(
+		remoteOnlyPlayer,
+		"heist_obsidian_outpost",
+		"tool_smoke_capsule"
+	)
+	check("Heist start rejects remote-only callers", heistStartOk == false,
+		"A heist started without physical proximity to Vance.")
+
+	local terminalOk = HeistService.HackSecurityTerminal(remoteOnlyPlayer)
+	check("Security terminal rejects callers without an active nearby session", terminalOk == false,
+		"Laser defenses were disabled without an active heist at the terminal.")
+
+	local raidStartOk = BaseService.StartRaid(remoteOnlyPlayer, remoteOnlyPlayer.UserId + 1)
+	check("Raid start rejects callers without an owned Sanctum", raidStartOk == false,
+		"A caller without a loaded profile/plot started a rival raid.")
+
+	local siphonOk = BaseService.SiphonCoffer(remoteOnlyPlayer)
+	check("Coffer siphon rejects callers without a raid session", siphonOk == false,
+		"Tribute was siphoned without an active raid session.")
+
+	local extractionOk = BaseService.ExtractRaid(remoteOnlyPlayer)
+	check("Raid extraction rejects callers without a raid session", extractionOk == false,
+		"A caller received a remote teleport without an active raid session.")
+
+	local harvestOk = ExplorationService.HarvestRelicNode(remoteOnlyPlayer, "qa_nonexistent_node")
+	check("Relic harvest rejects unknown node IDs", harvestOk == false,
+		"An unknown relic node produced a reward.")
+
+	local nanVector = Vector3.new(0 / 0, 0, 0)
+	local infiniteVector = Vector3.new(math.huge, 0, 0)
+	check("Placement rejects NaN coordinates", BaseService.ValidatePlacement(nanVector) == false,
+		"A NaN coordinate passed placement validation.")
+	check("Placement rejects infinite coordinates", BaseService.ValidatePlacement(infiniteVector) == false,
+		"An infinite coordinate passed placement validation.")
+	check("Placement accepts an ordinary in-bounds coordinate", BaseService.ValidatePlacement(Vector3.new(0, 0, 0)) == true,
+		"A valid placement coordinate was rejected.")
+
+	print(string.format(
+		"[ServerAuthorityContractTest] COMPLETE — %d passed, %d failed.",
+		report.passed,
+		report.failed
+	))
+	return report
+end
+
+return ServerAuthorityContractTest
