@@ -11,11 +11,17 @@ local REMOTES_FOLDER_NAME = "Remotes"
 local NetworkUtil = {}
 
 local function getRemotesFolder(): Folder
-	local rootFolder = ReplicatedStorage:WaitForChild("RelicRush", 10)
+	local rootFolder = ReplicatedStorage:FindFirstChild("RelicRush")
 	if not rootFolder then
-		rootFolder = Instance.new("Folder")
-		rootFolder.Name = "RelicRush"
-		rootFolder.Parent = ReplicatedStorage
+		if RunService:IsServer() then
+			rootFolder = Instance.new("Folder")
+			rootFolder.Name = "RelicRush"
+			rootFolder.Parent = ReplicatedStorage
+		else
+			-- Clients must wait for the replicated server-owned folder; creating a
+			-- local copy would hide the real remotes and cause permanent startup failure.
+			rootFolder = ReplicatedStorage:WaitForChild("RelicRush")
+		end
 	end
 
 	local remotesFolder = rootFolder:FindFirstChild(REMOTES_FOLDER_NAME)
@@ -25,7 +31,7 @@ local function getRemotesFolder(): Folder
 			remotesFolder.Name = REMOTES_FOLDER_NAME
 			remotesFolder.Parent = rootFolder
 		else
-			remotesFolder = rootFolder:WaitForChild(REMOTES_FOLDER_NAME, 10) :: Folder
+			remotesFolder = rootFolder:WaitForChild(REMOTES_FOLDER_NAME)
 		end
 	end
 
