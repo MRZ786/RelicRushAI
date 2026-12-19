@@ -1606,7 +1606,7 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	local raidExtractedQuest = evtProfile.completedQuests["quest_vault_breach"] == true
 	local dailyRaidQuest = evtProfile.completedQuests["daily_rival_raid"] == true
 
-	QuestService.RecordEvent(evtPlayer, "node_harvested")
+	QuestService.RecordEvent(evtPlayer, "node_harvested", "ForgottenWilds")
 	local dailyOneNode = evtProfile.dailyRelicNodesHarvested == 1
 		and evtProfile.completedQuests["daily_wilds_harvest"] ~= true
 	QuestService.RecordEvent(evtPlayer, "node_harvested")
