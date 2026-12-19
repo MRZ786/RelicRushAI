@@ -1661,34 +1661,42 @@ function BaseService.Init()
 		return { success = ok, message = msg }
 	end
 
-	-- Handle player connection / plot allocation
-	Players.PlayerAdded:Connect(function(player)
-		task.delay(1.5, function()
+	-- Handle player connection / plot allocation only after the profile is ready.
+	local function initializePlayerBase(player: Player)
+		task.spawn(function()
+			local profile = ProfileService.WaitForProfile(player, 30)
+			if not profile then
+				warn("[BaseService] Base initialization skipped because profile loading did not complete for " .. player.Name)
+				return
+			end
+
 			local plotIndex = BaseService.AssignPlot(player)
-			local profile = ProfileService.GetProfile(player)
-			if profile then
-				if profile.baseData.tier >= 2 then
-					BaseService.ApplyVisualUpgrade(plotIndex, profile.baseData.tier)
+			if profile.baseData.tier >= 2 then
+				BaseService.ApplyVisualUpgrade(plotIndex, profile.baseData.tier)
+			end
+
+			local plotFolder = getPlotFolder(plotIndex)
+			if plotFolder then
+				local plotCenter = getPlotCenter(plotIndex)
+				local placedFolder = plotFolder:FindFirstChild("PlacedObjectsFolder")
+				if not placedFolder then
+					placedFolder = Instance.new("Folder")
+					placedFolder.Name = "PlacedObjectsFolder"
+					placedFolder.Parent = plotFolder
 				end
 
-				local plotFolder = getPlotFolder(plotIndex)
-				if plotFolder then
-					local plotCenter = getPlotCenter(plotIndex)
-					local placedFolder = plotFolder:FindFirstChild("PlacedObjectsFolder")
-					if not placedFolder then
-						placedFolder = Instance.new("Folder")
-						placedFolder.Name = "PlacedObjectsFolder"
-						placedFolder.Parent = plotFolder
-					end
-
-					for _, placed in ipairs(profile.baseData.placedObjects) do
-						local worldCF = CFrame.new(plotCenter + placed.position) * CFrame.Angles(0, math.rad(placed.rotationY), 0)
-						spawnPhysicalModel(placed.itemId, worldCF, placedFolder, placed.placementId)
-					end
+				for _, placed in ipairs(profile.baseData.placedObjects) do
+					local worldCF = CFrame.new(plotCenter + placed.position) * CFrame.Angles(0, math.rad(placed.rotationY), 0)
+					spawnPhysicalModel(placed.itemId, worldCF, placedFolder, placed.placementId)
 				end
 			end
 		end)
-	end)
+	end
+
+	Players.PlayerAdded:Connect(initializePlayerBase)
+	for _, player in ipairs(Players:GetPlayers()) do
+		initializePlayerBase(player)
+	end
 
 	Players.PlayerRemoving:Connect(function(player)
 		BaseService.ReleasePlot(player)
