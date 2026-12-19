@@ -237,12 +237,17 @@ function BaseService.AssignPlot(player: Player): number
 		end
 	end
 
-	local assignedIndex = 1
+	local assignedIndex: number? = nil
 	for idx = 1, EconomyConfig.PLOT_COUNT do
 		if not plotAssignments[idx] then
 			assignedIndex = idx
 			break
 		end
+	end
+
+	if not assignedIndex then
+		warn(string.format("[BaseService] No free Sanctum plot for %s; refusing to overwrite another player's plot.", player.Name))
+		return 0
 	end
 
 	plotAssignments[assignedIndex] = player.UserId
@@ -1671,6 +1676,12 @@ function BaseService.Init()
 			end
 
 			local plotIndex = BaseService.AssignPlot(player)
+			if plotIndex < 1 then
+				if player.Parent then
+					player:Kick("All Sanctum plots are occupied. Please join a server with an available plot.")
+				end
+				return
+			end
 			if profile.baseData.tier >= 2 then
 				BaseService.ApplyVisualUpgrade(plotIndex, profile.baseData.tier)
 			end
