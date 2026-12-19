@@ -124,6 +124,7 @@ export type PlayerProfile = {
 	baseData: BasePlotData,
 	discoveredRelics: { [string]: boolean },
 	hasSelectedStarter: boolean,
+	hasHarvestedWildsNode: boolean,
 	completedHeistsCount: number,
 	completedQuests: { [string]: boolean },
 	claimedQuests: { [string]: boolean },
