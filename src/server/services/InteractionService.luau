@@ -3,6 +3,7 @@
 -- Authoritative onboarding, starter relic selection, and NPC interaction validation
 
 local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
 
 local CommonTypes = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("types"):WaitForChild("CommonTypes"))
 local RelicDefinitions = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("RelicDefinitions"))
@@ -15,6 +16,120 @@ local TransactionService = require(script.Parent.TransactionService)
 local EconomyService = require(script.Parent.EconomyService)
 
 local InteractionService = {}
+
+local NPC_ALIASES: { [string]: string } = {
+	Valeria = "NPC_AntiquarianValeria",
+	NPC_AntiquarianValeria = "NPC_AntiquarianValeria",
+	Ignis = "NPC_AlchemistIgnis",
+	NPC_AlchemistIgnis = "NPC_AlchemistIgnis",
+	Torvald = "NPC_TorvaldBlacksmith",
+	NPC_TorvaldBlacksmith = "NPC_TorvaldBlacksmith",
+	Aurelius = "NPC_TribuneAurelius",
+	NPC_TribuneAurelius = "NPC_TribuneAurelius",
+	Sylva = "NPC_KeeperSylva",
+	NPC_KeeperSylva = "NPC_KeeperSylva",
+	VoidEcho = "NPC_VoidEcho",
+	NPC_VoidEcho = "NPC_VoidEcho",
+	ElderCorvus = "NPC_ElderCorvus",
+	NPC_ElderCorvus = "NPC_ElderCorvus",
+}
+
+local TUTORIAL_MILESTONES = {
+	"tutorial_met_elder_corvus",
+	"tutorial_selected_starter",
+	"tutorial_entered_wilds",
+	"tutorial_excavated_relic",
+	"tutorial_returned_to_market",
+	"tutorial_slotted_relic",
+	"tutorial_collected_tribute",
+	"tutorial_opened_quest_journal",
+	"tutorial_started_heist",
+}
+
+local function isPlayerNearNPC(player: Player, npcModelName: string): (boolean, string)
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	local npcModel = world and world:FindFirstChild(npcModelName, true)
+	if not npcModel or not npcModel:IsA("Model") then
+		return false, "That NPC is not available in the world."
+	end
+
+	local prompt = npcModel:FindFirstChildWhichIsA("ProximityPrompt", true)
+	if not prompt or not prompt.Enabled then
+		return false, "That NPC is not available for interaction."
+	end
+
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not root or not root:IsA("BasePart") or not humanoid or humanoid.Health <= 0 then
+		return false, "Your character is not ready to interact."
+	end
+
+	local promptParent = prompt.Parent
+	local targetPosition: Vector3
+	if promptParent and promptParent:IsA("Attachment") then
+		targetPosition = promptParent.WorldPosition
+	elseif promptParent and promptParent:IsA("BasePart") then
+		targetPosition = promptParent.Position
+	else
+		targetPosition = npcModel:GetPivot().Position
+	end
+
+	local allowedDistance = prompt.MaxActivationDistance + 2
+	local distance = ((root :: BasePart).Position - targetPosition).Magnitude
+	if distance > allowedDistance then
+		return false, string.format("Move closer to %s to interact.", npcModel.Name)
+	end
+
+	return true, ""
+end
+
+function InteractionService.RecordTutorialMilestone(player: Player, milestone: string): boolean
+	local profile = ProfileService.GetProfile(player)
+	if not profile or profile.completedTutorial then
+		return false
+	end
+
+	local isKnownMilestone = false
+	for _, validMilestone in ipairs(TUTORIAL_MILESTONES) do
+		if validMilestone == milestone then
+			isKnownMilestone = true
+			break
+		end
+	end
+	if not isKnownMilestone then
+		warn("[InteractionService] Ignored unknown tutorial milestone: " .. tostring(milestone))
+		return false
+	end
+
+	profile.discoveredLore[milestone] = true
+
+	local highestSequentialStep = profile.tutorialStep
+	for index, requiredMilestone in ipairs(TUTORIAL_MILESTONES) do
+		if profile.discoveredLore[requiredMilestone] then
+			highestSequentialStep = math.max(highestSequentialStep, index)
+		else
+			break
+		end
+	end
+
+	local advanced = highestSequentialStep > profile.tutorialStep
+	if advanced then
+		profile.tutorialStep = highestSequentialStep
+	end
+
+	if profile.tutorialStep >= #TUTORIAL_MILESTONES and not profile.completedTutorial then
+		profile.completedTutorial = true
+		profile.currencies.Cash += 200
+		profile.currencies.RelicShards += 25
+		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
+		notif:FireClient(player, "🎓 Tutorial Completed!", "You completed the onboarding journey! Rewarded +$200 Cash & +25 Shards. The open world awaits!", "Success")
+	elseif advanced or milestone == "tutorial_opened_quest_journal" then
+		EconomyService.SyncProfileToClient(player)
+	end
+
+	return advanced
+end
 
 function InteractionService.SelectStarterRelic(
 	player: Player,
@@ -51,6 +166,7 @@ function InteractionService.SelectStarterRelic(
 
 		InventoryService.EquipRelic(player, instance.instanceId)
 		profile.hasSelectedStarter = true
+		InteractionService.RecordTutorialMilestone(player, "tutorial_selected_starter")
 		EconomyService.SyncProfileToClient(player)
 
 		local questServiceModule = script.Parent:FindFirstChild("QuestService")
@@ -69,6 +185,16 @@ function InteractionService.SelectStarterRelic(
 end
 
 function InteractionService.InteractNPC(player: Player, npcName: string): (boolean, string, any)
+	local canonicalNpc = NPC_ALIASES[npcName]
+	if not canonicalNpc then
+		return false, "Unknown NPC interaction.", nil
+	end
+
+	local nearNpc, distanceMessage = isPlayerNearNPC(player, canonicalNpc)
+	if not nearNpc then
+		return false, distanceMessage, nil
+	end
+
 	local profile = ProfileService.GetProfile(player)
 	if not profile then
 		return false, "Player profile unavailable.", nil
@@ -76,7 +202,11 @@ function InteractionService.InteractNPC(player: Player, npcName: string): (boole
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
 
-	if npcName == "NPC_AntiquarianValeria" or npcName == "Valeria" then
+	if canonicalNpc == "NPC_ElderCorvus" then
+		InteractionService.RecordTutorialMilestone(player, "tutorial_met_elder_corvus")
+		return true, "Elder Corvus welcomed you to the Forgotten Market.", nil
+
+	elseif npcName == "NPC_AntiquarianValeria" or npcName == "Valeria" then
 		local hasDiscovered = profile.discoveredLore["npc_valeria_appraisal"]
 		profile.discoveredLore["npc_valeria_appraisal"] = true
 
@@ -181,24 +311,23 @@ function InteractionService.CompleteTutorialStep(player: Player, stepNumber: num
 		return true, "Tutorial already completed."
 	end
 
-	if stepNumber > profile.tutorialStep then
-		profile.tutorialStep = stepNumber
+	if stepNumber % 1 ~= 0 or stepNumber < 1 or stepNumber > #TUTORIAL_MILESTONES then
+		return false, "Invalid tutorial step."
 	end
 
-	if profile.tutorialStep >= 9 then
-		profile.completedTutorial = true
-		profile.currencies.Cash += 200
-		profile.currencies.RelicShards += 25
-		EconomyService.SyncProfileToClient(player)
-
-		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notif:FireClient(player, "🎓 Tutorial Completed!", "You completed the onboarding journey! Rewarded +$200 Cash & +25 Shards. The open world awaits!", "Success")
-
-		return true, "Tutorial completed! Onboarding bonus awarded."
+	-- Steps 1-7 and 9 are recorded by server-validated gameplay actions only.
+	-- Step 8 is recorded when the quest journal is actually opened by the client UI.
+	if stepNumber == 8 and profile.tutorialStep == 7
+		and profile.discoveredLore["tutorial_collected_tribute"] == true then
+		InteractionService.RecordTutorialMilestone(player, "tutorial_opened_quest_journal")
+		return true, "Quest journal discovery recorded."
 	end
 
-	EconomyService.SyncProfileToClient(player)
-	return true, string.format("Tutorial advanced to step %d of 9.", profile.tutorialStep)
+	if stepNumber <= profile.tutorialStep then
+		return true, string.format("Tutorial already reached step %d.", profile.tutorialStep)
+	end
+
+	return false, "Complete the current in-game objective. Tutorial progress is recorded by the server."
 end
 
 function InteractionService.SkipTutorial(player: Player): (boolean, string)
