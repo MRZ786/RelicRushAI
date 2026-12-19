@@ -175,7 +175,7 @@ function InventoryService.EquipRelic(player: Player, instanceId: string): (boole
 	end
 
 	local updateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.ProfileUpdated)
-	updateEvent:FireClient(player, profile)
+	NetworkUtil.FireClient(updateEvent, player, profile)
 
 	return true, "Relic equipped."
 end
@@ -197,7 +197,7 @@ function InventoryService.UnequipRelic(player: Player): (boolean, string)
 	end
 
 	local updateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.ProfileUpdated)
-	updateEvent:FireClient(player, profile)
+	NetworkUtil.FireClient(updateEvent, player, profile)
 
 	return true, "Relic unequipped."
 end
@@ -261,10 +261,10 @@ function InventoryService.RefineRelic(player: Player, instanceId: string): (bool
 	end
 
 	local updateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.ProfileUpdated)
-	updateEvent:FireClient(player, profile)
+	NetworkUtil.FireClient(updateEvent, player, profile)
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(player, "Relic Refined!", string.format("Upgraded to Level %d! (-%d Shards)", targetInstance.upgradeLevel, costShards), "Success")
+	NetworkUtil.FireClient(notif, player, "Relic Refined!", string.format("Upgraded to Level %d! (-%d Shards)", targetInstance.upgradeLevel, costShards), "Success")
 
 	return true, string.format("Relic refined to Level %d.", targetInstance.upgradeLevel)
 end
@@ -302,10 +302,10 @@ function InventoryService.DepositToVault(player: Player, instanceId: string): (b
 	InventoryService.UpdateSynergies(player)
 
 	local updateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.ProfileUpdated)
-	updateEvent:FireClient(player, profile)
+	NetworkUtil.FireClient(updateEvent, player, profile)
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(player, "Vault Deposit", "Relic deposited into base storage vault.", "Info")
+	NetworkUtil.FireClient(notif, player, "Vault Deposit", "Relic deposited into base storage vault.", "Info")
 
 	return true, "Relic deposited into base vault."
 end
@@ -344,10 +344,10 @@ function InventoryService.WithdrawFromVault(player: Player, instanceId: string):
 	InventoryService.UpdateSynergies(player)
 
 	local updateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.ProfileUpdated)
-	updateEvent:FireClient(player, profile)
+	NetworkUtil.FireClient(updateEvent, player, profile)
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(player, "Vault Withdrawal", "Relic retrieved into inventory.", "Info")
+	NetworkUtil.FireClient(notif, player, "Vault Withdrawal", "Relic retrieved into inventory.", "Info")
 
 	return true, "Relic withdrawn from base vault."
 end
@@ -361,7 +361,7 @@ function InventoryService.SetShowcaseRelic(player: Player, instanceId: string?):
 	profile.showcaseRelicId = instanceId
 
 	local updateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.ProfileUpdated)
-	updateEvent:FireClient(player, profile)
+	NetworkUtil.FireClient(updateEvent, player, profile)
 
 	return true, "Showcase relic updated."
 end
@@ -430,11 +430,11 @@ function InventoryService.ClaimMilestoneReward(player: Player, milestoneId: stri
 
 	-- Notify and sync
 	local updateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.ProfileUpdated)
-	updateEvent:FireClient(player, profile)
+	NetworkUtil.FireClient(updateEvent, player, profile)
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
 	local titleMsg = if def.rewardTitle then " | Title: [" .. def.rewardTitle .. "]" else ""
-	notif:FireClient(player, "Milestone Claimed!", string.format("Claimed '%s' (+$%d, +%d Shards%s)", def.title, def.rewardCash, def.rewardShards, titleMsg), "Success")
+	NetworkUtil.FireClient(notif, player, "Milestone Claimed!", string.format("Claimed '%s' (+$%d, +%d Shards%s)", def.title, def.rewardCash, def.rewardShards, titleMsg), "Success")
 
 	return true, "Milestone reward claimed successfully."
 end
