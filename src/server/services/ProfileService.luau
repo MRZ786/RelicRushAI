@@ -552,6 +552,15 @@ function ProfileService.GetProfile(player: Player): PlayerProfile?
 	return activeProfiles[player.UserId]
 end
 
+-- Studio-only profile lookup supports isolated QA fixtures that cannot be
+-- inserted into Players:GetPlayers(). Production raid admission remains online-only.
+function ProfileService.GetProfileByUserId(userId: number): PlayerProfile?
+	if not RunService:IsStudio() then
+		return nil
+	end
+	return activeProfiles[userId]
+end
+
 function ProfileService.UpdateProfile(player: Player, updater: (PlayerProfile) -> PlayerProfile): boolean
 	local current = activeProfiles[player.UserId]
 	if not current then
