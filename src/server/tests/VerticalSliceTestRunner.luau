@@ -109,6 +109,21 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		allRegisteredRemotesValid,
 		"RemoteRegistry contains a missing remote or a RemoteFunction/RemoteEvent class mismatch")
 
+	-- Check 1c: Every registered RemoteFunction is backed by a server handler
+	local allFunctionHandlersWired = remotesFolder ~= nil
+	if remotesFolder then
+		for _, remoteName in pairs(RemoteRegistry.Functions) do
+			local remote = remotesFolder:FindFirstChild(remoteName)
+			if not remote or not remote:IsA("RemoteFunction") or remote.OnServerInvoke == nil then
+				allFunctionHandlersWired = false
+				break
+			end
+		end
+	end
+	assertTest("Check 1c: Every RemoteFunction Has a Server Handler",
+		allFunctionHandlersWired,
+		"One or more registered RemoteFunctions have no OnServerInvoke handler")
+
 	-- Check 2: Starter Relics Validation
 	local starterCount = #RelicDefinitions.StarterRelicIds
 	assertTest("Check 2: 4 Starter Relics Defined", starterCount == 4, "Expected 4 starter relics, got " .. tostring(starterCount))
