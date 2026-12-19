@@ -89,6 +89,7 @@ interaction_service = read("src/server/services/InteractionService.luau")
 region_service = read("src/server/services/RegionService.luau")
 exploration_service = read("src/server/services/ExplorationService.luau")
 base_service = read("src/server/services/BaseService.luau")
+dungeon_service = read("src/server/services/DungeonCombatService.luau")
 heist_service = read("src/server/services/HeistService.luau")
 world_builder = read("src/server/world/WorldBuilder.luau")
 quest_controller = read("src/client/controllers/QuestController.luau")
@@ -498,6 +499,27 @@ check(
     and 'string.format("Too far from %s (Distance: %.1f studs).", steleData.name, distance)' in exploration_service
     and 'string.format("Too far from %s (Distance: %.1f studs).", cacheData.name, distance)' in exploration_service,
     "Remote lore/cache reward calls must reject players without a character or outside the interaction radius.",
+)
+check(
+    "Dungeon puzzle interaction requires physical proximity and valid plate IDs",
+    "PUZZLE_TARGETS" in dungeon_service
+    and "validateDungeonObjectProximity(player, targetName, 18)" in dungeon_service
+    and "plateNum > 3" in dungeon_service
+    and "stepNum > 4" in dungeon_service,
+    "Puzzle remotes must not accept arbitrary plate IDs or solve puzzles away from the physical objects.",
+)
+check(
+    "Dungeon treasure claims require proximity to the correct vault",
+    "DUNGEON_TREASURE_OBJECTS" in dungeon_service
+    and "validateDungeonObjectProximity(player, treasureObject, 18)" in dungeon_service,
+    "Guardian victory must not allow a remote vault claim from anywhere in the world.",
+)
+check(
+    "Merchant purchases and sales require Brimstone Bob proximity",
+    "validateMerchantProximity(player)" in economy_service
+    and 'FindFirstChild("NPC_BrimstoneBob", true)' in economy_service
+    and "Visit Brimstone Bob to trade" in economy_service,
+    "Merchant buy/sell remotes must not be usable from arbitrary map locations.",
 )
 check(
     "Base placement rejects non-finite coordinates and rotations",
