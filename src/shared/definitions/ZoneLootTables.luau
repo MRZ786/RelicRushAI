@@ -4,6 +4,7 @@
 -- dynamic node spawn positions, and rotating celestial surge configurations.
 
 local CommonTypes = require(script.Parent.Parent.types.CommonTypes)
+local WorldCoordinates = require(script.Parent.WorldCoordinates)
 
 export type RarityWeights = {
 	Common: number,
@@ -55,14 +56,14 @@ local ZoneConfigurations: { [CommonTypes.WorldZoneId]: ZoneConfig } = {
 			Mythic = 0,
 			Cursed = 0,
 		},
-		gatewayPosition = Vector3.new(-210, 3, -150),
-		returnPortalPosition = Vector3.new(-210, 3, -135),
+		gatewayPosition = WorldCoordinates.ForgottenWilds.Entrance,
+		returnPortalPosition = WorldCoordinates.ForgottenWilds.ReturnPortal,
 		spawnNodes = {
-			{ nodeId = "wilds_node_1", position = Vector3.new(-230, 2, -180), description = "Overgrown Root Mound" },
-			{ nodeId = "wilds_node_2", position = Vector3.new(-260, 4, -200), description = "Mossy Dolmen Archway" },
-			{ nodeId = "wilds_node_3", position = Vector3.new(-290, 3, -240), description = "Ancient Ironwood Buttress" },
-			{ nodeId = "wilds_node_4", position = Vector3.new(-245, 5, -260), description = "Sunken Amphitheater Edge" },
-			{ nodeId = "wilds_node_5", position = Vector3.new(-310, 6, -190), description = "Dune Temple Shallows" },
+			{ nodeId = "wilds_node_1", position = WorldCoordinates.ForgottenWilds.RelicNodes[1], description = "Overgrown Root Mound" },
+			{ nodeId = "wilds_node_2", position = WorldCoordinates.ForgottenWilds.RelicNodes[2], description = "Mossy Dolmen Archway" },
+			{ nodeId = "wilds_node_3", position = WorldCoordinates.ForgottenWilds.RelicNodes[3], description = "Ancient Ironwood Buttress" },
+			{ nodeId = "wilds_node_4", position = WorldCoordinates.ForgottenWilds.RelicNodes[4], description = "Sunken Amphitheater Edge" },
+			{ nodeId = "wilds_node_5", position = WorldCoordinates.ForgottenWilds.RelicNodes[5], description = "Dune Temple Shallows" },
 		},
 	},
 
