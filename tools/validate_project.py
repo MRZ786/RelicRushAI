@@ -173,6 +173,11 @@ def main() -> None:
             fail("Persisted tutorial milestone write missing: " + required)
 
     quest_service = (SRC / "server" / "services" / "QuestService.luau").read_text(encoding="utf-8")
+    if "profile.dailyRelicNodesHarvested," not in quest_service:
+        fail("Quest progress updates do not replicate daily excavation progress.")
+    quest_client = (SRC / "client" / "init.client.luau").read_text(encoding="utf-8")
+    if "currentProfile.dailyRelicNodesHarvested = dailyRelicNodesHarvested" not in quest_client:
+        fail("Client does not apply daily excavation progress updates.")
     for required in ("resetDailyQuestsIfNeeded", "dailyRelicNodesHarvested >= 2",
                      'profile.claimedQuests["repeatable_tribute_collect"] = nil'):
         if required not in quest_service:
