@@ -67,4 +67,15 @@ function NetworkUtil.GetEvent(name: string): RemoteEvent
 	return re
 end
 
+-- Safe server-to-client dispatch. Synthetic QA player tables are deliberately
+-- not Roblox Player instances; ignore those recipients instead of throwing.
+function NetworkUtil.FireClient(remoteEvent: RemoteEvent, player: any, ...: any): boolean
+	if typeof(player) ~= "Instance" or not player:IsA("Player") or not player.Parent then
+		return false
+	end
+
+	remoteEvent:FireClient(player, ...)
+	return true
+end
+
 return NetworkUtil
