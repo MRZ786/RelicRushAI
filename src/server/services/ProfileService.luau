@@ -472,6 +472,9 @@ function ProfileService.SaveProfile(player: Player): boolean
 	local sessionToken = activeSessions[userId]
 	if not store or not sessionToken then
 		warn(string.format("[ProfileService] Cannot save %s: DataStore or active session token is missing.", player.Name))
+		if not isMockMode and player.Parent then
+			player:Kick("Your saved-data session could not be verified. Please rejoin.")
+		end
 		return false
 	end
 
@@ -500,9 +503,13 @@ function ProfileService.SaveProfile(player: Player): boolean
 
 		if success then
 			-- UpdateAsync returned without our session token: another server may
-			-- own the record. Never overwrite that server's profile.
+			-- own the record. Never continue gameplay with a profile we no longer own.
 			profile.lastSavedTimestamp = previousSavedTimestamp
-			warn(string.format("[ProfileService] Refusing to overwrite a profile whose session lock is no longer owned by %s.", player.Name))
+			activeSessions[userId] = nil
+			warn(string.format("[ProfileService] Session ownership was lost for %s; refusing further profile writes.", player.Name))
+			if player.Parent then
+				player:Kick("Your saved-data session moved to another server. Please rejoin.")
+			end
 			return false
 		end
 
@@ -593,15 +600,36 @@ function ProfileService.Init()
 		while true do
 			task.wait(AUTO_SAVE_INTERVAL)
 			for _, player in ipairs(Players:GetPlayers()) do
-				ProfileService.SaveProfile(player)
+				task.spawn(function()
+					ProfileService.SaveProfile(player)
+				end)
+				task.wait(0.25)
 			end
 		end
 	end)
 
 	game:BindToClose(function()
 		print("[ProfileService] Server shutting down, saving all active profiles...")
-		for _, player in ipairs(Players:GetPlayers()) do
-			ProfileService.UnloadProfile(player)
+		local players = Players:GetPlayers()
+		local pending = #players
+		for _, player in ipairs(players) do
+			task.spawn(function()
+				local ok, err = pcall(function()
+					ProfileService.UnloadProfile(player)
+				end)
+				if not ok then
+					warn(string.format("[ProfileService] Shutdown save failed for %s: %s", player.Name, tostring(err)))
+				end
+				pending -= 1
+			end)
+		end
+
+		local deadline = os.clock() + 25
+		while pending > 0 and os.clock() < deadline do
+			task.wait(0.1)
+		end
+		if pending > 0 then
+			warn(string.format("[ProfileService] Shutdown deadline reached with %d profile save(s) unfinished.", pending))
 		end
 	end)
 end
