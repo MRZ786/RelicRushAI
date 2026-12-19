@@ -127,13 +127,15 @@ function RegionService.CanAccessRegion(player: Player, regionId: string): (boole
 		end
 
 	elseif regionId == "SunkenVault" or regionId == "ObsidianVaults" then
-		if (profile.unlockedZones and profile.unlockedZones["SunkenVault"]) or profile.hasSelectedStarter then
+		local permanentUnlock = profile.unlockedZones and profile.unlockedZones["SunkenVault"] == true
+		local firstCycleStarterAccess = (profile.rebirthData.rebirthCount or 0) == 0 and profile.hasSelectedStarter
+		if permanentUnlock or firstCycleStarterAccess then
 			profile.unlockedZones["SunkenVault"] = true
 			profile.unlockedRegions["SunkenVault"] = true
 			profile.unlockedRegions["ObsidianVaults"] = true
 			return true, "Submerged catacombs breached! Welcome to the Sunken Vault."
 		else
-			return false, "Locked: You must bond with a relic before venturing into the Sunken Vault."
+			return false, "Locked: Purchase the permanent Sunken Vault gateway unlock after your first Rebirth."
 		end
 
 	elseif regionId == "AshenDomain" or regionId == "EmpireDistrict" then
