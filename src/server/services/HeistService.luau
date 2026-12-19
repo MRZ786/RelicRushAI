@@ -23,6 +23,75 @@ type HeistSessionState = CommonTypes.HeistSessionState
 local HeistService = {}
 
 local activeSessions: { [number]: HeistSessionState } = {}
+local chaliceOwnerUserId: number? = nil
+
+local function getPlayerRoot(player: Player): BasePart?
+	local character = player.Character
+	if not character then
+		return nil
+	end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then
+		return root
+	end
+	return nil
+end
+
+local function isNearPrompt(player: Player, prompt: ProximityPrompt?, extraDistance: number?): boolean
+	if not prompt or not prompt.Enabled or not prompt.Parent then
+		return false
+	end
+	local root = getPlayerRoot(player)
+	if not root then
+		return false
+	end
+
+	local targetPosition: Vector3
+	local parent = prompt.Parent
+	if parent:IsA("Attachment") then
+		targetPosition = parent.WorldPosition
+	elseif parent:IsA("BasePart") then
+		targetPosition = parent.Position
+	elseif parent:IsA("Model") then
+		targetPosition = parent:GetPivot().Position
+	else
+		return false
+	end
+
+	return (root.Position - targetPosition).Magnitude <= prompt.MaxActivationDistance + (extraDistance or 2)
+end
+
+local function findPrompt(root: Instance?, promptName: string): ProximityPrompt?
+	if not root then
+		return nil
+	end
+	local candidate = root:FindFirstChild(promptName, true)
+	if candidate and candidate:IsA("ProximityPrompt") then
+		return candidate
+	end
+	return nil
+end
+
+local function playerIsAtVance(player: Player): boolean
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	local market = world and world:FindFirstChild("ForgottenMarket")
+	local vance = market and market:FindFirstChild("NPC_VanceShadow")
+	return isNearPrompt(player, findPrompt(vance, "Prompt_Heist"))
+end
+
+local function playerIsAtSecurityTerminal(player: Player): boolean
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	local outpost = world and world:FindFirstChild("ObsidianOutpost")
+	local desk = outpost and outpost:FindFirstChild("SecurityConsoleDesk")
+	return isNearPrompt(player, findPrompt(desk, "Prompt_HackTerminal"))
+end
+
+local function releaseChalice(userId: number)
+	if chaliceOwnerUserId == userId then
+		chaliceOwnerUserId = nil
+		setChaliceModelVisible(true)
+	end
+end
 
 -- World positions
 local HUB_SPAWN_POSITION = Vector3.new(0, 5, 52)
@@ -61,6 +130,13 @@ function HeistService.StartHeist(player: Player, heistId: string, chosenTool: st
 		return false, "Player already has an active heist session.", nil
 	end
 
+	if not playerIsAtVance(player) then
+		return false, "You must speak with Vance at the Market operations den before starting this heist.", nil
+	end
+	if chosenTool ~= nil and chosenTool ~= "" and chosenTool ~= "tool_smoke_capsule" then
+		return false, "Unknown infiltration tool.", nil
+	end
+
 	local heistDef = HeistDefinitions.Get(heistId)
 	if not heistDef then
 		return false, "Unknown heist ID: " .. tostring(heistId), nil
@@ -69,6 +145,9 @@ function HeistService.StartHeist(player: Player, heistId: string, chosenTool: st
 	local profile = ProfileService.GetProfile(player)
 	if not profile then
 		return false, "Player profile unavailable.", nil
+	end
+	if not profile.hasSelectedStarter then
+		return false, "Bond with a starter relic before beginning an infiltration.", nil
 	end
 
 	local session: HeistSessionState = {
@@ -88,8 +167,6 @@ function HeistService.StartHeist(player: Player, heistId: string, chosenTool: st
 
 	activeSessions[player.UserId] = session
 
-	setChaliceModelVisible(true)
-
 	if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
 		local hrp = player.Character.HumanoidRootPart :: BasePart
 		hrp.CFrame = CFrame.new(HEIST_SPAWN_POSITION + Vector3.new(0, 3, 0))
@@ -100,6 +177,9 @@ function HeistService.StartHeist(player: Player, heistId: string, chosenTool: st
 
 	local notifEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
 	notifEvent:FireClient(player, "Heist Begun", "Infiltrate the vault and secure the Obsidian Chalice!", "Info")
+
+	local InteractionService = require(script.Parent.InteractionService)
+	InteractionService.RecordTutorialMilestone(player, "tutorial_started_heist")
 
 	local questServiceModule = script.Parent:FindFirstChild("QuestService")
 	if questServiceModule then
@@ -114,6 +194,12 @@ function HeistService.HackSecurityTerminal(player: Player): (boolean, string)
 	local session = activeSessions[player.UserId]
 	if not session or session.phase == "Extracted" or session.phase == "Failed" then
 		return false, "No active heist session."
+	end
+	if session.phase ~= "Infiltration" then
+		return false, "The security terminal is unavailable in this mission phase."
+	end
+	if not playerIsAtSecurityTerminal(player) then
+		return false, "Move to the security control-room terminal to override the lasers."
 	end
 
 	session.lasersDisabledUntil = os.clock() + 20
@@ -130,8 +216,11 @@ function HeistService.UseHeistTool(player: Player): (boolean, string)
 		return false, "No active heist session."
 	end
 
-	if not session.chosenTool or session.chosenTool == "" then
-		return false, "No gadget equipped for this mission."
+	if session.phase ~= "Infiltration" and session.phase ~= "ObjectiveSecured" then
+		return false, "The gadget cannot be used in this mission phase."
+	end
+	if session.chosenTool ~= "tool_smoke_capsule" then
+		return false, "No valid gadget is equipped for this mission."
 	end
 
 	if session.toolUsed then
@@ -185,7 +274,11 @@ function HeistService.TriggerAlarm(player: Player, amount: number, reason: strin
 
 	-- Check if player has Shadow Talisman equipped for alarm reduction
 	local profile = ProfileService.GetProfile(player)
-	if profile and profile.equippedRelicId then
+	if not profile then
+		return false, "Player profile unavailable; extraction reward was not committed.", nil
+	end
+
+	if profile.equippedRelicId then
 		for _, inst in ipairs(profile.inventory) do
 			if inst.instanceId == profile.equippedRelicId then
 				local relicDef = RelicDefinitions.Get(inst.definitionId)
@@ -223,6 +316,9 @@ function HeistService.InteractObjective(player: Player): (boolean, string, Heist
 	if session.objectiveSecured then
 		return false, "Objective is already secured.", session
 	end
+	if chaliceOwnerUserId and chaliceOwnerUserId ~= player.UserId then
+		return false, "Another infiltrator has secured the Obsidian Chalice. Wait for the vault to reset.", nil
+	end
 
 	if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
 		local hrp = player.Character.HumanoidRootPart :: BasePart
@@ -258,6 +354,7 @@ function HeistService.InteractObjective(player: Player): (boolean, string, Heist
 		end
 	end
 
+	chaliceOwnerUserId = player.UserId
 	session.objectiveSecured = true
 	session.phase = "ObjectiveSecured"
 	session.extractionDeadline = os.time() + extraWindow
@@ -282,7 +379,7 @@ function HeistService.InteractObjective(player: Player): (boolean, string, Heist
 				hrp.CFrame = CFrame.new(HUB_SPAWN_POSITION + Vector3.new(0, 3, 0))
 			end
 
-			setChaliceModelVisible(true)
+			releaseChalice(player.UserId)
 			activeSessions[player.UserId] = nil
 
 			local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.HeistStateChanged)
@@ -305,20 +402,11 @@ end
 function HeistService.ExtractHeist(player: Player, extractionPointId: string): (boolean, string, any)
 	local session = activeSessions[player.UserId]
 	if not session or session.phase == "Extracted" or session.phase == "Failed" then
-		-- Safe return for non-heist explorers or after-heist visitors
-		if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
-			local hrp = player.Character.HumanoidRootPart :: BasePart
-			hrp.CFrame = CFrame.new(HUB_SPAWN_POSITION + Vector3.new(0, 3, 0))
-		end
-		return true, "Returned safely to Forgotten Market.", nil
+		return false, "There is no active heist to extract from.", nil
 	end
 
 	if not session.objectiveSecured then
-		-- Tactical retreat before securing the vault chalice
-		HeistService.AbortHeist(player, false)
-		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notif:FireClient(player, "Tactical Retreat", "Infiltration retreated. Returned safely to Forgotten Market.", "Info")
-		return true, "Retreated safely to Forgotten Market.", nil
+		return false, "Secure the Obsidian Chalice before using an extraction point. Use Abort Heist to retreat.", nil
 	end
 
 	local targetPos = EXTRACTION_POSITIONS[extractionPointId]
@@ -376,21 +464,43 @@ function HeistService.ExtractHeist(player: Player, extractionPointId: string): (
 		end
 	end
 
-	if profile then
-		profile.currencies.Cash += cashReward
-		profile.currencies.RelicShards += shardsReward
-		profile.completedHeistsCount += 1
-		if extractionPointId == "exit_gamma" then
-			profile.completedQuests["quest_vault_catacombs"] = true
+	-- The mission relic must never be silently lost when the backpack is full.
+	-- Store the unique reward instance in the base vault when inventory has no space.
+	local addOk, addMessage = InventoryService.AddRelic(player, heistDef.targetRelicId)
+	if not addOk then
+		if string.find(addMessage, "Inventory is full", 1, true) then
+			local relicDefinition = RelicDefinitions.Get(heistDef.targetRelicId)
+			if not relicDefinition then
+				return false, "The mission relic definition is unavailable; extraction reward was not committed.", nil
+			end
+			local storedRelic = {
+				instanceId = HttpService:GenerateGUID(false),
+				definitionId = heistDef.targetRelicId,
+				ownerId = player.UserId,
+				acquiredAt = os.time(),
+				upgradeLevel = 1,
+				isEquipped = false,
+			}
+			table.insert(profile.baseVaultStorage, storedRelic)
+			profile.discoveredRelics[heistDef.targetRelicId] = true
+		else
+			return false, "The mission relic could not be granted: " .. addMessage, nil
 		end
-		InventoryService.AddRelic(player, heistDef.targetRelicId)
-		EconomyService.SyncProfileToClient(player)
+	end
 
-		local questServiceModule = script.Parent:FindFirstChild("QuestService")
-		if questServiceModule then
-			local QuestService = require(questServiceModule :: ModuleScript) :: any
-			QuestService.EvaluateQuests(player)
-		end
+	session.phase = "Extracted"
+	profile.currencies.Cash += cashReward
+	profile.currencies.RelicShards += shardsReward
+	profile.completedHeistsCount += 1
+	if extractionPointId == "exit_gamma" then
+		profile.completedQuests["quest_vault_catacombs"] = true
+	end
+	EconomyService.SyncProfileToClient(player)
+
+	local questServiceModule = script.Parent:FindFirstChild("QuestService")
+	if questServiceModule then
+		local QuestService = require(questServiceModule :: ModuleScript) :: any
+		QuestService.EvaluateQuests(player)
 	end
 
 	-- Teleport safely back to Forgotten Market Hub
@@ -399,7 +509,7 @@ function HeistService.ExtractHeist(player: Player, extractionPointId: string): (
 		hrp.CFrame = CFrame.new(HUB_SPAWN_POSITION + Vector3.new(0, 3, 0))
 	end
 
-	setChaliceModelVisible(true)
+	releaseChalice(player.UserId)
 
 	local outcome = {
 		success = true,
@@ -435,7 +545,7 @@ function HeistService.AbortHeist(player: Player, isDeath: boolean?): (boolean, s
 		hrp.CFrame = CFrame.new(HUB_SPAWN_POSITION + Vector3.new(0, 3, 0))
 	end
 
-	setChaliceModelVisible(true)
+	releaseChalice(player.UserId)
 	activeSessions[player.UserId] = nil
 
 	local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.HeistStateChanged)
@@ -455,7 +565,7 @@ function HeistService.Init()
 			heistId,
 			if type(tool) == "string" then tool else nil
 		)
-		return { success = ok, message = msg, sessionState = state }
+		return { success = ok, message = msg, session = state, sessionState = state }
 	end
 
 	local toolFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.UseHeistTool)
@@ -509,6 +619,11 @@ function HeistService.Init()
 		if player.Character then
 			trackCharacter(player, player.Character)
 		end
+	end)
+
+	Players.PlayerRemoving:Connect(function(player)
+		activeSessions[player.UserId] = nil
+		releaseChalice(player.UserId)
 	end)
 
 	for _, player in ipairs(Players:GetPlayers()) do
