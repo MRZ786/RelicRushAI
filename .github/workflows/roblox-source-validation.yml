@@ -1,0 +1,85 @@
+name: Roblox source validation
+
+on:
+  push:
+    branches:
+      - main
+      - recovery/engineering-control-plan
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Luau syntax and Rojo place build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install pinned Luau and Rojo tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN_DIR="$HOME/.local/bin"
+          mkdir -p "$BIN_DIR" /tmp/luau /tmp/rojo
+
+          curl --fail --location --silent --show-error \
+            https://github.com/luau-lang/luau/releases/download/0.750/luau-ubuntu.zip \
+            --output /tmp/luau.zip
+          unzip -q /tmp/luau.zip -d /tmp/luau
+          LUAC=$(find /tmp/luau -type f -name luau-compile -print -quit)
+          if [ -z "$LUAC" ]; then
+            echo "luau-compile was not present in the pinned Luau archive." >&2
+            exit 1
+          fi
+          install -m 0755 "$LUAC" "$BIN_DIR/luau-compile"
+
+          curl --fail --location --silent --show-error \
+            https://github.com/rojo-rbx/rojo/releases/download/v7.7.1/rojo-7.7.1-linux-x86_64.zip \
+            --output /tmp/rojo.zip
+          unzip -q /tmp/rojo.zip -d /tmp/rojo
+          ROJO=$(find /tmp/rojo -type f -name rojo -print -quit)
+          if [ -z "$ROJO" ]; then
+            echo "Rojo was not present in the pinned Rojo archive." >&2
+            exit 1
+          fi
+          install -m 0755 "$ROJO" "$BIN_DIR/rojo"
+          echo "$BIN_DIR" >> "$GITHUB_PATH"
+
+      - name: Compile every Luau source file
+        shell: bash
+        run: |
+          set -euo pipefail
+          count=0
+          while IFS= read -r -d '' file; do
+            echo "Checking $file"
+            luau-compile "$file" > /dev/null
+            count=$((count + 1))
+          done < <(find src -type f -name '*.luau' -print0)
+          if [ "$count" -eq 0 ]; then
+            echo "No Luau source files were found." >&2
+            exit 1
+          fi
+          echo "Successfully syntax-compiled $count Luau files."
+
+      - name: Build Roblox place from the Rojo project
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          rojo build default.project.json -o build/RelicRush.rbxlx
+          test -s build/RelicRush.rbxlx
+
+      - name: Upload review build
+        uses: actions/upload-artifact@v4
+        with:
+          name: RelicRush-review-build
+          path: build/RelicRush.rbxlx
+          if-no-files-found: error
+          retention-days: 7
