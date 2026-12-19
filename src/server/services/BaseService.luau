@@ -312,6 +312,7 @@ function BaseService.AssignPlot(player: Player): number
 	end
 
 	plotAssignments[assignedIndex] = player.UserId
+	plotFolder:SetAttribute("OwnerUserId", player.UserId)
 	profile.baseData.plotIndex = assignedIndex
 	ensureBaseInfrastructure(assignedIndex, plotFolder)
 	updateSignpostBillboard(assignedIndex, player, profile)
@@ -354,6 +355,9 @@ function BaseService.ReleasePlot(player: Player)
 				BaseService.ApplyVisualUpgrade(idx, 1)
 			end
 
+			if plotFolder then
+				plotFolder:SetAttribute("OwnerUserId", nil)
+			end
 			plotAssignments[idx] = nil
 			updateSignpostBillboard(idx, nil, nil)
 			break
