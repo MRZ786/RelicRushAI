@@ -792,20 +792,37 @@ function ProfileService.Init()
 		end
 
 		local allSaved = Instance.new("BindableEvent")
+		local completed = false
+		local function signalCompletion()
+			if completed then
+				return
+			end
+			completed = true
+			allSaved:Fire()
+		end
+
+		-- Leave a five-second margin inside Roblox's 30-second BindToClose limit.
+		task.delay(25, function()
+			if pendingSaves > 0 then
+				warn(string.format("[ProfileService] Shutdown flush reached its 25-second deadline with %d profile(s) still saving.", pendingSaves))
+				signalCompletion()
+			end
+		end)
+
 		for _, player in ipairs(playersToSave) do
 			local playerToSave = player
 			task.spawn(function()
 				ProfileService.UnloadProfile(playerToSave)
 				pendingSaves -= 1
 				if pendingSaves == 0 then
-					allSaved:Fire()
+					signalCompletion()
 				end
 			end)
 		end
 
 		allSaved.Event:Wait()
 		allSaved:Destroy()
-		print("[ProfileService] Shutdown profile flush completed.")
+		print(string.format("[ProfileService] Shutdown profile flush ended with %d pending save(s).", pendingSaves))
 	end)
 end
 
