@@ -7,13 +7,13 @@
 
 <p align="center">
   <a href="https://github.com/MRZ786/RelicRushAI"><img alt="Repository" src="https://img.shields.io/badge/project-Roblox%20%7C%20Luau-00A2FF?logo=roblox&logoColor=white"></a>
-  <img alt="Status" src="https://img.shields.io/badge/status-in%20development-orange">
+  <img alt="Status" src="https://img.shields.io/badge/status-release%20candidate%20%7C%20Studio%20validation%20pending-orange">
   <img alt="License" src="https://img.shields.io/badge/license-not%20yet%20specified-lightgrey">
 </p>
 
 Relic Rush is an independent Roblox game-development project. Its creative direction blends dark fantasy environments with a relic-hunting adventure: explore mysterious locations, uncover powerful artifacts, and build a world where discovery and danger go hand in hand.
 
-**This repository is a work-in-progress development snapshot.** The design direction and assets are being developed alongside the game systems. Not every planned feature is implemented or playable yet; this repository is not a production release.
+**Current state: release candidate under verification.** The repository now has a reproducible Rojo place build, pinned Luau syntax compilation, and automated source/persistence/network safety checks. Roblox Studio runtime QA, two-client multiplayer verification, live DataStore testing in a dedicated test experience, and owner-account publishing checks are still required. It is not yet a verified production release.
 
 ## Visual direction
 
@@ -64,9 +64,15 @@ Some asset-generation utilities may additionally require Blender and Python pack
 
 The game world is assembled by `src/server/world/WorldBuilder.luau` during server startup. The Rojo mapping includes the client, server, shared modules, lighting, and market spawn location.
 
-## Development status
+## Release-candidate verification
 
-Relic Rush is actively structured as a development project, but feature completeness and runtime stability have not been independently verified. Treat the source and tools as experimental. Review scripts before executing them and test changes in a separate Roblox Studio place before using them in a live experience.
+The `release-readiness-hardening` branch has a CI pipeline that:
+- runs source-level release guards for persistence, remote wiring, and gameplay input invariants;
+- builds the pinned Luau 0.751 compiler and syntax-compiles all `.luau` files;
+- builds a `.rbxlx` place using the pinned Rojo toolchain; and
+- parses the built place and verifies critical server, client, shared, and test scripts are embedded.
+
+These checks validate source and build integrity; they do not execute Roblox physics, UI rendering, DataStore operations, live multiplayer, or the Roblox publishing workflow. See `docs/STUDIO_TESTING.md` and `docs/RELEASE_CANDIDATE_CHECKLIST.md` before treating the experience as publish-ready.
 
 ## Contributing
 
