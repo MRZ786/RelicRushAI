@@ -117,9 +117,10 @@ function CollectionController.OpenShowcase(profile: PlayerProfile?, initialTab: 
 		tabContainer:ClearAllChildren()
 
 		local tabs = {
-			{ id = "Inventory", label = "🎒 Loadout & Inventory" },
-			{ id = "Codex", label = "📖 Discovery Codex" },
-			{ id = "Milestones", label = "🏆 Milestones & Prestige" },
+			{ id = "Inventory", label = "🎒 Inventory" },
+			{ id = "Vault", label = "🔐 Base Vault" },
+			{ id = "Codex", label = "📖 Codex" },
+			{ id = "Milestones", label = "🏆 Milestones" },
 		}
 
 		local tabWidth = 1 / #tabs
@@ -376,9 +377,107 @@ function CollectionController.OpenShowcase(profile: PlayerProfile?, initialTab: 
 				end)
 			end
 
+		elseif currentTab == "Vault" then
+			--------------------------------------------------------------------
+			-- TAB 2: PLAYER SANCTUM VAULT STORAGE
+			--------------------------------------------------------------------
+			local storedRelics = targetProfile.baseVaultStorage or {}
+			local header = UIComponents.CreateRoundedFrame(
+				bodyContainer,
+				UDim2.new(1, 0, 0, 46),
+				UDim2.new(0, 0, 0, 0),
+				theme.Surface,
+				6
+			)
+			UIComponents.CreateLabel(
+				header,
+				string.format("SANCTUM VAULT  •  %d / %d stored", #storedRelics, EconomyConfig.MAX_INVENTORY_CAPACITY),
+				UDim2.new(1, -20, 1, 0),
+				UDim2.new(0, 12, 0, 0),
+				12,
+				theme.AccentGold
+			).Font = Enum.Font.GothamBold
+
+			local vaultScroll = Instance.new("ScrollingFrame")
+			vaultScroll.Name = "VaultRelics"
+			vaultScroll.Size = UDim2.new(1, 0, 1, -54)
+			vaultScroll.Position = UDim2.new(0, 0, 0, 52)
+			vaultScroll.BackgroundTransparency = 1
+			vaultScroll.BorderSizePixel = 0
+			vaultScroll.ScrollBarThickness = 6
+			vaultScroll.ScrollBarImageColor3 = theme.AccentGold
+			vaultScroll.Parent = bodyContainer
+
+			local vaultLayout = Instance.new("UIListLayout")
+			vaultLayout.Padding = UDim.new(0, 7)
+			vaultLayout.Parent = vaultScroll
+
+			if #storedRelics == 0 then
+				local empty = UIComponents.CreateLabel(
+					vaultScroll,
+					"Your Sanctum Vault is empty. Deposit relics from your backpack at the Storage Chest, or keep mission rewards safely stored here when your backpack is full.",
+					UDim2.new(1, -20, 0, 64),
+					UDim2.new(0, 10, 0, 8),
+					12,
+					theme.TextSecondary
+				)
+				empty.TextWrapped = true
+			else
+				for _, relicInstance in ipairs(storedRelics) do
+					local definition = RelicDefinitions.Get(relicInstance.definitionId)
+					local relicName = if definition then definition.name else relicInstance.definitionId
+					local rarity = if definition then definition.rarity else "Unknown"
+					local accent = if definition then definition.accentColor else theme.TextSecondary
+					local row = UIComponents.CreateRoundedFrame(
+						vaultScroll,
+						UDim2.new(1, -8, 0, 64),
+						UDim2.new(0, 0, 0, 0),
+						theme.Surface,
+						6
+					)
+					local title = UIComponents.CreateLabel(
+						row,
+						relicName,
+						UDim2.new(0.62, 0, 0, 22),
+						UDim2.new(0, 12, 0, 7),
+						13,
+						accent
+					)
+					title.Font = Enum.Font.GothamBold
+					UIComponents.CreateLabel(
+						row,
+						string.format("%s  •  Level %d", rarity, relicInstance.upgradeLevel or 1),
+						UDim2.new(0.62, 0, 0, 20),
+						UDim2.new(0, 12, 0, 33),
+						10,
+						theme.TextSecondary
+					)
+
+					UIComponents.CreateButton(
+						row,
+						"Withdraw",
+						UDim2.new(0, 112, 0, 36),
+						UDim2.new(1, -124, 0.5, -18),
+						theme.AccentGold,
+						function()
+							local withdrawFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.RequestWithdrawVault)
+							local result = withdrawFn:InvokeServer(relicInstance.instanceId)
+							if result and result.success then
+								dimmer:Destroy()
+								HUDController.ShowToast("Relic Withdrawn", result.message, "Success")
+							else
+								HUDController.ShowToast("Withdrawal Failed", (result and result.message) or "Request failed.", "Warning")
+							end
+						end
+					)
+				end
+			end
+
+			vaultScroll.CanvasSize = UDim2.new(0, 0, 0, #storedRelics * 72 + 16)
+
 		elseif currentTab == "Codex" then
 			--------------------------------------------------------------------
-			-- TAB 2: DISCOVERY CODEX (Discovered vs ???)
+			-- TAB 3: DISCOVERY CODEX (Discovered vs ???)
 			--------------------------------------------------------------------
 			local pct = math.floor((discoveredCount / #allRelicsCatalog) * 100)
 			local codexHeader = UIComponents.CreateRoundedFrame(bodyContainer, UDim2.new(1, 0, 0, 42), UDim2.new(0, 0, 0, 0), theme.Surface, 6)
