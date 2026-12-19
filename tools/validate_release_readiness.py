@@ -95,7 +95,7 @@ heist_service = read("src/server/services/HeistService.luau")
 region_service = read("src/server/services/RegionService.luau")
 onboarding_controller = read("src/client/controllers/OnboardingController.luau")
 quest_controller = read("src/client/controllers/QuestController.luau")
-client_init = read("src/client/init.client.luau")
+world_builder = read("src/server/world/WorldBuilder.luau")
 shop_controller = read("src/client/controllers/ShopController.luau")
 types_source = read("src/shared/types/CommonTypes.luau")
 base_service_source = base_service
@@ -364,10 +364,12 @@ check(
     "Wilds travel, excavation, base return, relic slotting, tribute collection, and defense/heist actions must record objectives.",
 )
 check(
-    "World treasure urn prompts invoke the secure server loot request",
-    'prompt.Name == "Prompt_LootUrn"' in client_init
-    and "LootTreasureUrn" in client_init,
-    "Each of the three physical urn prompts must call the server validation function.",
+    "World treasure urn prompts are connected once on the server",
+    "urn.Triggered:Connect(function(player)" in world_builder
+    and "local urnIndex = i" in world_builder
+    and "explorationService.LootTreasureUrn(player, urnIndex)" in world_builder
+    and "Prompt_LootUrn" not in read("src/client/init.client.luau"),
+    "Each urn prompt must call the authoritative server reward path exactly once with a stable captured index.",
 )
 check(
     "Treasure urn reward requires physical proximity",
