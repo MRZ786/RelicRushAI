@@ -198,6 +198,28 @@ local function validateDungeonProximity(player: Player, dungeonId: string, targe
 	return true, "Authorized."
 end
 
+local function isDungeonPuzzleSolved(player: Player, dungeonId: string): boolean
+	local dungeon = DUNGEONS[dungeonId]
+	if not dungeon then
+		return false
+	end
+
+	local userId = player.UserId
+	if dungeonId == "Dungeon_Wilds_Crypt" then
+		return (dungeon.playerPuzzleProgress[userId] or 1) > #dungeon.puzzleSequence
+	elseif dungeonId == "Dungeon_Ashen_Catacombs" then
+		local activePlates = dungeon.platesActive[userId]
+		if not activePlates or (dungeon.plateTimers[userId] or 0) <= os.time() then
+			return false
+		end
+		return activePlates[1] == true and activePlates[2] == true and activePlates[3] == true
+	elseif dungeonId == "Dungeon_Hollow_Sanctum" then
+		return (dungeon.lightPathIndex[userId] or 1) > 4
+	end
+
+	return false
+end
+
 -- =============================================================================
 -- PUZZLE INTERACTION LOGIC
 -- =============================================================================
@@ -348,6 +370,9 @@ function DungeonCombatService.PlayerAttack(player: Player, targetEntityId: strin
 		if not allowed then
 			return false, accessMessage, 0
 		end
+		if not isDungeonPuzzleSolved(player, guardian.dungeonId) then
+			return false, "Solve the dungeon's full puzzle sequence before challenging its guardian.", 0
+		end
 		local guardianModelName = DUNGEON_WORLD_TARGETS[guardian.dungeonId].guardianName
 		local targetPosition = getDungeonTargetPosition(guardian.dungeonId, guardianModelName) or guardian.position
 		local dist = (hrp.Position - targetPosition).Magnitude
@@ -441,6 +466,9 @@ function DungeonCombatService.ClaimDungeonTreasure(player: Player, dungeonId: st
 	end
 
 	local uId = player.UserId
+	if not isDungeonPuzzleSolved(player, dungeonId) then
+		return false, "The dungeon puzzle sequence is incomplete."
+	end
 	if not dungeon.bossDefeated[uId] then
 		return false, "The guardian seal remains active. Defeat the guardian to claim the vault."
 	end
@@ -521,6 +549,12 @@ function DungeonCombatService.Init()
 				if not g.isAlive and now >= g.respawnTimestamp then
 					g.isAlive = true
 					g.currentHealth = g.maxHealth
+					local dungeon = DUNGEONS[g.dungeonId]
+					if dungeon then
+						-- A guardian's new life cycle must not leave an old unclaimed
+						-- treasure entitlement behind for a later encounter.
+						table.clear(dungeon.bossDefeated)
+					end
 					print(string.format("[DungeonCombat] Guardian '%s' has regenerated!", g.name))
 				end
 			end
