@@ -85,6 +85,30 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	end
 	assertTest("Check 1: Remote Contracts Registered", allRemotesPresent, "One or more remote functions missing in ReplicatedStorage")
 
+	-- Check 1b: Every declared remote exists with the correct Roblox class
+	local allRegisteredRemotesValid = remotesFolder ~= nil
+	if remotesFolder then
+		for _, remoteName in pairs(RemoteRegistry.Functions) do
+			local remote = remotesFolder:FindFirstChild(remoteName)
+			if not remote or not remote:IsA("RemoteFunction") then
+				allRegisteredRemotesValid = false
+				break
+			end
+		end
+		if allRegisteredRemotesValid then
+			for _, remoteName in pairs(RemoteRegistry.Events) do
+				local remote = remotesFolder:FindFirstChild(remoteName)
+				if not remote or not remote:IsA("RemoteEvent") then
+					allRegisteredRemotesValid = false
+					break
+				end
+			end
+		end
+	end
+	assertTest("Check 1b: Every Registered Remote Has the Correct Class",
+		allRegisteredRemotesValid,
+		"RemoteRegistry contains a missing remote or a RemoteFunction/RemoteEvent class mismatch")
+
 	-- Check 2: Starter Relics Validation
 	local starterCount = #RelicDefinitions.StarterRelicIds
 	assertTest("Check 2: 4 Starter Relics Defined", starterCount == 4, "Expected 4 starter relics, got " .. tostring(starterCount))
