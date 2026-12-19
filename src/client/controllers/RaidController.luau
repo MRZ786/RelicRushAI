@@ -49,8 +49,8 @@ local function spawnExtractionBoundaryVisuals(targetUserId: number)
 
 	-- Find target plot center
 	local targetPlayer = Players:GetPlayerByUserId(targetUserId)
-	local targetPlotIdx = 1
-	if targetPlayer then
+	local targetPlotIdx = if currentSession and currentSession.targetPlotIndex then currentSession.targetPlotIndex else 1
+	if targetPlayer and (not currentSession or not currentSession.targetPlotIndex) then
 		local pFolder = workspace:FindFirstChild("RelicRushWorld")
 		if pFolder then
 			-- estimate target center
@@ -76,6 +76,9 @@ local function spawnExtractionBoundaryVisuals(targetUserId: number)
 
 	local plotCoords = EconomyConfig.PLOT_COORDINATES
 	local center = if targetPlotIdx <= #plotCoords then plotCoords[targetPlotIdx] else Vector3.new(80, 2, -72)
+	if currentSession.targetPlotIndex and currentSession.targetPlotIndex >= 1 and currentSession.targetPlotIndex <= #plotCoords then
+		center = plotCoords[currentSession.targetPlotIndex]
+	end
 
 	local beacon = Instance.new("Part")
 	beacon.Name = "RaidExtractionPerimeterRing"
