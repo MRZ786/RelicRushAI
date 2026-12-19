@@ -4,6 +4,8 @@
 -- and secure teleportation / gateway traversal across all 5 game regions.
 
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local CommonTypes = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("types"):WaitForChild("CommonTypes"))
 local NetworkUtil = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("network"):WaitForChild("NetworkUtil"))
@@ -15,6 +17,70 @@ local InteractionService = require(script.Parent.InteractionService)
 export type RegionId = CommonTypes.RegionId
 
 local RegionService = {}
+
+local GATE_PROMPTS_BY_REGION: { [string]: { string } } = {
+	ForgottenMarket = {
+		"Prompt_ReturnMarket_Empire",
+		"Prompt_ReturnMarket_Wilds",
+		"Prompt_ReturnMarket_Hollow",
+		"Prompt_ReturnMarket_Vault",
+	},
+	EmpireDistrict = { "Prompt_Gate_EmpireDistrict" },
+	AshenDomain = { "Prompt_Gate_EmpireDistrict" },
+	ForgottenWilds = { "Prompt_Gate_WhisperingWilds" },
+	WhisperingWilds = { "Prompt_Gate_WhisperingWilds" },
+	HollowRealm = { "Prompt_Gate_HollowRealm" },
+	CelestialRift = { "Prompt_Gate_HollowRealm" },
+	SunkenVault = { "Prompt_Gate_SunkenVault" },
+	ObsidianVaults = { "Prompt_Gate_SunkenVault" },
+}
+
+local function validateGatewayProximity(player: Player, targetRegion: string): (boolean, string)
+	-- The vertical-slice suite uses synthetic table players and an isolated
+	-- in-memory profile store. Published servers always require a real gate.
+	if RunService:IsStudio() and ProfileService.IsMockMode() and typeof(player) ~= "Instance" then
+		return true, "Studio mock QA."
+	end
+
+	local promptNames = GATE_PROMPTS_BY_REGION[targetRegion]
+	if not promptNames then
+		return false, "No physical gateway is configured for this destination."
+	end
+
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return false, "Your character must be present at a regional gateway."
+	end
+
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	if not world then
+		return false, "The regional gateways are not currently available."
+	end
+
+	for _, descendant in ipairs(world:GetDescendants()) do
+		if descendant:IsA("ProximityPrompt")
+			and descendant.Enabled
+			and table.find(promptNames, descendant.Name) then
+			local parent = descendant.Parent
+			local anchor: BasePart? = nil
+			if parent and parent:IsA("BasePart") then
+				anchor = parent
+			elseif parent and parent:IsA("Attachment") and parent.Parent and parent.Parent:IsA("BasePart") then
+				anchor = parent.Parent
+			end
+			if anchor then
+				local maxDistance = math.max(16, descendant.MaxActivationDistance + 2)
+				local distance = (root.Position - anchor.Position).Magnitude
+				if distance <= maxDistance then
+					return true, ""
+				end
+			end
+		end
+	end
+
+	return false, "Approach the correct regional gateway or return portal to travel."
+end
 
 local REGION_SPAWNS: { [string]: Vector3 } = {
 	["ForgottenMarket"] = Vector3.new(0, 12, 52),
@@ -93,6 +159,11 @@ function RegionService.CanAccessRegion(player: Player, regionId: string): (boole
 end
 
 function RegionService.TravelToRegion(player: Player, targetRegion: string): (boolean, string)
+	local nearGateway, gatewayMessage = validateGatewayProximity(player, targetRegion)
+	if not nearGateway then
+		return false, gatewayMessage
+	end
+
 	local canAccess, reason = RegionService.CanAccessRegion(player, targetRegion)
 	if not canAccess then
 		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
@@ -105,10 +176,12 @@ function RegionService.TravelToRegion(player: Player, targetRegion: string): (bo
 		return false, "Invalid spawn position for region: " .. tostring(targetRegion)
 	end
 
-	-- Teleport Player Safely
+	-- Teleport only after a physical gateway check and a valid character root.
 	if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
 		local hrp = player.Character.HumanoidRootPart :: BasePart
 		hrp.CFrame = CFrame.new(spawnPos)
+	elseif not (RunService:IsStudio() and ProfileService.IsMockMode() and typeof(player) ~= "Instance") then
+		return false, "Your character is not ready to travel."
 	end
 
 	local profile = ProfileService.GetProfile(player)
