@@ -85,6 +85,7 @@ local function createDefaultProfile(userId: number): PlayerProfile
 			RelicShards = EconomyConfig.STARTING_SHARDS,
 		},
 		inventory = {},
+		ownedTools = {},
 		equippedRelicId = nil,
 		baseData = {
 			plotId = "plot_" .. tostring(userId),
@@ -156,6 +157,7 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 	local currencies = ensureTableField(raw, "currencies", defaults.currencies)
 	local baseData = ensureTableField(raw, "baseData", defaults.baseData)
 	ensureTableField(raw, "inventory", defaults.inventory)
+	ensureTableField(raw, "ownedTools", defaults.ownedTools)
 	ensureTableField(raw, "discoveredRelics", defaults.discoveredRelics)
 	ensureTableField(raw, "completedQuests", defaults.completedQuests)
 	ensureTableField(raw, "claimedQuests", defaults.claimedQuests)
