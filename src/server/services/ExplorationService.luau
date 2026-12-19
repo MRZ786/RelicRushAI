@@ -16,6 +16,7 @@ local RemoteRegistry = require(game:GetService("ReplicatedStorage"):WaitForChild
 local ProfileService = require(script.Parent.ProfileService)
 local EconomyService = require(script.Parent.EconomyService)
 local InventoryService = require(script.Parent.InventoryService)
+local RegionService = require(script.Parent.RegionService)
 local RelicMeshBuilder = require(script.Parent.Parent.world.RelicMeshBuilder)
 
 type WorldZoneId = CommonTypes.WorldZoneId
@@ -103,6 +104,25 @@ local cacheCooldowns: { [string]: number } = {}
 local urnCooldowns: { [string]: number } = {}
 local altarCooldowns: { [string]: number } = {}
 local worldSystemsStarted = false
+
+local LORE_REGION_REQUIREMENTS: { [string]: string } = {
+	stele_empire_annals = "EmpireDistrict",
+	stele_wilds_chronicles = "WhisperingWilds",
+	stele_hollow_prophecy = "HollowRealm",
+}
+
+local CACHE_REGION_REQUIREMENTS: { [string]: string } = {
+	cache_empire_tribute = "EmpireDistrict",
+	cache_wilds_offering = "WhisperingWilds",
+	cache_hollow_void = "HollowRealm",
+}
+
+local function validateRegionAccess(player: Player, regionId: string?): (boolean, string)
+	if not regionId then
+		return true, "Authorized."
+	end
+	return RegionService.CanAccessRegion(player, regionId)
+end
 
 local function getCharacterPosition(player: Player): Vector3?
 	local character = player.Character
@@ -488,6 +508,11 @@ function ExplorationService.ReadLoreStele(player: Player, steleId: string?): (bo
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
 
+	local canAccess, accessMessage = validateRegionAccess(player, LORE_REGION_REQUIREMENTS[id])
+	if not canAccess then
+		return false, accessMessage
+	end
+
 	local playerPosition = getCharacterPosition(player)
 	if not playerPosition then
 		return false, "Character unavailable."
@@ -519,6 +544,11 @@ function ExplorationService.LootRegionalCache(player: Player, cacheId: string): 
 
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
+
+	local canAccess, accessMessage = validateRegionAccess(player, CACHE_REGION_REQUIREMENTS[cacheId])
+	if not canAccess then
+		return false, accessMessage
+	end
 
 	local playerPosition = getCharacterPosition(player)
 	if not playerPosition then
@@ -592,6 +622,11 @@ function ExplorationService.CommuneHourglassAltar(player: Player): (boolean, str
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
 
+	local canAccess, accessMessage = validateRegionAccess(player, "WhisperingWilds")
+	if not canAccess then
+		return false, accessMessage
+	end
+
 	local nearAltar, proximityMessage = validateWorldProximity(player, "WhisperingWilds", "HourglassAltar", 18)
 	if not nearAltar then
 		return false, proximityMessage
@@ -628,6 +663,11 @@ function ExplorationService.CommuneHollowAltar(player: Player): (boolean, string
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
 
+	local canAccess, accessMessage = validateRegionAccess(player, "HollowRealm")
+	if not canAccess then
+		return false, accessMessage
+	end
+
 	local nearAltar, proximityMessage = validateWorldProximity(player, "HollowRealm", "AltarCore", 20)
 	if not nearAltar then
 		return false, proximityMessage
@@ -663,6 +703,11 @@ end
 function ExplorationService.LootCryptPlinth(player: Player): (boolean, string)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
+
+	local canAccess, accessMessage = validateRegionAccess(player, "EmpireDistrict")
+	if not canAccess then
+		return false, accessMessage
+	end
 
 	local nearPlinth, proximityMessage = validateWorldProximity(player, "EmpireDistrict", "CryptRelicPlinth", 18)
 	if not nearPlinth then
