@@ -261,8 +261,12 @@ function ShopController.OpenShop(profile: PlayerProfile)
 
 			local priceLbl = UIComponents.CreateLabel(row, string.format("💎 %d Shards", item.priceShards), UDim2.new(0.18, 0, 1, 0), UDim2.new(0.64, 0, 0, 0), 12, theme.AccentBlue)
 
-			UIComponents.CreateButton(row, "Unlock", UDim2.new(0.16, 0, 0, 34), UDim2.new(0.82, 0, 0.5, -17), Color3.fromRGB(140, 55, 180), function()
-				HUDController.ShowToast("Cosmetic Preview", string.format("Unlocked %s! Equippable in your sanctum builder.", item.name), "Success")
+			UIComponents.CreateButton(row, "Preview", UDim2.new(0.16, 0, 0, 34), UDim2.new(0.82, 0, 0.5, -17), Color3.fromRGB(140, 55, 180), function()
+				HUDController.ShowToast(
+					"Cosmetic Preview",
+					string.format("%s is preview-only in this build. No currency was spent and no cosmetic was unlocked.", item.name),
+					"Info"
+				)
 			end)
 		end
 	end
