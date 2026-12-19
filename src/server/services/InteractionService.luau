@@ -136,6 +136,11 @@ function InteractionService.SelectStarterRelic(
 	relicDefId: string,
 	idempotencyKey: string?
 ): (boolean, string, any)
+	local nearGuide, guideMessage = isPlayerNearNPC(player, "NPC_ElderCorvus")
+	if not nearGuide then
+		return false, guideMessage, nil
+	end
+
 	local profile = ProfileService.GetProfile(player)
 	if not profile then
 		return false, "Profile unavailable.", nil
