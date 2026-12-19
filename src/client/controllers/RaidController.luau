@@ -27,6 +27,7 @@ local timerLbl: TextLabel? = nil
 local objectiveLbl: TextLabel? = nil
 local smokeGadgetBtn: TextButton? = nil
 local wireGadgetBtn: TextButton? = nil
+local extractBtn: TextButton? = nil
 local extractionBeamPart: Part? = nil
 
 local currentSession: RaidSessionState? = nil
@@ -208,7 +209,7 @@ function RaidController.ShowRaidHud(session: RaidSessionState)
 	wireGadgetBtn.TextSize = 10
 	wireGadgetBtn.ZIndex = 52
 
-	local abortBtn = UIComponents.CreateButton(
+	extractBtn = UIComponents.CreateButton(
 		hud,
 		if session.phase == "CofferBreached" then "Extract" else "Abort Raid",
 		UDim2.new(0, 90, 0, 26),
@@ -233,8 +234,10 @@ function RaidController.ShowRaidHud(session: RaidSessionState)
 			end
 		end
 	)
-	abortBtn.TextSize = 10
-	abortBtn.ZIndex = 52
+	if extractBtn then
+		extractBtn.TextSize = 10
+		extractBtn.ZIndex = 52
+	end
 
 	-- Heartbeat listener for timer and perimeter extraction
 	if heartbeatConn then
@@ -287,6 +290,9 @@ end
 
 function RaidController.UpdateSession(session: RaidSessionState)
 	currentSession = session
+	if extractBtn then
+		extractBtn.Text = if session.phase == "CofferBreached" then "Extract" else "Abort Raid"
+	end
 
 	if not activeRaidHud and (session.phase == "Infiltrating" or session.phase == "CofferBreached") then
 		RaidController.ShowRaidHud(session)
@@ -335,6 +341,7 @@ function RaidController.HideRaidHud()
 	end
 	cleanExtractionVisuals()
 	extractionRequestPending = false
+	extractBtn = nil
 	currentSession = nil
 end
 
