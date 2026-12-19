@@ -27,6 +27,11 @@ type RaidSessionState = CommonTypes.RaidSessionState
 
 local BaseService = {}
 
+local function isFiniteNumber(value: number): boolean
+	return value == value and value ~= math.huge and value ~= -math.huge
+end
+
+
 -- Plot allocations: [plotIndex] = Player.UserId
 local plotAssignments: { [number]: number } = {}
 local baseInitializationStarted: { [number]: boolean } = {}
@@ -1461,10 +1466,6 @@ function BaseService.SetBaseTheme(player: Player, themeId: string): (boolean, st
 
 	EconomyService.SyncProfileToClient(player)
 	return true, "Sanctum architectural style transformed to " .. themeDef.name
-end
-
-local function isFiniteNumber(value: number): boolean
-	return value == value and value ~= math.huge and value ~= -math.huge
 end
 
 local function normalizeRotationY(value: number): number?
