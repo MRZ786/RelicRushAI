@@ -110,6 +110,9 @@ local NPC_MODEL_BY_NAME: { [string]: string } = {
 	NPC_KeeperSylva = "NPC_KeeperSylva",
 	VoidEcho = "NPC_VoidEcho",
 	NPC_VoidEcho = "NPC_VoidEcho",
+	ElderCorvus = "NPC_ElderCorvus",
+	Corvus = "NPC_ElderCorvus",
+	NPC_ElderCorvus = "NPC_ElderCorvus",
 }
 
 local function validateNPCProximity(player: Player, npcName: string): (boolean, string)
@@ -156,7 +159,13 @@ function InteractionService.InteractNPC(player: Player, npcName: string): (boole
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
 
-	if npcName == "NPC_AntiquarianValeria" or npcName == "Valeria" then
+	if npcName == "NPC_ElderCorvus" or npcName == "ElderCorvus" or npcName == "Corvus" then
+		InteractionService.RecordTutorialMilestone(player, 1, false)
+		EconomyService.SyncProfileToClient(player)
+		NetworkUtil.FireClient(notif, player, "Elder Corvus", "Welcome, seeker. Bond with a starter relic, then follow the golden beacons to awaken the Forgotten Wilds.", "Info")
+		return true, "Elder Corvus welcomed you to the Forgotten Market.", { tutorialMilestone = 1 }
+
+	elseif npcName == "NPC_AntiquarianValeria" or npcName == "Valeria" then
 		local hasDiscovered = profile.discoveredLore["npc_valeria_appraisal"]
 		profile.discoveredLore["npc_valeria_appraisal"] = true
 
