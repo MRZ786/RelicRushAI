@@ -18,7 +18,7 @@ type PlayerProfile = CommonTypes.PlayerProfile
 type RelicInstance = CommonTypes.RelicInstance
 
 local DATASTORE_NAME = "RelicRush_PlayerData_v3"
-local CURRENT_SCHEMA_VERSION = 4
+local CURRENT_SCHEMA_VERSION = 5
 local AUTO_SAVE_INTERVAL = 60
 local SESSION_LOCK_TTL = 180
 local PROFILE_ENVELOPE_FORMAT = "RelicRush.ProfileEnvelope.v1"
@@ -180,6 +180,7 @@ local function createDefaultProfile(userId: number): PlayerProfile
 			totalRebirthSpentCash = 0,
 		},
 		tutorialStep = 0,
+		tutorialMilestones = {},
 		completedTutorial = false,
 		baseVaultStorage = {},
 		showcaseRelicId = nil,
@@ -255,7 +256,20 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 	if type(raw.baseVaultStorage) ~= "table" then raw.baseVaultStorage = {} end
 	if type(raw.relicSynergies) ~= "table" then raw.relicSynergies = {} end
 	if type(raw.collectionMilestonesClaimed) ~= "table" then raw.collectionMilestonesClaimed = {} end
-	if type(raw.tutorialStep) ~= "number" then raw.tutorialStep = 0 end
+	if type(raw.tutorialStep) ~= "number" or raw.tutorialStep ~= raw.tutorialStep then raw.tutorialStep = 0 end
+	raw.tutorialStep = math.clamp(math.floor(raw.tutorialStep), 0, 9)
+	if type(raw.tutorialMilestones) ~= "table" then raw.tutorialMilestones = {} end
+	for stepKey, milestoneComplete in pairs(raw.tutorialMilestones) do
+		local stepNumber = tonumber(stepKey)
+		if not stepNumber or stepNumber % 1 ~= 0 or stepNumber < 1 or stepNumber > 9 or type(milestoneComplete) ~= "boolean" then
+			raw.tutorialMilestones[stepKey] = nil
+		else
+			raw.tutorialMilestones[tostring(stepNumber)] = milestoneComplete
+			if stepKey ~= tostring(stepNumber) then
+				raw.tutorialMilestones[stepKey] = nil
+			end
+		end
+	end
 	if type(raw.completedTutorial) ~= "boolean" then raw.completedTutorial = false end
 	if type(raw.hasSelectedStarter) ~= "boolean" then raw.hasSelectedStarter = false end
 	if type(raw.completedHeistsCount) ~= "number" then raw.completedHeistsCount = 0 end
