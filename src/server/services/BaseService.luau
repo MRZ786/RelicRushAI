@@ -1310,6 +1310,9 @@ end
 function BaseService.SetBaseTheme(player: Player, themeId: string): (boolean, string)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Profile unavailable." end
+	if not isPlayerInsidePlot(player, profile.baseData.plotIndex, 5) then
+		return false, "Stand inside your own Sanctum plot to change its theme."
+	end
 
 	local themeDef = EconomyConfig.BaseThemes and EconomyConfig.BaseThemes[themeId]
 	if not themeDef then
@@ -1334,10 +1337,25 @@ function BaseService.SetBaseTheme(player: Player, themeId: string): (boolean, st
 		end
 	end
 
+	EconomyService.SyncProfileToClient(player)
 	return true, "Sanctum architectural style transformed to " .. themeDef.name
 end
 
+local function isFiniteNumber(value: number): boolean
+	return value == value and value ~= math.huge and value ~= -math.huge
+end
+
+local function normalizeRotationY(value: number): number?
+	if not isFiniteNumber(value) or math.abs(value) > 1000000 then
+		return nil
+	end
+	return ((value % 360) + 360) % 360
+end
+
 function BaseService.ValidatePlacement(position: Vector3): boolean
+	if not isFiniteNumber(position.X) or not isFiniteNumber(position.Y) or not isFiniteNumber(position.Z) then
+		return false
+	end
 	local halfSize = EconomyConfig.BASE_PLOT_HALF_SIZE
 	if math.abs(position.X) > halfSize or math.abs(position.Z) > halfSize then
 		return false
@@ -1357,9 +1375,13 @@ function BaseService.PlaceObject(
 ): (boolean, string, BasePlotData?)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Profile unavailable.", nil end
+	if not isPlayerInsidePlot(player, profile.baseData.plotIndex, 5) then
+		return false, "Stand inside your own Sanctum plot to place decorations.", nil
+	end
 
-	if #profile.baseData.placedObjects >= EconomyConfig.MAX_PLACED_OBJECTS_PER_BASE then
-		return false, string.format("Base placement limit reached (Max %d objects). Remove existing objects to place more.", EconomyConfig.MAX_PLACED_OBJECTS_PER_BASE), nil
+	local normalizedRotation = normalizeRotationY(rotationY)
+	if not normalizedRotation then
+		return false, "Invalid object rotation.", nil
 	end
 
 	local item = EconomyConfig.GetItem(itemId)
@@ -1371,16 +1393,18 @@ function BaseService.PlaceObject(
 		return false, "Placement coordinates exceed plot boundaries.", nil
 	end
 
-	if profile.currencies.Cash < item.priceCash then
-		return false, string.format("Insufficient Cash to purchase and place %s (Cost: $%d, You have: $%d).", item.name, item.priceCash, profile.currencies.Cash), nil
-	end
-
 	local plotIndex = profile.baseData.plotIndex or 1
 	local plotCenter = getPlotCenter(plotIndex)
 	local plotFolder = getPlotFolder(plotIndex)
 	if not plotFolder then return false, "Plot workspace container unavailable.", nil end
 
 	return TransactionService.Process(player, idempotencyKey, "PlaceBaseObject:" .. itemId, function()
+		if #profile.baseData.placedObjects >= EconomyConfig.MAX_PLACED_OBJECTS_PER_BASE then
+			return false, string.format("Base placement limit reached (Max %d objects).", EconomyConfig.MAX_PLACED_OBJECTS_PER_BASE), nil
+		end
+		if profile.currencies.Cash < item.priceCash then
+			return false, string.format("Insufficient Cash to purchase and place %s (Cost: $%d, You have: $%d).", item.name, item.priceCash, profile.currencies.Cash), nil
+		end
 		profile.currencies.Cash -= item.priceCash
 
 		local placementId = HttpService:GenerateGUID(false)
@@ -1388,7 +1412,7 @@ function BaseService.PlaceObject(
 			placementId = placementId,
 			itemId = itemId,
 			position = relativePosition,
-			rotationY = rotationY,
+			rotationY = normalizedRotation,
 		}
 
 		table.insert(profile.baseData.placedObjects, newPlaced)
@@ -1410,7 +1434,7 @@ function BaseService.PlaceObject(
 			placedFolder.Parent = plotFolder
 		end
 
-		local worldCF = CFrame.new(plotCenter + relativePosition) * CFrame.Angles(0, math.rad(rotationY), 0)
+		local worldCF = CFrame.new(plotCenter + relativePosition) * CFrame.Angles(0, math.rad(normalizedRotation), 0)
 		spawnPhysicalModel(itemId, worldCF, placedFolder, placementId)
 
 		updateSignpostBillboard(plotIndex, player, profile)
@@ -1427,6 +1451,13 @@ function BaseService.MoveObject(
 ): (boolean, string, BasePlotData?)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Profile unavailable.", nil end
+	if not isPlayerInsidePlot(player, profile.baseData.plotIndex, 5) then
+		return false, "Stand inside your own Sanctum plot to move decorations.", nil
+	end
+	local normalizedRotation = normalizeRotationY(newRotationY)
+	if not normalizedRotation then
+		return false, "Invalid object rotation.", nil
+	end
 
 	if not BaseService.ValidatePlacement(newRelativePosition) then
 		return false, "New position exceeds plot boundaries.", nil
@@ -1445,7 +1476,7 @@ function BaseService.MoveObject(
 	end
 
 	targetPlaced.position = newRelativePosition
-	targetPlaced.rotationY = newRotationY
+	targetPlaced.rotationY = normalizedRotation
 
 	local plotIndex = profile.baseData.plotIndex or 1
 	local plotCenter = getPlotCenter(plotIndex)
@@ -1455,7 +1486,7 @@ function BaseService.MoveObject(
 		if placedFolder then
 			for _, child in ipairs(placedFolder:GetChildren()) do
 				if child:GetAttribute("PlacementId") == placementId and child:IsA("Model") then
-					local newCF = CFrame.new(plotCenter + newRelativePosition) * CFrame.Angles(0, math.rad(newRotationY), 0)
+					local newCF = CFrame.new(plotCenter + newRelativePosition) * CFrame.Angles(0, math.rad(normalizedRotation), 0)
 					if child.PrimaryPart then
 						child:SetPrimaryPartCFrame(newCF)
 					else
@@ -1483,6 +1514,9 @@ function BaseService.RemoveObject(
 ): (boolean, string, BasePlotData?)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Profile unavailable.", nil end
+	if not isPlayerInsidePlot(player, profile.baseData.plotIndex, 5) then
+		return false, "Stand inside your own Sanctum plot to remove decorations.", nil
+	end
 
 	local targetIdx: number? = nil
 	local targetPlaced: BasePlacedObject? = nil
@@ -1548,11 +1582,16 @@ function BaseService.UpgradeBase(player: Player, idempotencyKey: string?): (bool
 	local nextTier = currentTier + 1
 	local cost = if nextTier == 2 then EconomyConfig.BASE_UPGRADE_TIER_2_COST else EconomyConfig.BASE_UPGRADE_TIER_3_COST
 
-	if profile.currencies.Cash < cost then
-		return false, string.format("Insufficient Cash for Tier %d upgrade (Cost: %d, You have: %d).", nextTier, cost, profile.currencies.Cash), nil
-	end
-
 	return TransactionService.Process(player, idempotencyKey, "UpgradeBasePlot_Tier" .. tostring(nextTier), function()
+		if profile.baseData.tier >= 3 then
+			return false, "Your Sanctum is already at Master Tier.", nil
+		end
+		if profile.baseData.tier + 1 ~= nextTier then
+			return false, "Sanctum tier changed; retry the upgrade.", nil
+		end
+		if profile.currencies.Cash < cost then
+			return false, string.format("Insufficient Cash for Tier %d upgrade (Cost: %d, You have: %d).", nextTier, cost, profile.currencies.Cash), nil
+		end
 		profile.currencies.Cash -= cost
 		profile.baseData.tier = nextTier
 
@@ -1586,20 +1625,21 @@ function BaseService.UnlockZone(player: Player, zoneId: string): (boolean, strin
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Profile unavailable." end
 
-	if profile.unlockedZones[zoneId] then
-		return false, "Zone is already unlocked."
-	end
+	return TransactionService.Process(player, nil, "UnlockZone:" .. zoneId, function()
+		if profile.unlockedZones[zoneId] then
+			return false, "Zone is already unlocked.", nil
+		end
+		if profile.currencies.Cash < cost then
+			return false, string.format("Insufficient Cash to unlock %s (Cost: $%d, You have: $%d).", zoneId, cost, profile.currencies.Cash), nil
+		end
 
-	if profile.currencies.Cash < cost then
-		return false, string.format("Insufficient Cash to unlock %s (Cost: $%d, You have: $%d).", zoneId, cost, profile.currencies.Cash)
-	end
+		profile.currencies.Cash -= cost
+		profile.unlockedZones[zoneId] = true
+		profile.unlockedRegions[zoneId] = true
+		EconomyService.SyncProfileToClient(player)
 
-	profile.currencies.Cash -= cost
-	profile.unlockedZones[zoneId] = true
-	profile.unlockedRegions[zoneId] = true
-	EconomyService.SyncProfileToClient(player)
-
-	return true, string.format("Successfully unlocked %s! Venture forth to uncover its secrets.", zoneId)
+		return true, string.format("Successfully unlocked %s! Venture forth to uncover its secrets.", zoneId), nil
+	end)
 end
 
 function BaseService.Rebirth(player: Player): (boolean, string)
@@ -1683,7 +1723,7 @@ function BaseService.Init()
 
 	local moveFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.RequestMoveBaseObject)
 	moveFn.OnServerInvoke = function(player: Player, placementId: any, newPos: any, newRotY: any)
-		if type(placementId) ~= "string" or typeof(newPos) ~= "Vector3" or type(newRotY) ~= "number" then
+		if type(placementId) ~= "string" or typeof(newPos) ~= "Vector3" or type(newRotY) ~= "number" or not isFiniteNumber(newRotY) then
 			return { success = false, message = "Malformed move parameters." }
 		end
 		local ok, msg, plotData = BaseService.MoveObject(player, placementId, newPos, newRotY)
@@ -1716,7 +1756,7 @@ function BaseService.Init()
 
 	local placeFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.RequestPlaceBaseObject)
 	placeFn.OnServerInvoke = function(player: Player, itemId: any, pos: any, rotY: any, key: any)
-		if type(itemId) ~= "string" or typeof(pos) ~= "Vector3" or type(rotY) ~= "number" then
+		if type(itemId) ~= "string" or typeof(pos) ~= "Vector3" or type(rotY) ~= "number" or not isFiniteNumber(rotY) then
 			return { success = false, message = "Malformed placement parameters." }
 		end
 		local ok, msg, plotData = BaseService.PlaceObject(
