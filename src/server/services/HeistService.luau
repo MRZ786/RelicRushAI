@@ -17,6 +17,7 @@ local RemoteRegistry = require(game:GetService("ReplicatedStorage"):WaitForChild
 local ProfileService = require(script.Parent.ProfileService)
 local InventoryService = require(script.Parent.InventoryService)
 local EconomyService = require(script.Parent.EconomyService)
+local InteractionService = require(script.Parent.InteractionService)
 
 type HeistSessionState = CommonTypes.HeistSessionState
 
@@ -102,6 +103,7 @@ function HeistService.StartHeist(player: Player, heistId: string, chosenTool: st
 	}
 
 	activeSessions[player.UserId] = session
+	InteractionService.RecordTutorialMilestone(player, 9, false)
 
 	setChaliceModelVisible(true)
 
