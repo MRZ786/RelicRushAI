@@ -4,8 +4,7 @@
 -- Keep special points of interest explicit; never translate an entire region folder
 -- because some regions contain distant gateways, arenas, bridges, or dungeons.
 
-local WorldCoordinates = {
-	RegionSpawns = {
+local RegionSpawns: { [string]: Vector3 } = {
 		ForgottenMarket = Vector3.new(0, 12, 52),
 		EmpireDistrict = Vector3.new(0, 12, -3000),
 		WhisperingWilds = Vector3.new(-3000, 12, 0),
@@ -15,7 +14,10 @@ local WorldCoordinates = {
 		SunkenVault = Vector3.new(0, 14, 3000),
 		AshenDomain = Vector3.new(0, 12, -3000),
 		CelestialRift = Vector3.new(3200, 252, 0),
-	},
+}
+
+local WorldCoordinates = {
+	RegionSpawns = RegionSpawns,
 
 	ForgottenWilds = {
 		Center = Vector3.new(-5000, 10, 0),
