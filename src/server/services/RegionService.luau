@@ -10,22 +10,12 @@ local NetworkUtil = require(game:GetService("ReplicatedStorage"):WaitForChild("R
 local RemoteRegistry = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("network"):WaitForChild("RemoteRegistry"))
 local ProfileService = require(script.Parent.ProfileService)
 local EconomyService = require(script.Parent.EconomyService)
+local WorldCoordinates = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("WorldCoordinates"))
 
 export type RegionId = CommonTypes.RegionId
 
 local RegionService = {}
 
-local REGION_SPAWNS: { [string]: Vector3 } = {
-	["ForgottenMarket"] = Vector3.new(0, 12, 52),
-	["EmpireDistrict"] = Vector3.new(0, 12, -3000),
-	["WhisperingWilds"] = Vector3.new(-3000, 12, 0),
-	["ObsidianVaults"] = Vector3.new(0, 14, 3000),
-	["HollowRealm"] = Vector3.new(3200, 252, 0),
-	["ForgottenWilds"] = Vector3.new(-3000, 12, 0),
-	["SunkenVault"] = Vector3.new(0, 14, 3000),
-	["AshenDomain"] = Vector3.new(0, 12, -3000),
-	["CelestialRift"] = Vector3.new(3200, 252, 0),
-}
 
 function RegionService.CanAccessRegion(player: Player, regionId: string): (boolean, string)
 	local profile = ProfileService.GetProfile(player)
@@ -99,16 +89,23 @@ function RegionService.TravelToRegion(player: Player, targetRegion: string): (bo
 		return false, reason
 	end
 
-	local spawnPos = REGION_SPAWNS[targetRegion]
+	local spawnPos = WorldCoordinates.RegionSpawns[targetRegion]
 	if not spawnPos then
 		return false, "Invalid spawn position for region: " .. tostring(targetRegion)
 	end
 
-	-- Teleport Player Safely
-	if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
-		local hrp = player.Character.HumanoidRootPart :: BasePart
-		hrp.CFrame = CFrame.new(spawnPos)
+	-- Do not report successful travel when the character/root is unavailable.
+	local character = player.Character
+	if not character then
+		return false, "Character unavailable. Please try travelling again."
 	end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then
+		return false, "Character root unavailable. Please try travelling again."
+	end
+
+	-- Teleport Player Safely
+	(root :: BasePart).CFrame = CFrame.new(spawnPos)
 
 	local profile = ProfileService.GetProfile(player)
 	if profile then
