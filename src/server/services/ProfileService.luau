@@ -167,18 +167,23 @@ local function releaseSessionLock(userId: number, sessionToken: string): boolean
 		return false
 	end
 
+	local now = os.time()
 	local success, result = pcall(function()
 		return store:UpdateAsync(getSessionLockKey(userId), function(current)
 			if type(current) ~= "table" or current.token ~= sessionToken then
 				return nil
 			end
-			return nil
+
+			-- Returning nil from UpdateAsync cancels the write; persist an expired lease instead.
+			return {
+				token = "",
+				jobId = "",
+				expiresAt = now,
+			}
 		end)
 	end)
 
-	-- UpdateAsync returns nil both when the callback cancels and when it deletes the value.
-	-- A successful request is sufficient: the callback only deletes a matching owner token.
-	return success
+	return success and type(result) == "table" and result.token == "" and result.expiresAt == now
 end
 
 local function createDefaultProfile(userId: number): PlayerProfile
