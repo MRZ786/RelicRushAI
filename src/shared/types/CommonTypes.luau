@@ -60,6 +60,9 @@ export type BasePlotData = {
 	uncollectedTributeShards: number,        -- Accumulated uncollected coffer shards
 	lastIncomeTick: number,                  -- Timestamp of last passive income calculation
 	defenseRating: number,                   -- Total defense strength calculated from tier and wards
+	plotAssigned: boolean,
+	hasCollectedTribute: boolean,
+	hasPlacedDefense: boolean,
 }
 
 export type PlayerCurrencies = {
