@@ -33,7 +33,14 @@ end
 
 local function fireQuestProgress(player: Player, profile: CommonTypes.PlayerProfile)
 	local evt = NetworkUtil.GetEvent(RemoteRegistry.Events.QuestProgressUpdated)
-	NetworkUtil.FireClient(evt, player, profile.completedQuests, profile.claimedQuests)
+	NetworkUtil.FireClient(
+		evt,
+		player,
+		profile.completedQuests,
+		profile.claimedQuests,
+		profile.dailyRelicNodesHarvested,
+		profile.dailyQuestDay
+	)
 end
 
 function QuestService.EvaluateQuests(player: Player, eventChanged: boolean?): boolean
