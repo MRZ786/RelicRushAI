@@ -418,31 +418,45 @@ function DungeonCombatService.ClaimDungeonTreasure(player: Player, dungeonId: st
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Profile unavailable." end
 
-	-- Check cooldown or per-session claim
-	dungeon.bossDefeated[uId] = false -- Reset for repeat runs
-
-	if dungeonId == "Dungeon_Wilds_Crypt" then
-		EconomyService.AddCash(player, 150)
-		EconomyService.AddShards(player, 40)
-		InventoryService.AddRelic(player, "relic_shadow_talisman")
-		return true, "Ancient Druid Sarcophagus unlocked! Awarded $150 Cash, 40 Shards, and Shadow Talisman!"
-
-	elseif dungeonId == "Dungeon_Ashen_Catacombs" then
-		EconomyService.AddCash(player, 220)
-		EconomyService.AddShards(player, 65)
-		InventoryService.AddRelic(player, "relic_merchants_eye")
-		return true, "Imperial Praetor Sarcophagus opened! Awarded $220 Cash, 65 Shards, and Merchant's Eye!"
-
-	elseif dungeonId == "Dungeon_Hollow_Sanctum" then
-		EconomyService.AddCash(player, 350)
-		EconomyService.AddShards(player, 120)
-		InventoryService.AddRelic(player, "relic_hollow_crown")
-		return true, "🌌 Reliquary of the Void opened! Awarded $350 Cash, 120 Shards, and The Hollow Crown!"
+	local rewardByDungeon = {
+		Dungeon_Wilds_Crypt = {
+			relicId = "relic_shadow_talisman",
+			cash = 150,
+			shards = 40,
+			message = "Ancient Druid Sarcophagus unlocked! Awarded $150 Cash, 40 Shards, and Shadow Talisman!",
+		},
+		Dungeon_Ashen_Catacombs = {
+			relicId = "relic_merchants_eye",
+			cash = 220,
+			shards = 65,
+			message = "Imperial Praetor Sarcophagus opened! Awarded $220 Cash, 65 Shards, and Merchant's Eye!",
+		},
+		Dungeon_Hollow_Sanctum = {
+			relicId = "relic_hollow_crown",
+			cash = 350,
+			shards = 120,
+			message = "🌌 Reliquary of the Void opened! Awarded $350 Cash, 120 Shards, and The Hollow Crown!",
+		},
+	}
+	local reward = rewardByDungeon[dungeonId]
+	if not reward then
+		return false, "Invalid vault claim."
 	end
 
-	return false, "Invalid vault claim."
-end
+	-- Add the unique relic first. If inventory is full, retain the defeated
+	-- guardian claim flag and award no currency so the player can retry later.
+	local relicAdded, relicMessage = InventoryService.AddRelic(player, reward.relicId)
+	if not relicAdded then
+		return false, "Make room in your relic inventory before claiming this vault. " .. relicMessage
+	end
 
+	dungeon.bossDefeated[uId] = false
+	EconomyService.AddCash(player, reward.cash)
+	EconomyService.AddShards(player, reward.shards)
+	EconomyService.SyncProfileToClient(player)
+
+	return true, reward.message
+end
 -- =============================================================================
 -- INITIALIZATION & HEARTBEAT LOOP
 -- =============================================================================
