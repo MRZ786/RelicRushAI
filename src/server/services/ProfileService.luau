@@ -78,12 +78,19 @@ local function makeProfileEnvelope(profile: PlayerProfile, token: string, now: n
 end
 
 local function initDataStore()
-	if RunService:IsStudio() then
+	local liveStudioDataStoreEnabled = RunService:IsStudio()
+		and game:GetAttribute("RelicRushEnableStudioDataStore") == true
+
+	if RunService:IsStudio() and not liveStudioDataStoreEnabled then
 		isMockMode = true
 		dataStore = nil
 		dataStoreError = nil
 		print("[ProfileService] Studio QA isolation enabled; using an in-memory store.")
 		return
+	end
+
+	if liveStudioDataStoreEnabled then
+		print("[ProfileService] Explicit Studio live-DataStore test mode enabled.")
 	end
 
 	local success, result = pcall(function()
@@ -462,7 +469,10 @@ end
 function ProfileService.LoadProfile(player: Player): PlayerProfile
 	local userId = player.UserId
 	if isMockMode then
-		-- Synthetic Studio QA players intentionally use isolated, repeatable loads.
+		-- Repeated test access to the same synthetic player reuses its local profile.
+		if activeProfiles[userId] then
+			return activeProfiles[userId]
+		end
 		return loadProfileInternal(player)
 	end
 
