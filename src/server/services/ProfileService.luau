@@ -28,6 +28,7 @@ local activeProfiles: { [number]: PlayerProfile } = {}
 local activeSessions: { [number]: string } = {}
 local activePlayerRefs: { [number]: Player } = {}
 local loadingProfiles: { [number]: boolean } = {}
+local invalidSessions: { [number]: boolean } = {}
 local isMockMode = false
 
 -- Fallback in-memory store for Studio sessions where DataStore API is disabled
@@ -303,12 +304,18 @@ function ProfileService.IsMockMode(): boolean
 end
 
 function ProfileService.GetProfile(player: Player): PlayerProfile?
+	if invalidSessions[player.UserId] then
+		return nil
+	end
 	return activeProfiles[player.UserId]
 end
 
 function ProfileService.WaitForProfile(player: Player, timeoutSeconds: number?): PlayerProfile?
 	local deadline = os.clock() + (timeoutSeconds or 30)
 	repeat
+		if invalidSessions[player.UserId] then
+			return nil
+		end
 		local profile = activeProfiles[player.UserId]
 		if profile then
 			return profile
@@ -319,6 +326,9 @@ function ProfileService.WaitForProfile(player: Player, timeoutSeconds: number?):
 		task.wait(0.1)
 	until os.clock() >= deadline
 
+	if invalidSessions[player.UserId] then
+		return nil
+	end
 	return activeProfiles[player.UserId]
 end
 
@@ -550,6 +560,7 @@ local function finalizeUnload(userId: number, sessionToken: string)
 	activeProfiles[userId] = nil
 	activeSessions[userId] = nil
 	activePlayerRefs[userId] = nil
+	invalidSessions[userId] = nil
 end
 
 function ProfileService.SaveProfile(player: Player): boolean
@@ -579,6 +590,7 @@ function ProfileService.SaveProfile(player: Player): boolean
 	local attempts = 0
 	local savedRecord: any = nil
 	local lastError: any = nil
+	local ownershipLost = false
 	while attempts < 3 and not savedRecord do
 		attempts += 1
 		local ok, result = pcall(function()
@@ -597,6 +609,7 @@ function ProfileService.SaveProfile(player: Player): boolean
 		if ok then
 			savedRecord = result
 			if not savedRecord then
+				ownershipLost = true
 				lastError = "Session ownership was lost; save was cancelled."
 			end
 		else
@@ -611,6 +624,16 @@ function ProfileService.SaveProfile(player: Player): boolean
 	if not savedRecord or savedRecord._sessionToken ~= sessionToken then
 		profile.lastSavedTimestamp = previousTimestamp
 		warn(string.format("[ProfileService] Save refused/failed for %s after %d attempts: %s", player.Name, attempts, tostring(lastError)))
+
+		if ownershipLost then
+			-- This server no longer owns the persistent record. Stop returning
+			-- the stale in-memory profile to gameplay services and remove the
+			-- player from the server before they can accumulate unsaved changes.
+			invalidSessions[userId] = true
+			if player.Parent then
+				player:Kick("Your Relic Rush data session is no longer active. Please rejoin to safely reload your progress.")
+			end
+		end
 		return false
 	end
 
@@ -620,6 +643,14 @@ end
 function ProfileService.UnloadProfile(player: Player)
 	local userId = player.UserId
 	local sessionToken = activeSessions[userId]
+	if invalidSessions[userId] then
+		activeProfiles[userId] = nil
+		activeSessions[userId] = nil
+		activePlayerRefs[userId] = nil
+		loadingProfiles[userId] = nil
+		invalidSessions[userId] = nil
+		return
+	end
 	if not sessionToken then
 		activeProfiles[userId] = nil
 		activePlayerRefs[userId] = nil
