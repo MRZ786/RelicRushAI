@@ -17,6 +17,7 @@ local ProfileService = require(script.Parent.ProfileService)
 local EconomyService = require(script.Parent.EconomyService)
 local InventoryService = require(script.Parent.InventoryService)
 local RegionService = require(script.Parent.RegionService)
+local QuestService = require(script.Parent.QuestService)
 local RelicMeshBuilder = require(script.Parent.Parent.world.RelicMeshBuilder)
 
 type WorldZoneId = CommonTypes.WorldZoneId
@@ -414,6 +415,9 @@ function ExplorationService.HarvestRelicNode(player: Player, nodeId: string): (b
 			"Success"
 		)
 	end
+
+	-- Record the authoritative excavation event for progression and daily quests.
+	QuestService.RecordEvent(player, "node_harvested")
 
 	-- Deplete node and set cooldown (75 seconds)
 	local cooldownDuration = 75
