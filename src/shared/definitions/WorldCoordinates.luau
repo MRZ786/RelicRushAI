@@ -109,6 +109,22 @@ local WorldCoordinates = {
 			},
 		},
 	},
+
+	HollowRealm = {
+		Arrival = Vector3.new(3200, 250, 0),
+		ReturnPortal = Vector3.new(3200, 258, 10),
+		MidIslandCenter = Vector3.new(3200, 253, -200),
+		MidIslandCache = Vector3.new(3200, 257.5, -200),
+		ApexIslandCenter = Vector3.new(3200, 265, -270),
+		LoreStele = Vector3.new(3200, 269, -256),
+		RelicNodes = {
+			Vector3.new(3200, 253.5, -7),
+			Vector3.new(3191, 256.5, -208),
+			Vector3.new(3209, 256.5, -192),
+			Vector3.new(3187, 269.5, -270),
+			Vector3.new(3213, 269.5, -270),
+		},
+	},
 }
 
 return WorldCoordinates
