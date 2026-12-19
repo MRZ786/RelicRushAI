@@ -52,6 +52,9 @@ function QuestController.Open(profile: PlayerProfile?)
 		return
 	end
 
+	local tutFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.CompleteTutorialStep)
+	tutFn:InvokeServer(8)
+
 	local theme = UIComponents.Theme
 	local dimmer, content = UIComponents.CreateModal("📜 QUEST JOURNAL & OBJECTIVES", UDim2.new(0, 680, 0, 540), function()
 		activeDimmer = nil
