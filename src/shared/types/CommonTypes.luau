@@ -131,6 +131,7 @@ export type PlayerProfile = {
 	unlockedZones: { [string]: boolean },    -- Permanent zone access: ForgottenWilds, SunkenVault, AshenDomain, CelestialRift
 	rebirthData: RebirthData,               -- Optional rebirth progression
 	tutorialStep: number,
+	tutorialMilestones: { [string]: boolean },
 	completedTutorial: boolean,
 	baseVaultStorage: { RelicInstance },
 	showcaseRelicId: string?,
