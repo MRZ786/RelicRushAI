@@ -531,17 +531,35 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		gammaExtractOk == true and travProfile.completedQuests["quest_vault_catacombs"] == true,
 		"Extraction Gamma failed or did not award Catacombs quest progress")
 
-	-- Check 31: Settlement Inhabitant NPC Services (Valeria, Ignis, Torvald)
+	-- Check 31: Server-authoritative settlement and regional NPC rewards.
 	local travelerAtValeria = setMockAtWorldObject(testTraveler, "NPC_AntiquarianValeria")
 	local valeriaOk, _, valeriaData = InteractionService.InteractNPC(testTraveler, "Valeria")
 	local travelerAtTorvald = setMockAtWorldObject(testTraveler, "NPC_TorvaldBlacksmith")
 	local torvaldOk, _, torvaldData = InteractionService.InteractNPC(testTraveler, "Torvald")
+	local travelerAtAurelius = setMockAtWorldObject(testTraveler, "NPC_TribuneAurelius")
+	local aureliusOk, _, aureliusData = InteractionService.InteractNPC(testTraveler, "Aurelius")
+	local travelerAtSylva = setMockAtWorldObject(testTraveler, "NPC_KeeperSylva")
+	local sylvaOk, _, sylvaData = InteractionService.InteractNPC(testTraveler, "Sylva")
+	local travelerAtVoidEcho = setMockAtWorldObject(testTraveler, "NPC_VoidEcho")
+	local voidEchoOk, _, voidEchoData = InteractionService.InteractNPC(testTraveler, "VoidEcho")
 
-	assertTest("Check 31: Settlement Inhabitant Services (Valeria Appraisal, Torvald Forging)",
-		travelerAtValeria and travelerAtTorvald
+	assertTest("Check 31: Settlement and Regional NPC First-Visit Rewards",
+		travelerAtValeria and travelerAtTorvald and travelerAtAurelius and travelerAtSylva and travelerAtVoidEcho
 		and valeriaOk == true and valeriaData ~= nil and valeriaData.shards == 15
-		and torvaldOk == true and torvaldData ~= nil and torvaldData.cash == 25,
-		"Valeria or Torvald interaction service failed")
+		and torvaldOk == true and torvaldData ~= nil and torvaldData.cash == 25
+		and aureliusOk == true and aureliusData ~= nil and aureliusData.cash == 50 and aureliusData.shards == 25
+		and sylvaOk == true and sylvaData ~= nil and sylvaData.cash == 30 and sylvaData.shards == 40
+		and voidEchoOk == true and voidEchoData ~= nil and voidEchoData.cash == 100 and voidEchoData.shards == 100,
+		"One or more NPC reward interactions failed server proximity validation or first-visit rewards")
+
+	-- Ignis is a paid interaction: verify proximity and exact shard debit.
+	local travelerAtIgnis = setMockAtWorldObject(testTraveler, "NPC_AlchemistIgnis")
+	local ignisShardsBefore = travProfile.currencies.RelicShards
+	local ignisOk, _, ignisData = InteractionService.InteractNPC(testTraveler, "Ignis")
+	assertTest("Check 31b: Alchemist Ignis Proximity and 10-Shard Purchase",
+		travelerAtIgnis and ignisOk == true and ignisData ~= nil and ignisData.brewed == true
+		and travProfile.currencies.RelicShards == ignisShardsBefore - 10,
+		"Ignis did not validate proximity or deduct the correct cost")
 
 	-- Check 32: Extended Regional Quest Progression & Rewards
 	QuestService.EvaluateQuests(testTraveler)
@@ -682,26 +700,26 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		"Base storage vault deposit or withdrawal failed")
 
 	-- Check 42: Shrine of Shifting Sands - Hourglass Altar Recovery
-	testTraveler.Character.HumanoidRootPart.Position = Vector3.new(-280, 4, -220)
+	local atHourglassAltar = setMockAtWorldObject(testTraveler, "HourglassAltar")
 	local hourAltarOk, _ = ExplorationService.CommuneHourglassAltar(testTraveler)
 	local hasHourglassNow = travProfile.discoveredRelics["relic_ancient_hourglass"] == true
 	assertTest("Check 42: Shrine of Shifting Sands Hourglass Altar Communion",
-		hourAltarOk == true and hasHourglassNow,
+		atHourglassAltar and hourAltarOk == true and hasHourglassNow,
 		"Hourglass Altar communion failed to grant relic or register discovery")
 
 	-- Check 43: Hollow Realm Crown Spire Apex - Hollow Crown Divine Communion
-	testTraveler.Character.HumanoidRootPart.Position = Vector3.new(280, 115, -270)
+	local atHollowAltar = setMockAtWorldObject(testTraveler, "AltarCore")
 	local crownAltarOk, _ = ExplorationService.CommuneHollowAltar(testTraveler)
 	local hasCrownNow = travProfile.discoveredRelics["relic_hollow_crown"] == true
 	assertTest("Check 43: Hollow Crown Altar Divine Mastery Communion",
-		crownAltarOk == true and hasCrownNow,
+		atHollowAltar and crownAltarOk == true and hasCrownNow,
 		"Hollow Crown altar communion failed to grant divine relic")
 
 	-- Check 44: Imperial Crypt Plinth Exploration Salvage
-	testTraveler.Character.HumanoidRootPart.Position = Vector3.new(-65, -3.5, -220)
+	local atCryptPlinth = setMockAtWorldObject(testTraveler, "CryptRelicPlinth")
 	local cryptLootOk, _ = ExplorationService.LootCryptPlinth(testTraveler)
 	assertTest("Check 44: Imperial Crypt Plinth Salvage",
-		cryptLootOk == true,
+		atCryptPlinth and cryptLootOk == true,
 		"Imperial crypt plinth loot failed")
 	end
 
