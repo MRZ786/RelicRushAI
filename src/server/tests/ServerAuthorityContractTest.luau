@@ -14,6 +14,7 @@ local BaseService = require(script.Parent.Parent.services.BaseService)
 local ExplorationService = require(script.Parent.Parent.services.ExplorationService)
 local DungeonCombatService = require(script.Parent.Parent.services.DungeonCombatService)
 local InventoryService = require(script.Parent.Parent.services.InventoryService)
+local EconomyService = require(script.Parent.Parent.services.EconomyService)
 
 type TestReport = {
 	passed: number,
@@ -143,6 +144,22 @@ function ServerAuthorityContractTest.Run(): TestReport
 	local showcaseOk = InventoryService.SetShowcaseRelic(remoteOnlyPlayer, "qa_remote_relic")
 	check("Showcase changes reject callers without an owned profile", showcaseOk == false,
 		"A caller without a loaded profile changed the Sanctum display.")
+
+	local decorationPurchaseOk = EconomyService.BuyShopItem(remoteOnlyPlayer, "decor_market_banner", "qa_decoration_purchase")
+	check("Merchant rejects base decorations", decorationPurchaseOk == false,
+		"A merchant purchase inserted an unplaced decoration into the profile.")
+
+	local consumablePurchaseOk = EconomyService.BuyShopItem(remoteOnlyPlayer, "consumable_health_elixir", "qa_unimplemented_consumable")
+	check("Merchant rejects unsupported consumables", consumablePurchaseOk == false,
+		"An unsupported consumable was charged without a usable effect.")
+
+	local toolPurchaseOk = EconomyService.BuyShopItem(remoteOnlyPlayer, "tool_smoke_capsule", "qa_smoke_purchase")
+	check("Smoke Capsule purchase fails closed without a profile", toolPurchaseOk == false,
+		"A tool purchase succeeded without an authoritative player profile.")
+
+	local toolUseOk = HeistService.UseHeistTool(remoteOnlyPlayer)
+	check("Heist gadget use rejects callers without an active session", toolUseOk == false,
+		"A caller deployed a gadget without an active heist session.")
 
 	local themeOk = BaseService.SetBaseTheme(remoteOnlyPlayer, "GothicFortress")
 	check("Base theme changes reject callers without an owned profile", themeOk == false,
