@@ -739,11 +739,7 @@ end
 function BaseService.ExtractRaid(infiltrator: Player): (boolean, string)
 	local session = activeRaids[infiltrator.UserId]
 	if not session then
-		if infiltrator.Character and infiltrator.Character:FindFirstChild("HumanoidRootPart") then
-			local hrp = infiltrator.Character.HumanoidRootPart :: BasePart
-			hrp.CFrame = CFrame.new(Vector3.new(0, 4, 0))
-		end
-		return true, "Returned safely to Forgotten Market."
+		return false, "No active raid session to extract from."
 	end
 
 	-- After taking tribute, the raider must reach the same perimeter ring
