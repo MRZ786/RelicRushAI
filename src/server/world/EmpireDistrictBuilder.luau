@@ -6,6 +6,7 @@
 
 local Workspace = game:GetService("Workspace")
 local EnvironmentProps = require(script.Parent.EnvironmentProps)
+local WorldCoordinates = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("WorldCoordinates"))
 
 local EmpireDistrictBuilder = {}
 
@@ -86,7 +87,8 @@ function EmpireDistrictBuilder.Build(worldFolder: Folder): Folder
 	createPart(empireFolder, "GatePortcullis", Vector3.new(26, 18, 1.4), CFrame.new(0, 10, gateZ), Color3.fromRGB(35, 38, 42), Enum.Material.Metal, true, false)
 
 	-- Return Travel Gate Marker (Entrance from Northern Imperial Highway at Z = -3000)
-	local returnGate = createPart(empireFolder, "ReturnPad_Market", Vector3.new(14, 0.6, 8), CFrame.new(0, 12.3, -2985), Color3.fromRGB(220, 180, 50), Enum.Material.Neon, true, false)
+	local ashenCoordinates = WorldCoordinates.AshenDomain
+	local returnGate = createPart(empireFolder, "ReturnPad_Market", Vector3.new(14, 0.6, 8), CFrame.new(ashenCoordinates.ReturnPortal), Color3.fromRGB(220, 180, 50), Enum.Material.Neon, true, false)
 	local retPrompt = Instance.new("ProximityPrompt")
 	retPrompt.Name = "Prompt_ReturnMarket_Empire"
 	retPrompt.ObjectText = "Forgotten Market Portal"
@@ -444,6 +446,51 @@ function EmpireDistrictBuilder.Build(worldFolder: Folder): Folder
 		CFrame.new(46, 1.2, -260) * CFrame.Angles(0, math.rad(-15), 0),
 		28.0
 	)
+
+
+	-- Move the self-contained local city cluster into its documented world region.
+	-- Keep the return platform at its world-space arrival edge; the PvP arena and
+	-- catacombs are created below at their own explicit global points of interest.
+	local cityOffset = ashenCoordinates.Center - districtCenter
+	for _, cityChild in ipairs(empireFolder:GetChildren()) do
+		if cityChild ~= returnGate then
+			if cityChild:IsA("Model") then
+				cityChild:PivotTo(CFrame.new(cityOffset) * cityChild:GetPivot())
+			elseif cityChild:IsA("BasePart") then
+				cityChild.CFrame = CFrame.new(cityOffset) * cityChild.CFrame
+			else
+				for _, descendant in ipairs(cityChild:GetDescendants()) do
+					if descendant:IsA("BasePart") then
+						descendant.CFrame = CFrame.new(cityOffset) * descendant.CFrame
+					end
+				end
+			end
+		end
+	end
+
+	-- Northern Imperial Highway: align its upper end with the arrival platform
+	-- and its lower end with the relocated triumphal gate.
+	local highwayFrame = CFrame.new(ashenCoordinates.HighwayCenter)
+		* CFrame.Angles(ashenCoordinates.HighwayAngle, 0, 0)
+	createPart(
+		empireFolder,
+		"NorthernImperialHighway",
+		ashenCoordinates.HighwaySize,
+		highwayFrame,
+		Color3.fromRGB(56, 52, 50),
+		Enum.Material.Basalt
+	)
+	for _, side in ipairs({ -1, 1 }) do
+		createPart(
+			empireFolder,
+			if side < 0 then "ImperialHighwayCurbWest" else "ImperialHighwayCurbEast",
+			Vector3.new(1.5, 2, ashenCoordinates.HighwaySize.Z),
+			CFrame.new(ashenCoordinates.HighwayCenter + Vector3.new(side * 14.75, 0.5, 0))
+				* CFrame.Angles(ashenCoordinates.HighwayAngle, 0, 0),
+			Color3.fromRGB(86, 80, 74),
+			Enum.Material.Slate
+		)
+	end
 
 	----------------------------------------------------------------------
 	-- 12. CONTESTED PVP ZONE: THE SCORCHED CRUCIBLE
