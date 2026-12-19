@@ -578,6 +578,7 @@ function ExplorationService.LootRegionalCache(player: Player, cacheId: string): 
 	profile.currencies.RelicShards += cacheData.shards
 	profile.discoveredCaches[cacheId] = true
 	EconomyService.SyncProfileToClient(player)
+	QuestService.EvaluateQuests(player)
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
 	NetworkUtil.FireClient(notif, player, "Treasure Secured!", string.format("Looted %s: +%d Cash, +%d Relic Shards!", cacheData.name, rewardCash, cacheData.shards), "Success")
