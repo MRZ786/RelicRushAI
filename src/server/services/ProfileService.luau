@@ -29,6 +29,7 @@ local ProfileService = {}
 local activeProfiles: { [number]: PlayerProfile } = {}
 local activeSessions: { [number]: string } = {}
 local loadingProfiles: { [number]: boolean } = {}
+local savingProfiles: { [number]: boolean } = {}
 local unloadingProfiles: { [number]: boolean } = {}
 local isMockMode = false
 
@@ -684,7 +685,7 @@ function ProfileService.LoadProfile(player: Player): PlayerProfile
 	return result :: PlayerProfile
 end
 
-function ProfileService.SaveProfile(player: Player): boolean
+local function saveProfileInternal(player: Player): boolean
 	local userId = player.UserId
 	local profile = activeProfiles[userId]
 	if not profile then
@@ -724,6 +725,26 @@ function ProfileService.SaveProfile(player: Player): boolean
 		end
 		return true
 	end
+end
+
+function ProfileService.SaveProfile(player: Player): boolean
+	local userId = player.UserId
+	while savingProfiles[userId] do
+		if not activeProfiles[userId] then
+			return false
+		end
+		task.wait(0.05)
+	end
+
+	savingProfiles[userId] = true
+	local ok, result = pcall(saveProfileInternal, player)
+	savingProfiles[userId] = nil
+
+	if not ok then
+		warn(string.format("[ProfileService] Unexpected save failure for %s: %s", player.Name, tostring(result)))
+		return false
+	end
+	return result == true
 end
 
 function ProfileService.UnloadProfile(player: Player)
