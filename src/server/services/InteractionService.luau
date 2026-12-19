@@ -249,11 +249,7 @@ local function getVerifiedTutorialStep(profile: CommonTypes.PlayerProfile): numb
 	end
 
 	maxStep = 3
-	local discoveredCount = 0
-	for _ in pairs(profile.discoveredRelics) do
-		discoveredCount += 1
-	end
-	if #profile.inventory < 2 and discoveredCount < 2 and not profile.discoveredCaches.cache_wilds_offering then
+	if not profile.hasHarvestedWildsNode and not profile.discoveredCaches.cache_wilds_offering then
 		return maxStep
 	end
 
