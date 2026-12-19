@@ -389,12 +389,29 @@ function InventoryService.SetShowcaseRelic(player: Player, instanceId: string?):
 		return false, "Player profile unavailable."
 	end
 
+	if instanceId ~= nil then
+		if type(instanceId) ~= "string" then
+			return false, "Invalid showcase relic identifier."
+		end
+
+		local ownedInInventory = false
+		for _, relic in ipairs(profile.inventory) do
+			if relic.instanceId == instanceId then
+				ownedInInventory = true
+				break
+			end
+		end
+		if not ownedInInventory then
+			return false, "You can only showcase a relic currently in your inventory."
+		end
+	end
+
 	profile.showcaseRelicId = instanceId
 
 	local updateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.ProfileUpdated)
 	NetworkUtil.FireClient(updateEvent, player, profile)
 
-	return true, "Showcase relic updated."
+	return true, if instanceId then "Showcase relic updated." else "Showcase cleared."
 end
 
 function InventoryService.IsMilestoneCompleted(profile: CommonTypes.PlayerProfile, milestoneId: string): boolean
