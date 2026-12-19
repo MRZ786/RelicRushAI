@@ -236,34 +236,99 @@ function InteractionService.InteractNPC(player: Player, npcName: string): (boole
 	return false, "Unknown NPC: " .. tostring(npcName), nil
 end
 
-function InteractionService.CompleteTutorialStep(player: Player, stepNumber: number): (boolean, string)
+local function getVerifiedTutorialStep(profile: CommonTypes.PlayerProfile): number
+	-- Each tutorial milestone is derived from state written by authoritative
+	-- server services. A client can request a step, but cannot manufacture progress.
+	if not profile.hasSelectedStarter or #profile.inventory < 1 then
+		return 0
+	end
+
+	local maxStep = 2
+	if not profile.unlockedZones.ForgottenWilds then
+		return maxStep
+	end
+
+	maxStep = 3
+	local discoveredCount = 0
+	for _ in pairs(profile.discoveredRelics) do
+		discoveredCount += 1
+	end
+	if #profile.inventory < 2 and discoveredCount < 2 and not profile.discoveredCaches.cache_wilds_offering then
+		return maxStep
+	end
+
+	maxStep = 4
+	if not profile.baseData.plotAssigned then
+		return maxStep
+	end
+
+	maxStep = 5
+	local hasSlottedRelic = false
+	for _, instanceId in pairs(profile.baseData.slottedRelicIds) do
+		if instanceId ~= nil then
+			hasSlottedRelic = true
+			break
+		end
+	end
+	if not hasSlottedRelic then
+		return maxStep
+	end
+
+	maxStep = 6
+	if not profile.baseData.hasCollectedTribute then
+		return maxStep
+	end
+
+	-- Step 8 is a harmless journal-open acknowledgement, only available after
+	-- the player has completed the economic/base milestones through Step 7.
+	maxStep = 8
+	if not profile.baseData.hasPlacedDefense and profile.completedHeistsCount < 1 then
+		return maxStep
+	end
+
+	return 9
+end
+
+function InteractionService.CompleteTutorialStep(player: Player, stepNumber: number): (boolean, string, number)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then
-		return false, "Player profile unavailable."
+		return false, "Player profile unavailable.", 0
 	end
 
 	if profile.completedTutorial then
-		return true, "Tutorial already completed."
+		return true, "Tutorial already completed.", profile.tutorialStep
 	end
 
-	if stepNumber > profile.tutorialStep then
-		profile.tutorialStep = stepNumber
+	if type(stepNumber) ~= "number" or stepNumber % 1 ~= 0 or stepNumber < 1 or stepNumber > 9 then
+		return false, "Invalid tutorial step.", profile.tutorialStep
 	end
 
+	local verifiedStep = getVerifiedTutorialStep(profile)
+	if stepNumber > verifiedStep then
+		return false, string.format(
+			"Complete the current objective first. Verified progress: %d of 9.",
+			verifiedStep
+		), profile.tutorialStep
+	end
+
+	if stepNumber <= profile.tutorialStep then
+		return true, "Tutorial progress already saved.", profile.tutorialStep
+	end
+
+	profile.tutorialStep = stepNumber
 	if profile.tutorialStep >= 9 then
 		profile.completedTutorial = true
 		profile.currencies.Cash += 200
 		profile.currencies.RelicShards += 25
-		EconomyService.SyncProfileToClient(player)
 
 		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
 		NetworkUtil.FireClient(notif, player, "🎓 Tutorial Completed!", "You completed the onboarding journey! Rewarded +$200 Cash & +25 Shards. The open world awaits!", "Success")
-
-		return true, "Tutorial completed! Onboarding bonus awarded."
 	end
 
 	EconomyService.SyncProfileToClient(player)
-	return true, string.format("Tutorial advanced to step %d of 9.", profile.tutorialStep)
+	return true,
+		if profile.completedTutorial then "Tutorial completed! Onboarding bonus awarded." else string.format("Tutorial advanced to step %d of 9.", profile.tutorialStep),
+		profile.tutorialStep
 end
 
 function InteractionService.SkipTutorial(player: Player): (boolean, string)
@@ -311,8 +376,8 @@ function InteractionService.Init()
 		if type(step) ~= "number" then
 			return { success = false, message = "Malformed step number." }
 		end
-		local ok, msg = InteractionService.CompleteTutorialStep(player, step)
-		return { success = ok, message = msg }
+		local ok, msg, savedStep = InteractionService.CompleteTutorialStep(player, step)
+		return { success = ok, message = msg, tutorialStep = savedStep }
 	end
 
 	local skipFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.SkipTutorial)
