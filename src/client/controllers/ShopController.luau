@@ -158,28 +158,89 @@ function ShopController.OpenShop(profile: PlayerProfile)
 		layoutInner.Padding = UDim.new(0, 8)
 		layoutInner.Parent = listScroll
 
-		for itemId, item in pairs(EconomyConfig.ShopCatalog) do
-			local row = UIComponents.CreateRoundedFrame(listScroll, UDim2.new(1, -10, 0, 64), UDim2.new(0, 0, 0, 0), theme.Surface, 6)
+		local intro = UIComponents.CreateLabel(
+			listScroll,
+			"TACTICAL SUPPLIES — Smoke Capsules are consumed when deployed during a heist. Base decorations and defenses are purchased and placed at your Sanctum Workshop.",
+			UDim2.new(1, -16, 0, 42),
+			UDim2.new(0, 8, 0, 0),
+			11,
+			theme.TextSecondary
+		)
+		intro.TextWrapped = true
 
-			local nameLbl = UIComponents.CreateLabel(row, item.name, UDim2.new(0.6, 0, 0, 22), UDim2.new(0, 12, 0, 8), 14, theme.AccentGold)
-			nameLbl.Font = Enum.Font.GothamBold
-
-			local descLbl = UIComponents.CreateLabel(row, item.description, UDim2.new(0.6, 0, 0, 20), UDim2.new(0, 12, 0, 32), 11, theme.TextSecondary)
-
-			local priceLbl = UIComponents.CreateLabel(row, string.format("🪙 %d Cash", item.priceCash), UDim2.new(0.2, 0, 1, 0), UDim2.new(0.62, 0, 0, 0), 13, theme.TextPrimary)
-
-			UIComponents.CreateButton(row, "Purchase", UDim2.new(0.16, 0, 0, 36), UDim2.new(0.82, 0, 0.5, -18), theme.AccentGold, function()
-				local key = HttpService:GenerateGUID(false)
-				local buyFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.RequestBuyItem)
-				local res = buyFn:InvokeServer(itemId, key)
-
-				if res and res.success then
-					HUDController.ShowToast("Purchased!", res.message, "Success")
-				else
-					HUDController.ShowToast("Purchase Failed", res.message or "Error", "Warning")
-				end
-			end)
+		local itemId = "tool_smoke_capsule"
+		local item = EconomyConfig.GetItem(itemId)
+		if not item then
+			UIComponents.CreateLabel(
+				listScroll,
+				"Smoke Capsules are temporarily unavailable.",
+				UDim2.new(1, -16, 0, 36),
+				UDim2.new(0, 8, 0, 52),
+				12,
+				theme.TextSecondary
+			)
+			return
 		end
+
+		profile.ownedTools = profile.ownedTools or {}
+		local ownedCount = profile.ownedTools[itemId] or 0
+		local row = UIComponents.CreateRoundedFrame(
+			listScroll,
+			UDim2.new(1, -10, 0, 72),
+			UDim2.new(0, 0, 0, 50),
+			theme.Surface,
+			6
+		)
+
+		local nameLbl = UIComponents.CreateLabel(
+			row,
+			item.name,
+			UDim2.new(0.58, 0, 0, 22),
+			UDim2.new(0, 12, 0, 8),
+			14,
+			theme.AccentGold
+		)
+		nameLbl.Font = Enum.Font.GothamBold
+
+		local descLbl = UIComponents.CreateLabel(
+			row,
+			string.format("%s  •  Owned: %d", item.description, ownedCount),
+			UDim2.new(0.58, 0, 0, 34),
+			UDim2.new(0, 12, 0, 32),
+			10,
+			theme.TextSecondary
+		)
+		descLbl.TextWrapped = true
+
+		UIComponents.CreateLabel(
+			row,
+			string.format("🪙 %d Cash", item.priceCash),
+			UDim2.new(0.18, 0, 1, 0),
+			UDim2.new(0.60, 0, 0, 0),
+			12,
+			theme.TextPrimary
+		)
+
+		UIComponents.CreateButton(
+			row,
+			"Purchase",
+			UDim2.new(0.18, 0, 0, 36),
+			UDim2.new(0.81, 0, 0.5, -18),
+			theme.AccentGold,
+			function()
+				local key = HttpService:GenerateGUID(false)
+				local buyFnRemote = NetworkUtil.GetFunction(RemoteRegistry.Functions.RequestBuyItem)
+				local result = buyFnRemote:InvokeServer(itemId, key)
+
+				if result and result.success then
+					profile.ownedTools[itemId] = (profile.ownedTools[itemId] or 0) + 1
+					HUDController.ShowToast("Supply Purchased", string.format("%s owned: %d", item.name, profile.ownedTools[itemId]), "Success")
+					renderBuyTab()
+				else
+					HUDController.ShowToast("Purchase Failed", (result and result.message) or "Request failed.", "Warning")
+				end
+			end
+		)
 	end
 
 	local function renderSellTab()
@@ -244,8 +305,8 @@ function ShopController.OpenShop(profile: PlayerProfile)
 
 			local priceLbl = UIComponents.CreateLabel(row, string.format("💎 %d Shards", item.priceShards), UDim2.new(0.18, 0, 1, 0), UDim2.new(0.64, 0, 0, 0), 12, theme.AccentBlue)
 
-			UIComponents.CreateButton(row, "Unlock", UDim2.new(0.16, 0, 0, 34), UDim2.new(0.82, 0, 0.5, -17), Color3.fromRGB(140, 55, 180), function()
-				HUDController.ShowToast("Cosmetic Preview", string.format("Unlocked %s! Equippable in your sanctum builder.", item.name), "Success")
+			UIComponents.CreateButton(row, "Preview", UDim2.new(0.16, 0, 0, 34), UDim2.new(0.82, 0, 0.5, -17), Color3.fromRGB(100, 80, 120), function()
+				HUDController.ShowToast("Preview Only", "This cosmetic has no purchase or equip path yet. No Shards were charged.", "Info")
 			end)
 		end
 	end
@@ -259,7 +320,7 @@ function ShopController.OpenShop(profile: PlayerProfile)
 		renderSellTab()
 	end)
 
-	local cosmeticTabBtn = UIComponents.CreateButton(tabContainer, "✨ Cosmetics", UDim2.new(0.32, 0, 1, 0), UDim2.new(0.68, 0, 0, 0), Color3.fromRGB(50, 35, 65), function()
+	local cosmeticTabBtn = UIComponents.CreateButton(tabContainer, "✨ Cosmetic Previews", UDim2.new(0.32, 0, 1, 0), UDim2.new(0.68, 0, 0, 0), Color3.fromRGB(50, 35, 65), function()
 		renderCosmeticsTab()
 	end)
 
