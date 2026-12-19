@@ -1481,6 +1481,15 @@ function BaseService.ApplyBaseTheme(plotIndex: number, themeId: string?)
 			post.Color = themeDef.pillarColor
 		end
 	end
+	for _, descendant in ipairs(plotFolder:GetDescendants()) do
+		if descendant:IsA("BasePart") then
+			if descendant.Name == "RuneCap" then
+				descendant.Color = themeDef.accentColor
+			elseif descendant.Name == "PlinthGoldTrim" or descendant.Name == "GoldRim" then
+				descendant.Color = themeDef.trimColor
+			end
+		end
+	end
 end
 
 function BaseService.SetBaseTheme(player: Player, themeId: string): (boolean, string)
