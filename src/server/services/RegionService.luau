@@ -4,6 +4,7 @@
 -- and secure teleportation / gateway traversal across all 5 game regions.
 
 local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
 
 local CommonTypes = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("types"):WaitForChild("CommonTypes"))
 local NetworkUtil = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("network"):WaitForChild("NetworkUtil"))
@@ -15,6 +16,79 @@ local WorldCoordinates = require(game:GetService("ReplicatedStorage"):WaitForChi
 export type RegionId = CommonTypes.RegionId
 
 local RegionService = {}
+
+local REGION_GATE_PROMPTS: { [string]: { string, string } } = {
+	EmpireDistrict = { "EmpireDistrict", "Prompt_Gate_EmpireDistrict" },
+	AshenDomain = { "EmpireDistrict", "Prompt_Gate_EmpireDistrict" },
+	WhisperingWilds = { "WhisperingWilds", "Prompt_Gate_WhisperingWilds" },
+	ForgottenWilds = { "WhisperingWilds", "Prompt_Gate_WhisperingWilds" },
+	HollowRealm = { "HollowRealm", "Prompt_Gate_HollowRealm" },
+	CelestialRift = { "HollowRealm", "Prompt_Gate_HollowRealm" },
+	SunkenVault = { "SunkenVault", "Prompt_Gate_SunkenVault" },
+	ObsidianVaults = { "SunkenVault", "Prompt_Gate_SunkenVault" },
+}
+
+local MARKET_RETURN_PROMPTS = {
+	{ "EmpireDistrict", "Prompt_ReturnMarket_Empire" },
+	{ "WhisperingWilds", "Prompt_ReturnMarket_Wilds" },
+	{ "HollowRealm", "Prompt_ReturnMarket_Hollow" },
+	{ "SunkenVault", "Prompt_ReturnMarket_Vault" },
+}
+
+local function isPlayerNearPrompt(player: Player, rootFolder: Instance, promptName: string): boolean
+	local prompt = rootFolder:FindFirstChild(promptName, true)
+	if not prompt or not prompt:IsA("ProximityPrompt") or not prompt.Enabled then
+		return false
+	end
+
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not root or not root:IsA("BasePart") or not humanoid or humanoid.Health <= 0 then
+		return false
+	end
+
+	local parent = prompt.Parent
+	local position: Vector3
+	if parent and parent:IsA("Attachment") then
+		position = parent.WorldPosition
+	elseif parent and parent:IsA("BasePart") then
+		position = parent.Position
+	elseif parent and parent:IsA("Model") then
+		position = parent:GetPivot().Position
+	else
+		return false
+	end
+
+	return ((root :: BasePart).Position - position).Magnitude <= prompt.MaxActivationDistance + 2
+end
+
+local function isNearRegionGateway(player: Player, targetRegion: string): boolean
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	if not world then
+		return false
+	end
+
+	if targetRegion == "ForgottenMarket" then
+		for _, entry in ipairs(MARKET_RETURN_PROMPTS) do
+			local regionFolder = world:FindFirstChild(entry[1])
+			if regionFolder and isPlayerNearPrompt(player, regionFolder, entry[2]) then
+				return true
+			end
+		end
+		return false
+	end
+
+	local entry = REGION_GATE_PROMPTS[targetRegion]
+	if not entry then
+		return false
+	end
+	local regionFolder = world:FindFirstChild("ForgottenMarket")
+	if not regionFolder then
+		return false
+	end
+	return isPlayerNearPrompt(player, regionFolder, "Prompt_Gate_" .. entry[1])
+end
 
 
 function RegionService.CanAccessRegion(player: Player, regionId: string): (boolean, string)
@@ -82,6 +156,10 @@ function RegionService.CanAccessRegion(player: Player, regionId: string): (boole
 end
 
 function RegionService.TravelToRegion(player: Player, targetRegion: string): (boolean, string)
+	if not isNearRegionGateway(player, targetRegion) then
+		return false, "You must be beside the correct regional gateway or return portal to travel."
+	end
+
 	local canAccess, reason = RegionService.CanAccessRegion(player, targetRegion)
 	if not canAccess then
 		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
