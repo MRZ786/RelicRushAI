@@ -240,9 +240,11 @@ def main() -> None:
         fail("Studio QA does not test expired raid extraction.")
 
     heist = (SRC / "server" / "services" / "HeistService.luau").read_text(encoding="utf-8")
-    for required in ("NPC_VanceShadow", "SecurityConsoleDesk", "validateWorldProximity"):
+    for required in ("NPC_VanceShadow", "SecurityConsoleDesk", "validateWorldProximity",
+                     "local activeHeistOwner: number? = nil", "HEIST_SETUP_TIMEOUT_SECONDS = 180",
+                     "activeHeistOwner = player.UserId", "releaseHeistOwnership(player.UserId)"):
         if required not in heist:
-            fail("Heist proximity invariant missing: " + required)
+            fail("Heist proximity/session lifecycle invariant missing: " + required)
 
     world = (SRC / "server" / "world" / "WorldBuilder.luau").read_text(encoding="utf-8")
     if "interactionService.InteractNPC(player" in world:
