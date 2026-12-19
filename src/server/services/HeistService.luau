@@ -149,6 +149,9 @@ function HeistService.StartHeist(player: Player, heistId: string, chosenTool: st
 	if not profile.hasSelectedStarter then
 		return false, "Bond with a starter relic before beginning an infiltration.", nil
 	end
+	if chosenTool == "tool_smoke_capsule" and (profile.ownedTools["tool_smoke_capsule"] or 0) < 1 then
+		return false, "You do not own an Alchemical Smoke Capsule. Purchase one from the Market merchant or start without a gadget.", nil
+	end
 
 	local session: HeistSessionState = {
 		sessionId = HttpService:GenerateGUID(false),
@@ -227,8 +230,19 @@ function HeistService.UseHeistTool(player: Player): (boolean, string)
 		return false, "Gadget has already been deployed for this mission."
 	end
 
+	local profile = ProfileService.GetProfile(player)
+	if not profile then
+		return false, "Player profile unavailable."
+	end
+	local ownedCount = profile.ownedTools["tool_smoke_capsule"] or 0
+	if ownedCount < 1 then
+		return false, "Your Smoke Capsule is no longer available."
+	end
+
+	profile.ownedTools["tool_smoke_capsule"] = ownedCount - 1
 	session.toolUsed = true
 	session.smokeActiveUntil = os.clock() + 10
+	EconomyService.SyncProfileToClient(player)
 
 	if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
 		local hrp = player.Character.HumanoidRootPart :: BasePart
