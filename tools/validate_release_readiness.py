@@ -380,6 +380,33 @@ check(
     "Each urn prompt must call the authoritative server reward path exactly once with a stable captured index.",
 )
 check(
+    "Lore and regional-cache rewards require a present character within range",
+    "validatePlayerDistance(player, steleData.pos, 18" in exploration_service
+    and "validatePlayerDistance(player, cacheData.pos, 18" in exploration_service
+    and "Your character must be present to interact with " in exploration_service,
+    "Lore/cache remotes must reject calls without a character or from outside the prompt radius.",
+)
+check(
+    "Hourglass, Hollow, and crypt rewards require physical altar proximity",
+    'validateWorldPartDistance(player, "WhisperingWilds", "HourglassAltar"' in exploration_service
+    and 'validateWorldPartDistance(player, "HollowRealm", "AltarCore"' in exploration_service
+    and 'validateWorldPartDistance(player, "EmpireDistrict", "CryptRelicPlinth"' in exploration_service,
+    "Altar and plinth rewards must only be granted near their actual world objects.",
+)
+check(
+    "Base coffer collection and raid siphon require coffer proximity",
+    "validatePlayerNearCoffer(player, profile.baseData.plotIndex)" in base_service
+    and "validatePlayerNearCoffer(infiltrator, targetProfile.baseData.plotIndex)" in base_service
+    and "Reach the target vault coffer before siphoning tribute." in base_service,
+    "Collection/siphon remotes must require reaching the correct physical coffer.",
+)
+check(
+    "Heist terminal override requires proximity to the physical desk",
+    'FindFirstChild("SecurityConsoleDesk", true)' in heist_service
+    and "Move closer to the security terminal" in heist_service,
+    "The security terminal remote must not disable lasers from another location.",
+)
+check(
     "Treasure urn reward requires physical proximity",
     'FindFirstChild("TreasureUrn_" .. tostring(urnIndex))' in exploration_service
     and "Move closer to the treasure urn" in exploration_service
