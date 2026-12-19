@@ -344,7 +344,33 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 	if raw.baseData.uncollectedTributeShards == nil then raw.baseData.uncollectedTributeShards = 0 end
 	if not raw.unlockedZones then raw.unlockedZones = { ["ForgottenWilds"] = true } end
 	if not raw.rebirthData then raw.rebirthData = { rebirthCount = 0, prestigeMultiplier = 1.0, totalRebirthSpentCash = 0 } end
-	if not raw.collectionMilestonesClaimed then raw.collectionMilestonesClaimed = {} end
+	if type(raw.discoveredRelics) ~= "table" then raw.discoveredRelics = {} end
+	if type(raw.completedQuests) ~= "table" then raw.completedQuests = {} end
+	if type(raw.claimedQuests) ~= "table" then raw.claimedQuests = {} end
+	if type(raw.discoveredLore) ~= "table" then raw.discoveredLore = {} end
+	if type(raw.discoveredCaches) ~= "table" then raw.discoveredCaches = {} end
+	if type(raw.unlockedRegions) ~= "table" then
+		raw.unlockedRegions = { ForgottenMarket = true, ForgottenWilds = true }
+	end
+	if type(raw.unlockedZones) ~= "table" then raw.unlockedZones = { ForgottenWilds = true } end
+	if type(raw.rebirthData) ~= "table" then
+		raw.rebirthData = { rebirthCount = 0, prestigeMultiplier = 1.0, totalRebirthSpentCash = 0 }
+	end
+	raw.rebirthData.rebirthCount = tonumber(raw.rebirthData.rebirthCount) or 0
+	raw.rebirthData.prestigeMultiplier = tonumber(raw.rebirthData.prestigeMultiplier) or 1.0
+	raw.rebirthData.totalRebirthSpentCash = tonumber(raw.rebirthData.totalRebirthSpentCash) or 0
+	if type(raw.collectionMilestonesClaimed) ~= "table" then raw.collectionMilestonesClaimed = {} end
+	if type(raw.baseVaultStorage) ~= "table" then raw.baseVaultStorage = {} end
+	if type(raw.relicSynergies) ~= "table" then raw.relicSynergies = {} end
+	if type(raw.hasSelectedStarter) ~= "boolean" then raw.hasSelectedStarter = false end
+	if type(raw.completedTutorial) ~= "boolean" then raw.completedTutorial = false end
+	raw.completedHeistsCount = tonumber(raw.completedHeistsCount) or 0
+	raw.tutorialStep = math.clamp(tonumber(raw.tutorialStep) or 0, 0, 9)
+	raw.lastSavedTimestamp = tonumber(raw.lastSavedTimestamp) or os.time()
+	raw.baseData.uncollectedTributeCash = tonumber(raw.baseData.uncollectedTributeCash) or 0
+	raw.baseData.uncollectedTributeShards = tonumber(raw.baseData.uncollectedTributeShards) or 0
+	raw.baseData.lastIncomeTick = tonumber(raw.baseData.lastIncomeTick) or os.time()
+	raw.baseData.defenseRating = tonumber(raw.baseData.defenseRating) or 10
 	if type(raw.baseData) ~= "table" then raw.baseData = {} end
 	if type(raw.baseData.placedObjects) ~= "table" then raw.baseData.placedObjects = {} end
 
@@ -570,6 +596,19 @@ function ProfileService.LoadProfile(player: Player): PlayerProfile
 			player:Kick("We couldn't safely load your saved data. No progress was changed. Please rejoin.")
 			return createDefaultProfile(userId)
 		end
+	end
+
+	-- A player can leave while DataStore reads yield. Never install or retain a
+	-- profile after its owner has gone, and release the lease acquired for that join.
+	local playerIsConnected = typeof(player) == "Instance" and player:IsA("Player") and player.Parent == Players
+	if activeSessions[userId] ~= sessionToken or (typeof(player) == "Instance" and not playerIsConnected) then
+		if activeSessions[userId] == sessionToken then
+			activeSessions[userId] = nil
+		end
+		if not isMockMode then
+			releaseSessionLock(userId, sessionToken)
+		end
+		return createDefaultProfile(userId)
 	end
 
 	local profile = migrateProfile(rawData, userId)
