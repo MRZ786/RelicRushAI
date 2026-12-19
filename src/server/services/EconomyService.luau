@@ -2,6 +2,7 @@
 -- EconomyService.luau
 -- Authoritative currency transactions, pricing, and shop operations
 
+local Workspace = game:GetService("Workspace")
 local CommonTypes = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("types"):WaitForChild("CommonTypes"))
 local EconomyConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("EconomyConfig"))
 local RelicDefinitions = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("RelicDefinitions"))
@@ -12,6 +13,35 @@ local ProfileService = require(script.Parent.ProfileService)
 local TransactionService = require(script.Parent.TransactionService)
 
 local EconomyService = {}
+
+local function isPlayerNearMerchant(player: Player): boolean
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	local market = world and world:FindFirstChild("ForgottenMarket")
+	local merchant = market and market:FindFirstChild("NPC_BrimstoneBob")
+	local prompt = merchant and merchant:FindFirstChild("Prompt_Merchant", true)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+
+	if not merchant or not prompt or not prompt:IsA("ProximityPrompt") or not prompt.Enabled
+		or not root or not root:IsA("BasePart") or not humanoid or humanoid.Health <= 0 then
+		return false
+	end
+
+	local parent = prompt.Parent
+	local position: Vector3
+	if parent and parent:IsA("Attachment") then
+		position = parent.WorldPosition
+	elseif parent and parent:IsA("BasePart") then
+		position = parent.Position
+	elseif parent and parent:IsA("Model") then
+		position = parent:GetPivot().Position
+	else
+		return false
+	end
+
+	return ((root :: BasePart).Position - position).Magnitude <= prompt.MaxActivationDistance + 2
+end
 
 function EconomyService.GetBalance(player: Player): (number, number)
 	local profile = ProfileService.GetProfile(player)
@@ -138,6 +168,9 @@ function EconomyService.SellRelic(player: Player, instanceId: string, idempotenc
 	if not profile then
 		return false, "Profile unavailable."
 	end
+	if not isPlayerNearMerchant(player) then
+		return false, "Stand beside Brimstone Bob to appraise or sell relics."
+	end
 
 	-- Check if player owns this relic
 	local targetInst = nil
@@ -180,6 +213,9 @@ function EconomyService.BuyShopItem(player: Player, itemId: string, idempotencyK
 			return false, "Base items must be purchased and placed through your Sanctum Workshop."
 		end
 		return false, "This item is not currently available for purchase. No Cash was charged."
+	end
+	if not isPlayerNearMerchant(player) then
+		return false, "Stand beside Brimstone Bob to purchase tactical supplies."
 	end
 
 	return TransactionService.Process(player, idempotencyKey, "BuyShopItem:" .. itemId, function()
