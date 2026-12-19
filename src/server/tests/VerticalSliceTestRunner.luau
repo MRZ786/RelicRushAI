@@ -1241,16 +1241,22 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	local tutProfile = ProfileService.LoadProfile(tutMockPlayer)
 	local jumpAheadTutorialOk = InteractionService.CompleteTutorialStep(tutMockPlayer, 9)
 	local jumpAheadBlocked = jumpAheadTutorialOk == false and tutProfile.tutorialStep == 0
-	InteractionService.RecordTutorialMilestone(tutMockPlayer, 1, false)
+	local elderTalkOk = InteractionService.InteractNPC(tutMockPlayer, "ElderCorvus")
+	local elderMilestoneRecorded = tutProfile.tutorialMilestones["1"] == true
+	local starterPickOk = InteractionService.SelectStarterRelic(tutMockPlayer, RelicDefinitions.StarterRelicIds[1], "qa_tutorial_starter")
+	local starterMilestoneRecorded = tutProfile.tutorialMilestones["2"] == true
+	local regionTravelOk = RegionService.TravelToRegion(tutMockPlayer, "ForgottenWilds")
+	local wildsMilestoneRecorded = tutProfile.tutorialMilestones["3"] == true
 	local step1Ok, _ = InteractionService.CompleteTutorialStep(tutMockPlayer, 1)
-	InteractionService.RecordTutorialMilestone(tutMockPlayer, 2, false)
 	local step2Ok, _ = InteractionService.CompleteTutorialStep(tutMockPlayer, 2)
-	InteractionService.RecordTutorialMilestone(tutMockPlayer, 3, false)
 	local step3Ok, _ = InteractionService.CompleteTutorialStep(tutMockPlayer, 3)
-	assertTest("Check 78: Server-Verified Sequential 9-Step Tutorial Progression",
-		jumpAheadBlocked and step1Ok == true and step2Ok == true and step3Ok == true
+	assertTest("Check 78: Server-Verified Elder, Starter, Wilds, and Sequential Tutorial Progression",
+		jumpAheadBlocked and elderTalkOk == true and elderMilestoneRecorded
+		and starterPickOk == true and starterMilestoneRecorded
+		and regionTravelOk == true and wildsMilestoneRecorded
+		and step1Ok == true and step2Ok == true and step3Ok == true
 		and tutProfile.tutorialStep == 3 and tutProfile.completedTutorial == false,
-		"Tutorial accepted a jump-ahead or failed to commit the next server-recorded objective")
+		"Tutorial did not record the actual Elder, starter relic, and Forgotten Wilds actions in sequence")
 
 	local invalidTutorialStepOk = InteractionService.CompleteTutorialStep(tutMockPlayer, 10)
 	local fractionalTutorialStepOk = InteractionService.CompleteTutorialStep(tutMockPlayer, 3.5)
