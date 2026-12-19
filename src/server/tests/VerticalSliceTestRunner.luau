@@ -198,9 +198,13 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		s1 == true and s2 == true and counter == 1 and d1 == 1 and d2 == 1,
 		string.format("Expected 1 execution, got %d", counter))
 
-	-- Check 7: Profile Persistence & Schema v3 Migration ($500 Starting Cash)
+	-- Check 7: Profile Persistence & Schema v4 Migration ($500 Starting Cash + Tool Inventory)
 	local loadedProfile = ProfileService.LoadProfile(mockPlayer)
-	assertTest("Check 7: Profile Schema v3 Initialized ($500 Starting Cash)", loadedProfile.schemaVersion == 3 and loadedProfile.currencies.Cash >= 500 and loadedProfile.completedQuests ~= nil, "Schema v3 migration failure")
+	loadedProfile.toolInventory["tool_smoke_capsule"] = 1
+	assertTest("Check 7: Profile Schema v4 Initialized ($500 Starting Cash + Tool Inventory)",
+		loadedProfile.schemaVersion >= 4 and loadedProfile.currencies.Cash >= 500
+		and loadedProfile.completedQuests ~= nil and type(loadedProfile.toolInventory) == "table",
+		"Schema v4 migration or tool inventory initialization failed")
 
 	-- Check 8: Inventory Relic Addition & Unique GUIDs
 	local addOk, _, inst1 = InventoryService.AddRelic(mockPlayer, "relic_scavenger_compass")
@@ -418,6 +422,7 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	} :: any
 
 	travProfile = ProfileService.LoadProfile(testTraveler)
+	travProfile.toolInventory["tool_smoke_capsule"] = 1
 	BaseService.RegisterQATestPlayer(testTraveler)
 	local canMarket, _ = RegionService.CanAccessRegion(testTraveler, "ForgottenMarket")
 	local canEmpireBefore, _ = RegionService.CanAccessRegion(testTraveler, "EmpireDistrict")
@@ -712,15 +717,16 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		abortOk == true and preAbortInvCount == postAbortInvCount,
 		"Heist abort failed or damaged permanent inventory")
 
-	-- Check 48: Profile Schema V3 Invariants & Complete Data Contract
-	assertTest("Check 48: Profile Schema V3 Data Contract Verification",
+	-- Check 48: Profile Schema V4 Invariants & Complete Data Contract
+	assertTest("Check 48: Profile Schema V4 Data Contract Verification",
 		travProfile.schemaVersion >= 2
 		and travProfile.tutorialStep ~= nil
 		and type(travProfile.completedTutorial) == "boolean"
 		and type(travProfile.baseVaultStorage) == "table"
 		and type(travProfile.relicSynergies) == "table"
-		and type(travProfile.baseData.slottedRelicIds) == "table",
-		"Profile Schema V3 contract missing required persistence fields")
+		and type(travProfile.baseData.slottedRelicIds) == "table"
+		and type(travProfile.toolInventory) == "table",
+		"Profile Schema V4 contract missing required persistence fields")
 
 	-- Check 49: Authoritative Onboarding Tutorial Step Synchronization
 	travProfile.tutorialStep = 4
@@ -939,7 +945,9 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 			end
 		}
 	} :: any
-	ProfileService.LoadProfile(mockRaider)
+	local mockRaiderProfile = ProfileService.LoadProfile(mockRaider)
+	mockRaiderProfile.toolInventory["tool_smoke_capsule"] = 1
+	mockRaiderProfile.toolInventory["tool_lockpick_wire"] = 1
 	BaseService.RegisterQATestPlayer(mockRaider)
 
 	local raidStartOk, _, raidSession = BaseService.StartRaid(mockRaider, testTraveler.UserId)
@@ -1120,9 +1128,13 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	-- Check 73: Raid Tactical Infiltration Gadgets (Smoke Capsule & Bypass Wire)
 	local smokeOk, _ = BaseService.UseRaidGadget(mockRaider, "tool_smoke_capsule")
 	local wireOk, _ = BaseService.UseRaidGadget(mockRaider, "tool_lockpick_wire")
-	assertTest("Check 73: Raid Tactical Gadgets (Smoke Capsule & Bypass Wire)",
-		smokeOk == true and wireOk == true and decoySession.smokeActiveUntil > os.time() and decoySession.bypassWireActive == true,
-		"Raid gadgets failed to activate in active session")
+	local replaySmokeOk, _ = BaseService.UseRaidGadget(mockRaider, "tool_smoke_capsule")
+	assertTest("Check 73: Raid Gadgets Require and Consume Saved Tool Charges",
+		smokeOk == true and wireOk == true and replaySmokeOk == false
+		and decoySession.smokeActiveUntil > os.time() and decoySession.bypassWireActive == true
+		and mockRaiderProfile.toolInventory["tool_smoke_capsule"] == nil
+		and mockRaiderProfile.toolInventory["tool_lockpick_wire"] == nil,
+		"Raid gadgets could be used without a charge or failed to consume their saved charge")
 
 	-- Check 74: Low-Risk Siphoning Invariant with Defense Rating Mitigation
 	custProfile.baseData.uncollectedTributeCash = 1000
@@ -1526,6 +1538,20 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		and typeof(restoredPosition) == "Vector3"
 		and restoredPosition == Vector3.new(12.5, 3, -7.25),
 		"Base placement coordinates were not converted to/from a DataStore-safe x/y/z record")
+
+	-- Check 103: Merchant purchases grant tool charges; base decor uses the workshop placement path.
+	local shopBuyer = { UserId = 99999928, Name = "TestPlayer_ShopBuyer", DisplayName = "Shop Buyer" } :: any
+	local shopBuyerProfile = ProfileService.LoadProfile(shopBuyer)
+	shopBuyerProfile.currencies.Cash = 500
+	local placedBeforeShopPurchase = #shopBuyerProfile.baseData.placedObjects
+	local decorationPurchaseOk, _ = EconomyService.BuyShopItem(shopBuyer, "decor_brazier", "qa_decor_purchase")
+	local toolPurchaseOk, _ = EconomyService.BuyShopItem(shopBuyer, "tool_smoke_capsule", "qa_tool_purchase")
+	assertTest("Check 103: Merchant Tool Charges and Workshop-Only Base Items",
+		decorationPurchaseOk == false and toolPurchaseOk == true
+		and shopBuyerProfile.toolInventory["tool_smoke_capsule"] == 1
+		and #shopBuyerProfile.baseData.placedObjects == placedBeforeShopPurchase
+		and shopBuyerProfile.currencies.Cash == 465,
+		"Merchant bypassed base placement or failed to persist the purchased tool charge")
 
 	-- Clean up mock allocations and verify plot reuse removes old player-owned content.
 	local custPlotIndex = custProfile.baseData.plotIndex
