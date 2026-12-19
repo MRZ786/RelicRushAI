@@ -2,6 +2,9 @@
 -- EconomyService.luau
 -- Authoritative currency transactions, pricing, and shop operations
 
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
 local CommonTypes = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("types"):WaitForChild("CommonTypes"))
 local EconomyConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("EconomyConfig"))
 local RelicDefinitions = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("RelicDefinitions"))
@@ -12,6 +15,30 @@ local ProfileService = require(script.Parent.ProfileService)
 local TransactionService = require(script.Parent.TransactionService)
 
 local EconomyService = {}
+
+local function validateMerchantProximity(player: Player): (boolean, string)
+	if RunService:IsStudio() and ProfileService.IsMockMode() and typeof(player) ~= "Instance" then
+		return true, "Studio mock QA."
+	end
+
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return false, "Your character must be present at Brimstone Bob's shop."
+	end
+
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	local merchant = world and world:FindFirstChild("NPC_BrimstoneBob", true)
+	if not merchant or not merchant:IsA("Model") then
+		return false, "Brimstone Bob's shop is not currently available."
+	end
+
+	local distance = (root.Position - merchant:GetPivot().Position).Magnitude
+	if distance > 20 then
+		return false, string.format("Visit Brimstone Bob to trade (Distance: %.1f studs).", distance)
+	end
+	return true, ""
+end
 
 function EconomyService.GetBalance(player: Player): (number, number)
 	local profile = ProfileService.GetProfile(player)
@@ -134,6 +161,11 @@ function EconomyService.CalculateRelicSellValue(player: Player, definitionId: st
 end
 
 function EconomyService.SellRelic(player: Player, instanceId: string, idempotencyKey: string?): (boolean, string)
+	local nearMerchant, merchantMessage = validateMerchantProximity(player)
+	if not nearMerchant then
+		return false, merchantMessage
+	end
+
 	local profile = ProfileService.GetProfile(player)
 	if not profile then
 		return false, "Profile unavailable."
@@ -171,6 +203,11 @@ function EconomyService.SellRelic(player: Player, instanceId: string, idempotenc
 end
 
 function EconomyService.BuyShopItem(player: Player, itemId: string, idempotencyKey: string?): (boolean, string)
+	local nearMerchant, merchantMessage = validateMerchantProximity(player)
+	if not nearMerchant then
+		return false, merchantMessage
+	end
+
 	local shopItem = EconomyConfig.GetItem(itemId)
 	if not shopItem then
 		return false, "Item does not exist in catalog."
