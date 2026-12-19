@@ -528,6 +528,16 @@ local function processOfflineIncome(player: Player, profile: PlayerProfile)
 	end
 end
 
+-- Exposed as pure profile-shape helpers so the Studio QA suite can verify
+-- persistence encoding without writing to a live DataStore.
+function ProfileService.SerializeProfileForDataStore(profile: PlayerProfile): any
+	return serializeProfileForDataStore(profile)
+end
+
+function ProfileService.DeserializeProfileFromDataStore(raw: any, userId: number): PlayerProfile
+	return migrateProfile(raw, userId)
+end
+
 function ProfileService.IsMockMode(): boolean
 	return isMockMode
 end
