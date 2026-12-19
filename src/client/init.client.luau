@@ -121,7 +121,7 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt,
 	elseif prompt.Name == "Prompt_Plinth" then
 		CollectionController.OpenShowcase(currentProfile)
 	elseif prompt.Name == "Prompt_StorageChest" then
-		CollectionController.OpenShowcase(currentProfile)
+		CollectionController.OpenShowcase(currentProfile, "Vault")
 	elseif prompt.Name == "Prompt_Valeria" then
 		DialogueController.OpenValeriaDialogue(currentProfile)
 	elseif prompt.Name == "Prompt_Ignis" then
