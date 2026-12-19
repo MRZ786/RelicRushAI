@@ -61,7 +61,7 @@ function QuestService.EvaluateQuests(player: Player, eventChanged: boolean?): bo
 	-- Quest 2: Wilds Expedition (Discovered at least 2 relics or excavated from wilds)
 	local relicCount = 0
 	for _ in pairs(profile.discoveredRelics) do relicCount += 1 end
-	if (relicCount >= 2 or #profile.inventory >= 2 or profile.discoveredCaches["cache_wilds_offering"]) and not profile.completedQuests["quest_wilds_discovery"] then
+	if (profile.hasHarvestedWildsNode or profile.discoveredCaches["cache_wilds_offering"]) and not profile.completedQuests["quest_wilds_discovery"] then
 		profile.completedQuests["quest_wilds_discovery"] = true
 		changed = true
 	end
@@ -133,7 +133,7 @@ function QuestService.EvaluateQuests(player: Player, eventChanged: boolean?): bo
 	return changed
 end
 
-function QuestService.RecordEvent(player: Player, eventName: string)
+function QuestService.RecordEvent(player: Player, eventName: string, eventDetail: string?)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return end
 
@@ -169,9 +169,12 @@ function QuestService.RecordEvent(player: Player, eventName: string)
 		end
 	elseif eventName == "node_harvested" then
 		profile.dailyRelicNodesHarvested = math.max(0, profile.dailyRelicNodesHarvested) + 1
-		if not profile.completedQuests["quest_wilds_discovery"] then
-			profile.completedQuests["quest_wilds_discovery"] = true
-			changed = true
+		if eventDetail == "ForgottenWilds" then
+			profile.hasHarvestedWildsNode = true
+			if not profile.completedQuests["quest_wilds_discovery"] then
+				profile.completedQuests["quest_wilds_discovery"] = true
+				changed = true
+			end
 		end
 		if profile.dailyRelicNodesHarvested >= 2 and not profile.completedQuests["daily_wilds_harvest"] then
 			profile.completedQuests["daily_wilds_harvest"] = true
