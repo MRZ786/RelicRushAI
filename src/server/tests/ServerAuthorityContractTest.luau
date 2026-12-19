@@ -12,6 +12,7 @@ local RegionService = require(script.Parent.Parent.services.RegionService)
 local HeistService = require(script.Parent.Parent.services.HeistService)
 local BaseService = require(script.Parent.Parent.services.BaseService)
 local ExplorationService = require(script.Parent.Parent.services.ExplorationService)
+local DungeonCombatService = require(script.Parent.Parent.services.DungeonCombatService)
 
 type TestReport = {
 	passed: number,
@@ -109,6 +110,18 @@ function ServerAuthorityContractTest.Run(): TestReport
 	local harvestOk = ExplorationService.HarvestRelicNode(remoteOnlyPlayer, "qa_nonexistent_node")
 	check("Relic harvest rejects unknown node IDs", harvestOk == false,
 		"An unknown relic node produced a reward.")
+
+	local puzzleOk = DungeonCombatService.InteractPuzzle(remoteOnlyPlayer, "Dungeon_Wilds_Crypt", "Earth")
+	check("Dungeon puzzle rejects remote-only callers", puzzleOk == false,
+		"A dungeon puzzle advanced without a loaded profile and nearby rune prompt.")
+
+	local treasureOk = DungeonCombatService.ClaimDungeonTreasure(remoteOnlyPlayer, "Dungeon_Wilds_Crypt")
+	check("Dungeon treasure rejects unearned remote claims", treasureOk == false,
+		"A dungeon reward was claimed without defeating the guardian.")
+
+	local attackOk = DungeonCombatService.PlayerAttack(remoteOnlyPlayer, "Guardian_DruidGolem")
+	check("Dungeon combat rejects callers without a live character", attackOk == false,
+		"Combat accepted an attack from a caller with no live character.")
 
 	local nanVector = Vector3.new(0 / 0, 0, 0)
 	local infiniteVector = Vector3.new(math.huge, 0, 0)
