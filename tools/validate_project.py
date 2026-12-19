@@ -232,6 +232,17 @@ def main() -> None:
     base = (SRC / "server" / "services" / "BaseService.luau").read_text(encoding="utf-8")
     if 'if zoneId == "ForgottenWilds" and (not profile.hasSelectedStarter' not in base:
         fail("Zero-cost Zone Map requests can bypass the Forgotten Wilds starter gate.")
+    for required in ("function BaseService.TriggerDecoyTrap", "session.decoyTriggered = true",
+                     'placedModel:GetAttribute("ItemId") == "defense_decoy_coffer"',
+                     "if nearestDistance > 16 then",
+                     "NetworkUtil.GetFunction(RemoteRegistry.Functions.TriggerDecoyTrap)"):
+        if required not in base:
+            fail("Decoy trap ownership/proximity/once-only invariant missing: " + required)
+    client_init_source = (SRC / "client" / "init.client.luau").read_text(encoding="utf-8")
+    if 'prompt.Name == "DecoyCofferPrompt" then\n\t\tlocal decoyFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.TriggerDecoyTrap)' not in client_init_source:
+        fail("Decoy Coffer prompt does not call its dedicated server action.")
+    if 'prompt.Name == "DecoyCofferPrompt" then\n\t\tlocal siphonFn' in client_init_source:
+        fail("Decoy Coffer prompt is incorrectly wired to the regular siphon action.")
     for required in ("validateCofferProximity", "targetPlotIndex", "session.phase == \"CofferBreached\"",
                      'session.phase = "Repelled"', "if os.time() >= session.deadlineTime then"):
         if required not in base:
