@@ -1782,6 +1782,28 @@ function BaseService.Init()
 				return
 			end
 
+			-- BaseService initializes before WorldBuilder. A fast mock load or early
+			-- PlayerAdded can therefore beat creation of the 20 BasePlot folders.
+			-- Wait until the final plot exists so allocation cannot bind a user to
+			-- a plot that has not been constructed yet.
+			local worldReadyAt = os.clock()
+			while player.Parent == Players
+				and not getPlotFolder(EconomyConfig.PLOT_COUNT)
+				and os.clock() - worldReadyAt < 30 do
+				task.wait(0.1)
+			end
+
+			if player.Parent ~= Players then
+				plotSetupStarted[player.UserId] = nil
+				return
+			end
+			if not getPlotFolder(EconomyConfig.PLOT_COUNT) then
+				warn(string.format("[BaseService] Base District did not finish building for %s; refusing to assign an incomplete plot.", player.Name))
+				player:Kick("Your sanctum could not be initialized safely. Please join another server.")
+				plotSetupStarted[player.UserId] = nil
+				return
+			end
+
 			local plotIndex = BaseService.AssignPlot(player)
 			if plotIndex < 1 then
 				plotSetupStarted[player.UserId] = nil
