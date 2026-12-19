@@ -462,13 +462,16 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	local canEmpireBefore, _ = RegionService.CanAccessRegion(testTraveler, "EmpireDistrict")
 	local canWildsBefore, _ = RegionService.CanAccessRegion(testTraveler, "WhisperingWilds")
 	local canWildsAliasBefore, _ = RegionService.CanAccessRegion(testTraveler, "ForgottenWilds")
+	local forgedWildsUnlockOk, _ = BaseService.UnlockZone(testTraveler, "ForgottenWilds")
+	local canWildsAfterForgedUnlock, _ = RegionService.CanAccessRegion(testTraveler, "ForgottenWilds")
 	local canSunkenBefore, _ = RegionService.CanAccessRegion(testTraveler, "SunkenVault")
 	local canObsidianAliasBefore, _ = RegionService.CanAccessRegion(testTraveler, "ObsidianVaults")
 	local canHollowBefore, _ = RegionService.CanAccessRegion(testTraveler, "HollowRealm")
 
 	assertTest("Check 26: Gate Lock Enforcement on Fresh Profiles",
 		canMarket == true and canEmpireBefore == false and canWildsBefore == false
-			and canWildsAliasBefore == false and canSunkenBefore == false
+			and canWildsAliasBefore == false and forgedWildsUnlockOk == false
+			and canWildsAfterForgedUnlock == false and canSunkenBefore == false
 			and canObsidianAliasBefore == false and canHollowBefore == false
 			and travProfile.unlockedZones.ForgottenWilds ~= true,
 		"Locked regions were accessible before prerequisites were met")
