@@ -5,6 +5,7 @@
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local CommonTypes = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("types"):WaitForChild("CommonTypes"))
@@ -471,6 +472,9 @@ function BaseService.StartRaid(infiltrator: Player, targetUserId: number): (bool
 	if infiltrator.UserId == targetUserId then
 		return false, "You cannot raid your own base.", nil
 	end
+	if activeRaids[infiltrator.UserId] then
+		return false, "You already have an active raid session.", nil
+	end
 
 	local infProfile = ProfileService.GetProfile(infiltrator)
 	if not infProfile then
@@ -478,13 +482,13 @@ function BaseService.StartRaid(infiltrator: Player, targetUserId: number): (bool
 	end
 
 	local targetPlayer = Players:GetPlayerByUserId(targetUserId)
-	if not targetPlayer then
-		return false, "Target player is not active in this server.", nil
+	local targetProfile = if targetPlayer then ProfileService.GetProfile(targetPlayer) else nil
+	if not targetProfile and RunService:IsStudio() then
+		-- Deterministic Studio tests use profile fixtures rather than real Player objects.
+		targetProfile = ProfileService.GetProfileByUserId(targetUserId)
 	end
-
-	local targetProfile = ProfileService.GetProfile(targetPlayer)
 	if not targetProfile then
-		return false, "Target profile unavailable.", nil
+		return false, if targetPlayer then "Target profile unavailable." else "Target player is not active in this server.", nil
 	end
 
 	local now = os.time()
@@ -521,8 +525,10 @@ function BaseService.StartRaid(infiltrator: Player, targetUserId: number): (bool
 		hrp.CFrame = CFrame.new(targetCenter + Vector3.new(0, 3, -EconomyConfig.BASE_PLOT_HALF_SIZE - 4))
 	end
 
-	local raidAlert = NetworkUtil.GetEvent(RemoteRegistry.Events.BaseRaidAlert)
-	NetworkUtil.FireClient(raidAlert, targetPlayer, infiltrator.DisplayName, targetProfile.baseData.uncollectedTributeCash)
+	if targetPlayer then
+		local raidAlert = NetworkUtil.GetEvent(RemoteRegistry.Events.BaseRaidAlert)
+		NetworkUtil.FireClient(raidAlert, targetPlayer, infiltrator.DisplayName, targetProfile.baseData.uncollectedTributeCash)
+	end
 
 	local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
 	NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
@@ -547,6 +553,9 @@ function BaseService.SiphonCoffer(infiltrator: Player): (boolean, string, number
 
 	local targetPlayer = Players:GetPlayerByUserId(session.targetUserId)
 	local targetProfile = if targetPlayer then ProfileService.GetProfile(targetPlayer) else nil
+	if not targetProfile and RunService:IsStudio() then
+		targetProfile = ProfileService.GetProfileByUserId(session.targetUserId)
+	end
 	if not targetProfile then
 		return false, "The target sanctum is no longer available.", 0, 0
 	end
