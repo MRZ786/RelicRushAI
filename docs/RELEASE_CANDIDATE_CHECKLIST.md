@@ -61,6 +61,7 @@ Follow the opt-in procedure in `STUDIO_TESTING.md`. Never run synthetic QA again
 - [ ] Lighting, shadows, atmosphere, material readability, and all region transitions look correct.
 - [ ] Sound effects and zone ambience work and settings persist during the session.
 - [ ] Merchant raid gadgets grant persistent charges and consume them on deployment; cosmetics are clearly marked preview-only until purchase/equip is implemented.
+- [ ] NPC reward remotes reject interactions outside prompt range; showcase IDs must belong to the player's inventory; heist starts require the Vance briefing location.
 - [ ] Measure frame rate and memory in the largest populated zone and a two-client raid.
 - [ ] Streaming does not hide essential prompts, gates, portals, or active combat targets.
 
