@@ -7,6 +7,7 @@
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 local EnvironmentProps = require(script.Parent.EnvironmentProps)
+local WorldCoordinates = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("WorldCoordinates"))
 
 local HollowRealmBuilder = {}
 
@@ -51,12 +52,13 @@ function HollowRealmBuilder.Build(worldFolder: Folder): Folder
 	local hollowFolder = Instance.new("Folder")
 	hollowFolder.Name = "HollowRealm"
 
-	local center = Vector3.new(3200, 250, -200)
+	local hollowCoordinates = WorldCoordinates.HollowRealm
+	local center = hollowCoordinates.MidIslandCenter
 
 	----------------------------------------------------------------------
 	-- 1. THRESHOLD OF THE ABYSS (Arrival Island at Celestial Rift Coordinates)
 	----------------------------------------------------------------------
-	local arrivalPos = Vector3.new(3200, 250, 0)
+	local arrivalPos = hollowCoordinates.Arrival
 
 	-- Floating Arrival Platform (Octagonal Obsidian Slab)
 	local arrivalIsland = createPart(hollowFolder, "ArrivalIsland", Vector3.new(34, 6, 34), CFrame.new(arrivalPos), Color3.fromRGB(24, 20, 28), Enum.Material.Marble)
@@ -67,7 +69,7 @@ function HollowRealmBuilder.Build(worldFolder: Folder): Folder
 	createPart(hollowFolder, "VoidMonolithR", Vector3.new(4, 20, 4), CFrame.new(arrivalPos + Vector3.new(10, 10, 10)), Color3.fromRGB(28, 22, 34), Enum.Material.Marble)
 
 	-- Return Void Portal to Forgotten Market
-	local returnPortal = createPart(hollowFolder, "ReturnPortal_Market", Vector3.new(14, 16, 1.2), CFrame.new(arrivalPos + Vector3.new(0, 8, 10)), Color3.fromRGB(156, 39, 176), Enum.Material.Neon, true, false)
+	local returnPortal = createPart(hollowFolder, "ReturnPortal_Market", Vector3.new(14, 16, 1.2), CFrame.new(hollowCoordinates.ReturnPortal), Color3.fromRGB(156, 39, 176), Enum.Material.Neon, true, false)
 	createLight(returnPortal, Color3.fromRGB(156, 39, 176), 2.5, 18)
 
 	local retPrompt = Instance.new("ProximityPrompt")
@@ -105,7 +107,7 @@ function HollowRealmBuilder.Build(worldFolder: Folder): Folder
 	EnvironmentProps.CreateVoidCrystalCluster(hollowFolder, CFrame.new(center + Vector3.new(9, 6, -8)), Color3.fromRGB(156, 39, 176))
 
 	-- Void Essence Cache (Lootable exploration cache)
-	local cacheCF = CFrame.new(center + Vector3.new(0, 7.5, 0))
+	local cacheCF = CFrame.new(hollowCoordinates.MidIslandCache)
 	local voidCache = createPart(hollowFolder, "VoidEssenceCache", Vector3.new(3, 3, 3), cacheCF, Color3.fromRGB(156, 39, 176), Enum.Material.Neon, true, true, Enum.PartType.Ball)
 	createPart(hollowFolder, "CacheRing", Vector3.new(0.4, 4.5, 4.5), cacheCF * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(255, 215, 0), Enum.Material.Metal, true, false, Enum.PartType.Cylinder)
 	createLight(voidCache, Color3.fromRGB(233, 30, 99), 2.2, 14)
@@ -122,7 +124,7 @@ function HollowRealmBuilder.Build(worldFolder: Folder): Folder
 	----------------------------------------------------------------------
 	-- 4. CELESTIAL LIGHT BRIDGE 2 (Intermediate -> Crown Spire Apex)
 	----------------------------------------------------------------------
-	local apexPos = center + Vector3.new(0, 15, -70)
+	local apexPos = hollowCoordinates.ApexIslandCenter
 
 	EnvironmentProps.CreateLightBridge(
 		hollowFolder,
@@ -207,7 +209,7 @@ function HollowRealmBuilder.Build(worldFolder: Folder): Folder
 	altarPrompt.Parent = altarCore
 
 	-- Lore Stele: "The Hollow Prophecy"
-	local stelePos = apexPos + Vector3.new(0, 4, 14)
+	local stelePos = hollowCoordinates.LoreStele
 	local voidStele = createPart(hollowFolder, "HollowProphecyStele", Vector3.new(3.8, 8, 1.8), CFrame.new(stelePos), Color3.fromRGB(26, 20, 32), Enum.Material.Marble)
 	local steleRune = createPart(hollowFolder, "ProphecyRuneGlow", Vector3.new(2.8, 6, 0.4), CFrame.new(stelePos + Vector3.new(0, 0, -0.95)), Color3.fromRGB(233, 30, 99), Enum.Material.Neon, true, false)
 	createLight(steleRune, Color3.fromRGB(233, 30, 99), 2.0, 12)
