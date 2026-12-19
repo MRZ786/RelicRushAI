@@ -173,6 +173,7 @@ export type RaidSessionState = {
 	smokeActiveUntil: number?,
 	bypassWireActive: boolean?,
 	targetPlotIndex: number?,
+	decoyTriggered: boolean?,
 }
 
 export type HeistPhase = "Briefing" | "Infiltration" | "ObjectiveSecured" | "AlarmLockdown" | "Extracted" | "Failed"
