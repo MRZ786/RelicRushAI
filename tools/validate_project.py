@@ -134,6 +134,17 @@ def main() -> None:
     interaction = (SRC / "server" / "services" / "InteractionService.luau").read_text(encoding="utf-8")
     if "validateNPCProximity(player, npcName)" not in interaction:
         fail("NPC rewards are not guarded by server-side proximity validation.")
+    for required in ("getVerifiedTutorialStep", "stepNumber > maxAcceptedStep", "profile.completedTutorial = true"):
+        if required not in interaction:
+            fail("Server-verified tutorial progression invariant missing: " + required)
+
+    onboarding = (SRC / "client" / "controllers" / "OnboardingController.luau").read_text(encoding="utf-8")
+    if "OnboardingController.AdvanceStep(completedStep)" not in onboarding:
+        fail("Onboarding client does not report server-verifiable milestones.")
+
+    quest_controller = (SRC / "client" / "controllers" / "QuestController.luau").read_text(encoding="utf-8")
+    if "tutorialFn:InvokeServer(8)" not in quest_controller:
+        fail("Quest Journal does not record the tutorial journal-open milestone.")
     if "NPC_REQUIRED_REGION" not in interaction or "RegionService.CanAccessRegion(player, requiredRegion)" not in interaction:
         fail("Regional NPC interactions are not guarded by unlock progression.")
 
@@ -152,6 +163,10 @@ def main() -> None:
     base_service = (SRC / "server" / "services" / "BaseService.luau").read_text(encoding="utf-8")
     if "getPlotFolder(EconomyConfig.PLOT_COUNT)" not in base_service:
         fail("Base plots can be assigned before the complete Base District exists.")
+    for required in ("profile.baseData.plotAssigned = true", "profile.baseData.hasCollectedTribute = true",
+                     "profile.baseData.hasPlacedDefense = true"):
+        if required not in base_service:
+            fail("Persisted tutorial milestone write missing: " + required)
 
     quest_service = (SRC / "server" / "services" / "QuestService.luau").read_text(encoding="utf-8")
     if "for _, player in ipairs(Players:GetPlayers()) do" not in quest_service:
