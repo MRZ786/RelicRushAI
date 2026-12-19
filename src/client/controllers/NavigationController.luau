@@ -50,11 +50,11 @@ local CANONICAL_LOCATIONS: { [string]: { pos: Vector3, label: string } } = {
 	["AlchemistIgnis"] = { pos = Vector3.new(39.5, 2.5, 29), label = "Ignis (Alchemist's Emporium)" },
 	["TorvaldBlacksmith"] = { pos = Vector3.new(-52, 2.5, 9.5), label = "Torvald (Artisan Blacksmith)" },
 	["VanceShadow"] = { pos = Vector3.new(-49, 3.0, 35.5), label = "Vance the Shadow (Infiltration Den)" },
-	["ForgottenWilds"] = { pos = Vector3.new(-120, 2, -150), label = "Forgotten Wilds Gateway" },
-	["SunkenVault"] = { pos = Vector3.new(300, 2, 320), label = "Sunken Vault / Obsidian Outpost" },
-	["AshenDomain"] = { pos = Vector3.new(0, 2, -140), label = "Ashen Domain (Empire District)" },
-	["CelestialRift"] = { pos = Vector3.new(0, 2, 70), label = "Celestial Rift Void Portal" },
-	["MarketCenter"] = { pos = Vector3.new(0, 2, 0), label = "Grand Central Plaza (Hollow Crown)" },
+	["ForgottenWilds"] = { pos = Vector3.new(-48, 8.5, -76), label = "Forgotten Wilds Gateway" },
+	["SunkenVault"] = { pos = Vector3.new(96, 8.5, -76), label = "Sunken Vault Gateway" },
+	["AshenDomain"] = { pos = Vector3.new(0, 10, -76), label = "Ashen Domain Gateway" },
+	["CelestialRift"] = { pos = Vector3.new(48, 8.5, -76), label = "Celestial Rift Gateway" },
+	["MarketCenter"] = { pos = Vector3.new(0, 1.1, 52), label = "Forgotten Market Spawn" },
 }
 
 function NavigationController.Init()
@@ -434,48 +434,68 @@ function NavigationController.SetTargetByName(name: string): boolean
 	-- 1. Check Canonical List
 	local entry = CANONICAL_LOCATIONS[name]
 	if entry then
-		-- Search for actual model in Workspace for highlighting
+		-- Resolve the current generated world tree rather than highlighting stale
+		-- paths or relying on pre-migration prototype coordinates.
+		local world = Workspace:FindFirstChild("RelicRushWorld")
+		local market = world and world:FindFirstChild("ForgottenMarket")
 		local foundInstance: Instance? = nil
-		local market = Workspace:FindFirstChild("ForgottenMarket")
 		if market then
-			if name == "ElderCorvus" then
-				foundInstance = market:FindFirstChild("NPC_ElderCorvus")
-			elseif name == "BrimstoneBob" then
-				foundInstance = market:FindFirstChild("NPC_BrimstoneBob")
-			elseif name == "AntiquarianValeria" then
-				foundInstance = market:FindFirstChild("NPC_AntiquarianValeria")
-			elseif name == "AlchemistIgnis" then
-				foundInstance = market:FindFirstChild("NPC_AlchemistIgnis")
-			elseif name == "TorvaldBlacksmith" then
-				foundInstance = market:FindFirstChild("NPC_TorvaldBlacksmith")
-			elseif name == "VanceShadow" then
-				foundInstance = market:FindFirstChild("NPC_VanceShadow")
+			local instanceNames: { [string]: string } = {
+				ElderCorvus = "NPC_ElderCorvus",
+				BrimstoneBob = "NPC_BrimstoneBob",
+				AntiquarianValeria = "NPC_AntiquarianValeria",
+				AlchemistIgnis = "NPC_AlchemistIgnis",
+				TorvaldBlacksmith = "NPC_TorvaldBlacksmith",
+				VanceShadow = "NPC_VanceShadow",
+				ForgottenWilds = "Gate_WhisperingWilds",
+				SunkenVault = "Gate_SunkenVault",
+				AshenDomain = "Gate_EmpireDistrict",
+				CelestialRift = "Gate_HollowRealm",
+			}
+			local instanceName = instanceNames[name]
+			if instanceName then
+				foundInstance = market:FindFirstChild(instanceName)
 			end
 		end
 
-		NavigationController.SetTarget(entry.pos, entry.label, foundInstance)
+		local targetPosition = entry.pos
+		if foundInstance then
+			if foundInstance:IsA("Model") then
+				targetPosition = foundInstance:GetPivot().Position
+			elseif foundInstance:IsA("BasePart") then
+				targetPosition = foundInstance.Position
+			end
+		end
+
+		NavigationController.SetTarget(targetPosition, entry.label, foundInstance)
 		return true
 	end
 
 	-- 2. Dynamic Targets
 	if name == "MyBase" or name == "MyPlinth" or name == "MyCoffer" then
 		-- Find assigned base plot
-		local char = player.Character
 		local myUserId = player.UserId
-		local baseDistrict = Workspace:FindFirstChild("BaseDistrict") or (Workspace:FindFirstChild("ForgottenMarket") and Workspace.ForgottenMarket:FindFirstChild("BaseDistrict"))
-		
+		local world = Workspace:FindFirstChild("RelicRushWorld")
+		local market = world and world:FindFirstChild("ForgottenMarket")
+		local baseDistrict = (market and market:FindFirstChild("BaseDistrict"))
+			or (world and world:FindFirstChild("BaseDistrict"))
+
 		local targetPlot: Folder? = nil
 		if baseDistrict then
 			for _, child in ipairs(baseDistrict:GetChildren()) do
 				if child:IsA("Folder") and child.Name:sub(1, 9) == "BasePlot_" then
+					if child:GetAttribute("OwnerUserId") == myUserId then
+						targetPlot = child
+						break
+					end
+					-- Backward-compatible fallback for plots created before the owner attribute.
 					local sign = child:FindFirstChild("PlotSignPost")
-					if sign then
-						local bb = sign:FindFirstChild("PlotBillboard") :: BillboardGui?
-						local lbl = bb and bb:FindFirstChildOfClass("TextLabel")
-						if lbl and lbl.Text:find(player.Name) then
-							targetPlot = child
-							break
-						end
+					local bb = sign and sign:FindFirstChild("PlotBillboard") :: BillboardGui?
+					local lbl = bb and bb:FindFirstChildOfClass("TextLabel")
+					if lbl and (lbl.Text:find(string.upper(player.DisplayName), 1, true)
+						or lbl.Text:find(player.Name, 1, true)) then
+						targetPlot = child
+						break
 					end
 				end
 			end
@@ -485,14 +505,17 @@ function NavigationController.SetTargetByName(name: string): boolean
 			if name == "MyPlinth" then
 				local plinths = targetPlot:FindFirstChild("RelicPlinthsFolder")
 				local p1 = plinths and plinths:FindFirstChild("Plinth_1")
-				if p1 and p1:IsA("BasePart") then
-					NavigationController.SetTarget(p1.Position, "Your Relic Plinth", p1)
-					return true
+				if p1 then
+					local plinthPart = if p1:IsA("BasePart") then p1 else p1:FindFirstChild("VelvetCushion")
+					if plinthPart and plinthPart:IsA("BasePart") then
+						NavigationController.SetTarget(plinthPart.Position, "Your Relic Plinth", p1)
+						return true
+					end
 				end
 			elseif name == "MyCoffer" then
 				local coffer = targetPlot:FindFirstChild("VaultCoffer")
-				local basePart = coffer and coffer:FindFirstChildWhichIsA("BasePart")
-				if basePart then
+				local basePart = coffer and coffer:FindFirstChild("CofferChest")
+				if basePart and basePart:IsA("BasePart") then
 					NavigationController.SetTarget(basePart.Position, "Your Sanctum Coffer", coffer)
 					return true
 				end
@@ -510,39 +533,45 @@ function NavigationController.SetTargetByName(name: string): boolean
 		end
 
 	elseif name == "ExcavationNode" then
-		-- Locate nearest active dynamic relic node in workspace
+		-- Find the nearest active server-generated relic node in the actual world tree.
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		local myPos = if hrp then hrp.Position else Vector3.new(0, 0, 0)
+		local myPos = if hrp then hrp.Position else Vector3.new(-3000, 12, 0)
 
+		local world = Workspace:FindFirstChild("RelicRushWorld")
+		local wilds = world and world:FindFirstChild("WhisperingWilds")
+		local nodesFolder = wilds and wilds:FindFirstChild("RelicSpawnNodes")
 		local nearestNode: Model? = nil
+		local nearestPart: BasePart? = nil
 		local nearestDist = math.huge
 
-		local wilds = Workspace:FindFirstChild("WhisperingWilds") or Workspace
-		for _, desc in ipairs(wilds:GetDescendants()) do
-			if desc:IsA("Model") and (desc.Name:find("RelicNode") or desc.Name:find("Node_")) then
-				local primary = desc.PrimaryPart or desc:FindFirstChildWhichIsA("BasePart")
-				if primary then
-					local d = (primary.Position - myPos).Magnitude
-					if d < nearestDist then
-						nearestDist = d
-						nearestNode = desc
+		if nodesFolder then
+			for _, node in ipairs(nodesFolder:GetChildren()) do
+				if node:IsA("Model") then
+					local nodeBase = node:FindFirstChild("NodeBase")
+					local primary = if nodeBase and nodeBase:IsA("BasePart")
+						then nodeBase
+						else (node.PrimaryPart or node:FindFirstChildWhichIsA("BasePart"))
+					if primary and primary:IsA("BasePart") then
+						local distance = (primary.Position - myPos).Magnitude
+						if distance < nearestDist then
+							nearestDist = distance
+							nearestNode = node
+							nearestPart = primary
+						end
 					end
 				end
 			end
 		end
 
-		if nearestNode then
-			local primary = nearestNode.PrimaryPart or nearestNode:FindFirstChildWhichIsA("BasePart")
-			if primary then
-				NavigationController.SetTarget(primary.Position, "Glowing Relic Node", nearestNode)
-				return true
-			end
-		else
-			-- Fallback to Forgotten Wilds Dig Site
-			NavigationController.SetTarget(Vector3.new(-220, 2, -150), "Forgotten Wilds Dig Site", nil)
+		if nearestNode and nearestPart then
+			NavigationController.SetTarget(nearestPart.Position, "Glowing Relic Node", nearestNode)
 			return true
 		end
+
+		-- Fallback points to the Wilds forest center, not the pre-migration prototype.
+		NavigationController.SetTarget(Vector3.new(-5000, 10, 0), "Forgotten Wilds Dig Site", nil)
+		return true
 	end
 
 	return false
