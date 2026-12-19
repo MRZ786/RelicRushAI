@@ -102,6 +102,10 @@ def main() -> None:
         "production DataStore fail-closed": "Refusing to start with volatile player data",
         "session-lock lease acquisition": "acquireSessionLock",
         "session-lock renewal before saves": "renewSessionLock(userId, sessionToken)",
+        "profile-store fencing token acquisition": "setProfileSessionFence(userId, sessionToken)",
+        "fencing token checked on every profile write": "current._sessionToken ~= sessionToken",
+        "profile writes use atomic UpdateAsync": "store:UpdateAsync(\"player_\" .. tostring(userId)",
+        "profile save serialization is single-writer": "savingProfiles[userId] = true",
         "Vector3 serialization for placed objects": "serializeProfileForDataStore(profile)",
         "Vector3 restoration on load": "placedObject.position = Vector3.new(x, y, z)",
     }
@@ -122,6 +126,29 @@ def main() -> None:
     inventory = (SRC / "server" / "services" / "InventoryService.luau").read_text(encoding="utf-8")
     if "RemoteRegistry.Events.ShowNotification" in inventory:
         fail("InventoryService references an unregistered ShowNotification event.")
+
+    interaction = (SRC / "server" / "services" / "InteractionService.luau").read_text(encoding="utf-8")
+    if "validateNPCProximity(player, npcName)" not in interaction:
+        fail("NPC rewards are not guarded by server-side proximity validation.")
+
+    exploration = (SRC / "server" / "services" / "ExplorationService.luau").read_text(encoding="utf-8")
+    for required in ("validateWorldProximity", "TreasureUrn_", "HourglassAltar", "AltarCore", "CryptRelicPlinth"):
+        if required not in exploration:
+            fail("Exploration proximity invariant missing: " + required)
+
+    base = (SRC / "server" / "services" / "BaseService.luau").read_text(encoding="utf-8")
+    for required in ("validateCofferProximity", "targetPlotIndex", "session.phase == \"CofferBreached\""):
+        if required not in base:
+            fail("Raid/coffer server validation invariant missing: " + required)
+
+    heist = (SRC / "server" / "services" / "HeistService.luau").read_text(encoding="utf-8")
+    for required in ("NPC_VanceShadow", "SecurityConsoleDesk", "validateWorldProximity"):
+        if required not in heist:
+            fail("Heist proximity invariant missing: " + required)
+
+    world = (SRC / "server" / "world" / "WorldBuilder.luau").read_text(encoding="utf-8")
+    if "interactionService.InteractNPC(player" in world:
+        fail("WorldBuilder still duplicates NPC rewards on prompt open.")
 
     print("[PASS] Rojo project JSON and required DataModel roots")
     print(f"[PASS] {len(remote_functions)} RemoteFunctions have exactly one service owner")
