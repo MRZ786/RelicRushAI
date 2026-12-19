@@ -118,6 +118,9 @@ function QuestService.EvaluateQuests(player: Player, eventChanged: boolean?): bo
 	end
 
 	if changed then
+		-- Keep the complete replicated profile (including daily counters) aligned
+		-- with the quest-state event consumed by the HUD and quest journal.
+		EconomyService.SyncProfileToClient(player)
 		fireQuestProgress(player, profile)
 	end
 	return changed
