@@ -336,10 +336,10 @@ end
 -- ACTION COMBAT SYSTEM (PVE GUARDIANS & CONTESTED PVP)
 -- =============================================================================
 function DungeonCombatService.PlayerAttack(player: Player, targetEntityId: string): (boolean, string, number)
-	local char = player.Character
-	if not char then return false, "Character not found.", 0 end
-	local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not hrp then return false, "RootPart not found.", 0 end
+	local hrp = getPlayerRoot(player)
+	if not hrp then
+		return false, "A living character is required to attack.", 0
+	end
 
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Profile unavailable.", 0 end
