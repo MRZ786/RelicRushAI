@@ -356,6 +356,20 @@ check(
     "A slow profile load must not leave a joined player without a restored base.",
 )
 check(
+    "Relic buffs wait for the loaded profile on character spawn",
+    "applyBuffsAfterProfileLoad" in read("src/server/services/InventoryService.luau")
+    and "ProfileService.GetProfile(player)" in read("src/server/services/InventoryService.luau")
+    and "task.delay(0.2" not in read("src/server/services/InventoryService.luau"),
+    "Character buffs must not be skipped when DataStore loading takes longer than character spawn.",
+)
+check(
+    "Initial quest evaluation waits for profile readiness",
+    "evaluateAfterProfileLoad" in read("src/server/services/QuestService.luau")
+    and "local deadline = os.clock() + 30" in read("src/server/services/QuestService.luau")
+    and "task.delay(2" not in read("src/server/services/QuestService.luau"),
+    "Fresh and returning players must receive initial quest evaluation after profile load.",
+)
+check(
     "Released plots clear old player content and restore tier-one visuals",
     "resetPlotForReuse(idx, plotFolder)" in base_service
     and 'FindFirstChild("PlacedObjectsFolder")' in base_service
