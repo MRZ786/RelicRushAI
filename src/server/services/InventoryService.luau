@@ -439,14 +439,56 @@ function InventoryService.ClaimMilestoneReward(player: Player, milestoneId: stri
 	return true, "Milestone reward claimed successfully."
 end
 
-function InventoryService.Init()
-	-- Wire character spawning to re-apply active relic buffs
-	Players.PlayerAdded:Connect(function(player)
-		player.CharacterAdded:Connect(function(character)
-			task.wait(0.2)
-			InventoryService.ApplyActiveBuffs(player, character)
-		end)
+local scheduledBuffCharacters: { [Player]: Model } = {}
+
+local function applyBuffsAfterProfileLoad(player: Player, character: Model)
+	if scheduledBuffCharacters[player] == character then
+		return
+	end
+	scheduledBuffCharacters[player] = character
+
+	task.spawn(function()
+		local deadline = os.clock() + 30
+		while player.Parent and player.Character == character
+			and not ProfileService.GetProfile(player) and os.clock() < deadline do
+			task.wait(0.1)
+		end
+
+		if scheduledBuffCharacters[player] ~= character then
+			return
+		end
+		scheduledBuffCharacters[player] = nil
+
+		if not player.Parent or player.Character ~= character or not character.Parent then
+			return
+		end
+		if not ProfileService.GetProfile(player) then
+			warn(string.format("[InventoryService] Profile was not ready to apply relic buffs for %s.", player.Name))
+			return
+		end
+
+		InventoryService.ApplyActiveBuffs(player, character)
 	end)
+end
+
+function InventoryService.Init()
+	-- Wait for profile ownership before applying persisted relic buffs.
+	local function setupPlayer(player: Player)
+		player.CharacterAdded:Connect(function(character)
+			applyBuffsAfterProfileLoad(player, character)
+		end)
+		if player.Character then
+			applyBuffsAfterProfileLoad(player, player.Character)
+		end
+	end
+
+	Players.PlayerAdded:Connect(setupPlayer)
+	Players.PlayerRemoving:Connect(function(player)
+		scheduledBuffCharacters[player] = nil
+	end)
+	for _, player in ipairs(Players:GetPlayers()) do
+		setupPlayer(player)
+	end
 
 	local equipFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.RequestEquipRelic)
 	equipFn.OnServerInvoke = function(player: Player, instanceId: any)
