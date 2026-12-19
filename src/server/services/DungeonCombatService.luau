@@ -115,6 +115,18 @@ local PVP_CRUCIBLE_BOUNDS = {
 }
 
 local playerPvPStates: { [number]: boolean } = {}
+local lastAttackAt: { [number]: number } = {}
+local ATTACK_COOLDOWN_SECONDS = 0.65
+
+local function consumeAttackCooldown(player: Player): boolean
+	local now = os.clock()
+	local previous = lastAttackAt[player.UserId] or 0
+	if now - previous < ATTACK_COOLDOWN_SECONDS then
+		return false
+	end
+	lastAttackAt[player.UserId] = now
+	return true
+end
 
 local PUZZLE_PROMPT_NAMES: { [string]: { [string]: string } } = {
 	Dungeon_Wilds_Crypt = {
@@ -386,6 +398,10 @@ function DungeonCombatService.PlayerAttack(player: Player, targetEntityId: strin
 			return false, "Target is out of attack range.", 0
 		end
 
+		if not consumeAttackCooldown(player) then
+			return false, "Recover before your next strike.", 0
+		end
+
 		guardian.currentHealth = math.max(0, guardian.currentHealth - attackDamage)
 		local event = NetworkUtil.GetEvent(RemoteRegistry.Events.CombatDamageDealt)
 		event:FireClient(player, guardian.name, attackDamage, guardian.currentHealth, guardian.maxHealth)
@@ -424,6 +440,10 @@ function DungeonCombatService.PlayerAttack(player: Player, targetEntityId: strin
 			local dist = (hrp.Position - targetHrp.Position).Magnitude
 			if dist > 18 then
 				return false, "Rival player is out of melee range.", 0
+			end
+
+			if not consumeAttackCooldown(player) then
+				return false, "Recover before your next strike.", 0
 			end
 
 			local pvpDamage = math.floor(attackDamage * 0.4) -- Balanced PvP damage scaling
@@ -529,6 +549,19 @@ end
 -- =============================================================================
 function DungeonCombatService.Init()
 	print("[DungeonCombatService] Initializing Dungeons, Traps, Guardian AI, and Contested PvP...")
+
+	Players.PlayerRemoving:Connect(function(player)
+		local userId = player.UserId
+		lastAttackAt[userId] = nil
+		playerPvPStates[userId] = nil
+		for _, dungeon in pairs(DUNGEONS) do
+			if dungeon.bossDefeated then dungeon.bossDefeated[userId] = nil end
+			if dungeon.playerPuzzleProgress then dungeon.playerPuzzleProgress[userId] = nil end
+			if dungeon.plateTimers then dungeon.plateTimers[userId] = nil end
+			if dungeon.platesActive then dungeon.platesActive[userId] = nil end
+			if dungeon.lightPathIndex then dungeon.lightPathIndex[userId] = nil end
+		end
+	end)
 
 	-- 1. Hook Remote Functions
 	local attackFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.RequestCombatAttack)
