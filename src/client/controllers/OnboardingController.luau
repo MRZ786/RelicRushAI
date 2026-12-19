@@ -262,11 +262,7 @@ function OnboardingController.UpdateProfile(profile: PlayerProfile)
 		if profile.unlockedZones and profile.unlockedZones.ForgottenWilds then
 			completedStep = 3
 
-			local discoveredCount = 0
-			for _ in pairs(profile.discoveredRelics or {}) do
-				discoveredCount += 1
-			end
-			local hasExcavated = #profile.inventory >= 2 or discoveredCount >= 2
+			local hasExcavated = profile.hasHarvestedWildsNode == true
 				or (profile.discoveredCaches and profile.discoveredCaches.cache_wilds_offering == true)
 			if hasExcavated then
 				completedStep = 4
