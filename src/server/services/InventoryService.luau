@@ -432,7 +432,7 @@ function InventoryService.ClaimMilestoneReward(player: Player, milestoneId: stri
 	local updateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.ProfileUpdated)
 	updateEvent:FireClient(player, profile)
 
-	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.ShowNotification)
+	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
 	local titleMsg = if def.rewardTitle then " | Title: [" .. def.rewardTitle .. "]" else ""
 	notif:FireClient(player, "Milestone Claimed!", string.format("Claimed '%s' (+$%d, +%d Shards%s)", def.title, def.rewardCash, def.rewardShards, titleMsg), "Success")
 
