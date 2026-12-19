@@ -779,10 +779,47 @@ end
 
 function BaseService.TriggerDecoyTrap(infiltrator: Player): (boolean, string)
 	local session = activeRaids[infiltrator.UserId]
-	if not session then
-		return false, "No active raid session."
+	if not session or session.phase ~= "Infiltrating" then
+		return false, "No active infiltration to trigger a decoy against."
+	end
+	if session.decoyTriggered then
+		return false, "This decoy has already triggered during the current raid."
 	end
 
+	local targetPlot = getPlotFolder(session.targetPlotIndex or 0)
+	local placedFolder = targetPlot and targetPlot:FindFirstChild("PlacedObjectsFolder")
+	if not placedFolder then
+		return false, "The target sanctum has no placed decoy coffer."
+	end
+
+	local rootPosition = getCharacterPosition(infiltrator)
+	if not rootPosition then
+		return false, "Character unavailable."
+	end
+
+	local nearestDecoyPosition: Vector3? = nil
+	local nearestDistance = math.huge
+	for _, placedModel in ipairs(placedFolder:GetChildren()) do
+		if placedModel:IsA("Model") and placedModel:GetAttribute("ItemId") == "defense_decoy_coffer" then
+			local decoyPart = placedModel.PrimaryPart or placedModel:FindFirstChild("DecoyChest")
+			if decoyPart and decoyPart:IsA("BasePart") then
+				local distance = (rootPosition - decoyPart.Position).Magnitude
+				if distance < nearestDistance then
+					nearestDistance = distance
+					nearestDecoyPosition = decoyPart.Position
+				end
+			end
+		end
+	end
+
+	if not nearestDecoyPosition then
+		return false, "The target sanctum has no active decoy coffer."
+	end
+	if nearestDistance > 16 then
+		return false, string.format("Move closer to the decoy coffer (Distance: %.1f studs).", nearestDistance)
+	end
+
+	session.decoyTriggered = true
 	session.alarmLevel = 100
 	session.deadlineTime = math.max(os.time() + 5, session.deadlineTime - 10)
 
@@ -1726,6 +1763,12 @@ function BaseService.Init()
 	siphonFn.OnServerInvoke = function(player: Player)
 		local ok, msg, c, s = BaseService.SiphonCoffer(player)
 		return { success = ok, message = msg, cash = c, shards = s }
+	end
+
+	local decoyFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.TriggerDecoyTrap)
+	decoyFn.OnServerInvoke = function(player: Player)
+		local ok, msg = BaseService.TriggerDecoyTrap(player)
+		return { success = ok, message = msg }
 	end
 
 	local extractRaidFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.ExtractRaid)
