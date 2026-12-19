@@ -16,11 +16,34 @@ local TransactionService = require(script.Parent.TransactionService)
 
 local QuestService = {}
 
-function QuestService.EvaluateQuests(player: Player)
-	local profile = ProfileService.GetProfile(player)
-	if not profile then return end
+local function resetDailyQuestsIfNeeded(profile: CommonTypes.PlayerProfile): boolean
+	local currentDay = math.floor(os.time() / 86400)
+	if profile.dailyQuestDay == currentDay then
+		return false
+	end
 
-	local changed = false
+	profile.dailyQuestDay = currentDay
+	profile.dailyRelicNodesHarvested = 0
+	profile.completedQuests["daily_wilds_harvest"] = nil
+	profile.completedQuests["daily_rival_raid"] = nil
+	profile.claimedQuests["daily_wilds_harvest"] = nil
+	profile.claimedQuests["daily_rival_raid"] = nil
+	return true
+end
+
+local function fireQuestProgress(player: Player, profile: CommonTypes.PlayerProfile)
+	local evt = NetworkUtil.GetEvent(RemoteRegistry.Events.QuestProgressUpdated)
+	NetworkUtil.FireClient(evt, player, profile.completedQuests, profile.claimedQuests)
+end
+
+function QuestService.EvaluateQuests(player: Player, eventChanged: boolean?): boolean
+	local profile = ProfileService.GetProfile(player)
+	if not profile then return false end
+
+	local changed = eventChanged == true
+	if resetDailyQuestsIfNeeded(profile) then
+		changed = true
+	end
 
 	-- Quest 1: The Calling
 	if profile.hasSelectedStarter and not profile.completedQuests["quest_the_calling"] then
@@ -55,12 +78,6 @@ function QuestService.EvaluateQuests(player: Player)
 		changed = true
 	end
 
-	-- Quest 5: Vault Tithe (Collected passive income at least once)
-	-- Verified via recordEvent or if cash exceeds starting + initial quest payouts
-	if profile.currencies.Cash > 600 and not profile.completedQuests["quest_tribute_tithe"] then
-		profile.completedQuests["quest_tribute_tithe"] = true
-		changed = true
-	end
 
 	-- Quest 6: Fortify Sanctum (Base defense rating reaches 25+)
 	if (profile.baseData.defenseRating or 10) >= 25 and not profile.completedQuests["quest_fortify_defenses"] then
@@ -74,17 +91,6 @@ function QuestService.EvaluateQuests(player: Player)
 		changed = true
 	end
 
-	-- Quest 8: Shadow Infiltration (Started an infiltration raid)
-	if profile.completedHeistsCount >= 1 and not profile.completedQuests["quest_shadow_infiltration"] then
-		profile.completedQuests["quest_shadow_infiltration"] = true
-		changed = true
-	end
-
-	-- Quest 9: Coffer Breach & Escape (Breached and siphoned a rival coffer)
-	if profile.completedHeistsCount >= 2 and not profile.completedQuests["quest_vault_breach"] then
-		profile.completedQuests["quest_vault_breach"] = true
-		changed = true
-	end
 
 	-- Quest 10: The Sunken Catacombs (Unlocked Sunken Vault)
 	if profile.unlockedZones and profile.unlockedZones["SunkenVault"] and not profile.completedQuests["quest_sunken_catacombs"] then
@@ -92,8 +98,8 @@ function QuestService.EvaluateQuests(player: Player)
 		changed = true
 	end
 
-	-- Quest 11: Ashen Crucible (Unlocked Ashen Domain & discovered 4+ relics)
-	if profile.unlockedZones and profile.unlockedZones["AshenDomain"] and relicCount >= 4 and not profile.completedQuests["quest_ashen_conquest"] then
+	-- Quest 11: Ashen Crucible (Unlock Ashen Domain and discover 3 unique relics)
+	if profile.unlockedZones and profile.unlockedZones["AshenDomain"] and relicCount >= 3 and not profile.completedQuests["quest_ashen_conquest"] then
 		profile.completedQuests["quest_ashen_conquest"] = true
 		changed = true
 	end
@@ -104,50 +110,66 @@ function QuestService.EvaluateQuests(player: Player)
 		changed = true
 	end
 
-	-- Daily: Daily Excavation
-	if relicCount >= 2 and not profile.completedQuests["daily_wilds_harvest"] then
+	-- Daily excavation and repeatable tribute are event-driven, not inferred
+	-- from permanent inventory or slot state.
+	if profile.dailyRelicNodesHarvested >= 2 and not profile.completedQuests["daily_wilds_harvest"] then
 		profile.completedQuests["daily_wilds_harvest"] = true
 		changed = true
 	end
 
-	-- Repeatable: Tithe
-	if hasSlotted and not profile.completedQuests["repeatable_tribute_collect"] then
-		profile.completedQuests["repeatable_tribute_collect"] = true
-		changed = true
-	end
-
 	if changed then
-		local evt = NetworkUtil.GetEvent(RemoteRegistry.Events.QuestProgressUpdated)
-		NetworkUtil.FireClient(evt, player, profile.completedQuests, profile.claimedQuests)
+		fireQuestProgress(player, profile)
 	end
+	return changed
 end
 
 function QuestService.RecordEvent(player: Player, eventName: string)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return end
 
+	local changed = resetDailyQuestsIfNeeded(profile)
+
 	if eventName == "income_collected" then
-		profile.completedQuests["quest_tribute_tithe"] = true
-		profile.completedQuests["repeatable_tribute_collect"] = true
-		local evt = NetworkUtil.GetEvent(RemoteRegistry.Events.QuestProgressUpdated)
-		NetworkUtil.FireClient(evt, player, profile.completedQuests, profile.claimedQuests)
+		if not profile.completedQuests["quest_tribute_tithe"] then
+			profile.completedQuests["quest_tribute_tithe"] = true
+			changed = true
+		end
+		if profile.claimedQuests["repeatable_tribute_collect"] then
+			-- A fresh collection re-arms the repeatable reward after the prior claim.
+			profile.claimedQuests["repeatable_tribute_collect"] = nil
+			changed = true
+		end
+		if not profile.completedQuests["repeatable_tribute_collect"] then
+			profile.completedQuests["repeatable_tribute_collect"] = true
+			changed = true
+		end
 	elseif eventName == "raid_started" then
-		profile.completedQuests["quest_shadow_infiltration"] = true
-		local evt = NetworkUtil.GetEvent(RemoteRegistry.Events.QuestProgressUpdated)
-		NetworkUtil.FireClient(evt, player, profile.completedQuests, profile.claimedQuests)
+		if not profile.completedQuests["quest_shadow_infiltration"] then
+			profile.completedQuests["quest_shadow_infiltration"] = true
+			changed = true
+		end
 	elseif eventName == "raid_extracted" then
-		profile.completedQuests["quest_vault_breach"] = true
-		profile.completedQuests["daily_rival_raid"] = true
-		local evt = NetworkUtil.GetEvent(RemoteRegistry.Events.QuestProgressUpdated)
-		NetworkUtil.FireClient(evt, player, profile.completedQuests, profile.claimedQuests)
+		if not profile.completedQuests["quest_vault_breach"] then
+			profile.completedQuests["quest_vault_breach"] = true
+			changed = true
+		end
+		if not profile.completedQuests["daily_rival_raid"] then
+			profile.completedQuests["daily_rival_raid"] = true
+			changed = true
+		end
 	elseif eventName == "node_harvested" then
-		profile.completedQuests["quest_wilds_discovery"] = true
-		profile.completedQuests["daily_wilds_harvest"] = true
-		local evt = NetworkUtil.GetEvent(RemoteRegistry.Events.QuestProgressUpdated)
-		NetworkUtil.FireClient(evt, player, profile.completedQuests, profile.claimedQuests)
+		profile.dailyRelicNodesHarvested = math.max(0, profile.dailyRelicNodesHarvested) + 1
+		if not profile.completedQuests["quest_wilds_discovery"] then
+			profile.completedQuests["quest_wilds_discovery"] = true
+			changed = true
+		end
+		if profile.dailyRelicNodesHarvested >= 2 and not profile.completedQuests["daily_wilds_harvest"] then
+			profile.completedQuests["daily_wilds_harvest"] = true
+			changed = true
+		end
 	end
 
-	QuestService.EvaluateQuests(player)
+	QuestService.EvaluateQuests(player, changed)
 end
 
 function QuestService.ClaimReward(player: Player, questId: string, idempotencyKey: string?): (boolean, string)
