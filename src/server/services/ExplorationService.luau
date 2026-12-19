@@ -17,6 +17,7 @@ local ProfileService = require(script.Parent.ProfileService)
 local EconomyService = require(script.Parent.EconomyService)
 local InventoryService = require(script.Parent.InventoryService)
 local RelicMeshBuilder = require(script.Parent.Parent.world.RelicMeshBuilder)
+local WorldCoordinates = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("WorldCoordinates"))
 
 type WorldZoneId = CommonTypes.WorldZoneId
 type RelicRarity = CommonTypes.RelicRarity
@@ -57,7 +58,7 @@ local LORE_STELES: { [string]: { pos: Vector3, name: string, loreText: string, r
 		rewardShards = 35,
 	},
 	["stele_wilds_chronicles"] = {
-		pos = Vector3.new(-280, 5, -130),
+		pos = WorldCoordinates.ForgottenWilds.LoreStele,
 		name = "The Verdant Oath",
 		loreText = "Roots drinking from ancient celestial veins remember what time sought to erase.",
 		rewardCash = 80,
@@ -82,7 +83,7 @@ local REGIONAL_CACHES: { [string]: { pos: Vector3, name: string, minCash: number
 		cooldown = 120,
 	},
 	["cache_wilds_offering"] = {
-		pos = Vector3.new(-272, 4, -224),
+		pos = WorldCoordinates.ForgottenWilds.OfferingUrn,
 		name = "Druidic Offering Urn",
 		minCash = 45,
 		maxCash = 75,
@@ -111,16 +112,17 @@ function ExplorationService.SpawnAllZoneNodes()
 	local world = Workspace:FindFirstChild("RelicRushWorld")
 	if not world then return end
 
+	local zoneFolderNames: { [string]: string } = {
+		ForgottenWilds = "WhisperingWilds",
+		SunkenVault = "ObsidianOutpost",
+		AshenDomain = "EmpireDistrict",
+		CelestialRift = "HollowRealm",
+	}
+
 	for zoneId, zoneCfg in pairs(ZoneLootTables.Zones) do
-		-- Find or create zone container folder
-		local zoneFolder = world:FindFirstChild(zoneId)
-		if not zoneFolder then
-			-- Fallback to legacy names if needed
-			if zoneId == "ForgottenWilds" then zoneFolder = world:FindFirstChild("WhisperingWilds") end
-			if zoneId == "SunkenVault" then zoneFolder = world:FindFirstChild("ObsidianOutpost") end
-			if zoneId == "AshenDomain" then zoneFolder = world:FindFirstChild("EmpireDistrict") end
-			if zoneId == "CelestialRift" then zoneFolder = world:FindFirstChild("HollowRealm") end
-		end
+		-- Prefer the actual builder folder over empty compatibility alias folders.
+		local builderFolderName = zoneFolderNames[zoneId] or zoneId
+		local zoneFolder = world:FindFirstChild(builderFolderName) or world:FindFirstChild(zoneId)
 
 		if not zoneFolder then
 			zoneFolder = Instance.new("Folder")
