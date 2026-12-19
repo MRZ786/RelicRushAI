@@ -559,6 +559,13 @@ check(
     "Guardian victory must not allow a remote vault claim from anywhere in the world.",
 )
 check(
+    "Dungeon vault claims preserve rewards when inventory is full",
+    dungeon_service.index("InventoryService.AddRelic(player, reward.relicId)")
+    < dungeon_service.index("dungeon.bossDefeated[uId] = false")
+    and "Make room in your relic inventory before claiming this vault." in dungeon_service,
+    "A vault claim must not consume the boss reward flag or grant partial rewards before the relic is delivered.",
+)
+check(
     "Merchant purchases and sales require Brimstone Bob proximity",
     "validateMerchantProximity(player)" in economy_service
     and 'FindFirstChild("NPC_BrimstoneBob", true)' in economy_service
