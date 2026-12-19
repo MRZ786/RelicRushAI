@@ -144,6 +144,14 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		mockClientSend == false,
 		"NetworkUtil attempted to send a RemoteEvent to a non-Player QA fixture")
 
+	-- Check 1e: Remote puzzle input cannot inject invalid plate indices.
+	local invalidAshenPlateOk = DungeonCombatService.InteractPuzzle(mockPlayer, "Dungeon_Ashen_Catacombs", "4")
+	local fractionalAshenPlateOk = DungeonCombatService.InteractPuzzle(mockPlayer, "Dungeon_Ashen_Catacombs", "1.5")
+	local invalidAstralPlateOk = DungeonCombatService.InteractPuzzle(mockPlayer, "Dungeon_Hollow_Sanctum", "5")
+	assertTest("Check 1e: Dungeon Puzzle Plate Bounds (3 Ashen / 4 Astral)",
+		invalidAshenPlateOk == false and fractionalAshenPlateOk == false and invalidAstralPlateOk == false,
+		"Puzzle endpoint accepted an invalid or fractional pressure/light plate identifier")
+
 	-- Check 2: Starter Relics Validation
 	local starterCount = #RelicDefinitions.StarterRelicIds
 	assertTest("Check 2: 4 Starter Relics Defined", starterCount == 4, "Expected 4 starter relics, got " .. tostring(starterCount))
