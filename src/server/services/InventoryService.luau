@@ -175,18 +175,45 @@ function InventoryService.AddRelic(player: Player, definitionId: string): (boole
 	return true, "Relic added to inventory.", newInstance
 end
 
+local function clearRelicBaseReferences(player: Player, profile: CommonTypes.PlayerProfile, instanceId: string)
+	local plotFolder: Instance? = nil
+	for slotIndex = 1, EconomyConfig.BASE_RELIC_SLOTS do
+		if profile.baseData.slottedRelicIds[slotIndex] == instanceId then
+			profile.baseData.slottedRelicIds[slotIndex] = nil
+
+			if not plotFolder then
+				local world = Workspace:FindFirstChild("RelicRushWorld")
+				local market = world and world:FindFirstChild("ForgottenMarket")
+				local district = market and market:FindFirstChild("BaseDistrict")
+				plotFolder = district and district:FindFirstChild("BasePlot_" .. tostring(profile.baseData.plotIndex))
+			end
+
+			local plinths = plotFolder and plotFolder:FindFirstChild("RelicPlinthsFolder")
+			local plinth = plinths and plinths:FindFirstChild("Plinth_" .. tostring(slotIndex))
+			local display = plinth and plinth:FindFirstChild("SlottedRelicDisplay")
+			if display then
+				display:Destroy()
+			end
+		end
+	end
+
+	if profile.showcaseRelicId == instanceId then
+		profile.showcaseRelicId = nil
+	end
+end
+
 function InventoryService.RemoveRelic(player: Player, instanceId: string): (boolean, string, RelicInstance?)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then
 		return false, "Player profile unavailable.", nil
 	end
 
-	local targetIndex = nil
-	local targetInstance = nil
-	for i, inst in ipairs(profile.inventory) do
-		if inst.instanceId == instanceId then
-			targetIndex = i
-			targetInstance = inst
+	local targetIndex: number? = nil
+	local targetInstance: RelicInstance? = nil
+	for index, relicInstance in ipairs(profile.inventory) do
+		if relicInstance.instanceId == instanceId then
+			targetIndex = index
+			targetInstance = relicInstance
 			break
 		end
 	end
@@ -199,7 +226,10 @@ function InventoryService.RemoveRelic(player: Player, instanceId: string): (bool
 		InventoryService.UnequipRelic(player)
 	end
 
+	clearRelicBaseReferences(player, profile, instanceId)
 	table.remove(profile.inventory, targetIndex)
+	InventoryService.UpdateSynergies(player)
+
 	return true, "Relic removed.", targetInstance
 end
 
@@ -333,46 +363,12 @@ function InventoryService.DepositToVault(player: Player, instanceId: string): (b
 		return false, "Stand beside your Sanctum Storage Chest to deposit a relic."
 	end
 
-	local targetIdx = nil
-	local targetInst = nil
-	for i, inst in ipairs(profile.inventory) do
-		if inst.instanceId == instanceId then
-			targetIdx = i
-			targetInst = inst
-			break
-		end
+	local removeOk, removeMessage, removedRelic = InventoryService.RemoveRelic(player, instanceId)
+	if not removeOk or not removedRelic then
+		return false, removeMessage
 	end
 
-	if not targetIdx or not targetInst then
-		return false, "Relic not found in player inventory."
-	end
-
-	if profile.equippedRelicId == instanceId then
-		InventoryService.UnequipRelic(player)
-	end
-
-	-- A relic cannot continue generating passive tribute after it moves into
-	-- vault storage. Clear every matching plinth slot and its physical display.
-	local plotFolder: Instance? = nil
-	for slotIndex = 1, EconomyConfig.BASE_RELIC_SLOTS do
-		if profile.baseData.slottedRelicIds[slotIndex] == instanceId then
-			profile.baseData.slottedRelicIds[slotIndex] = nil
-			if not plotFolder then
-				local world = Workspace:FindFirstChild("RelicRushWorld")
-				local market = world and world:FindFirstChild("ForgottenMarket")
-				local district = market and market:FindFirstChild("BaseDistrict")
-				plotFolder = district and district:FindFirstChild("BasePlot_" .. tostring(profile.baseData.plotIndex))
-			end
-			local plinths = plotFolder and plotFolder:FindFirstChild("RelicPlinthsFolder")
-			local plinth = plinths and plinths:FindFirstChild("Plinth_" .. tostring(slotIndex))
-			local display = plinth and plinth:FindFirstChild("SlottedRelicDisplay")
-			if display then
-				display:Destroy()
-			end
-		end
-	end
-
-	table.remove(profile.inventory, targetIdx)
+	local targetInst = removedRelic
 	if not profile.baseVaultStorage then
 		profile.baseVaultStorage = {}
 	end
