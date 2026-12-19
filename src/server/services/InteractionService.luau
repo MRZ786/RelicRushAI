@@ -177,14 +177,23 @@ function InteractionService.CompleteTutorialStep(player: Player, stepNumber: num
 		return false, "Player profile unavailable."
 	end
 
+	if type(stepNumber) ~= "number"
+		or stepNumber ~= stepNumber
+		or stepNumber % 1 ~= 0
+		or stepNumber < 1
+		or stepNumber > 9 then
+		return false, "Tutorial step must be an integer from 1 to 9."
+	end
+
 	if profile.completedTutorial then
 		return true, "Tutorial already completed."
 	end
 
-	if stepNumber > profile.tutorialStep then
-		profile.tutorialStep = stepNumber
+	if stepNumber <= profile.tutorialStep then
+		return true, string.format("Tutorial step %d is already recorded.", profile.tutorialStep)
 	end
 
+	profile.tutorialStep = stepNumber
 	if profile.tutorialStep >= 9 then
 		profile.completedTutorial = true
 		profile.currencies.Cash += 200
@@ -207,14 +216,20 @@ function InteractionService.SkipTutorial(player: Player): (boolean, string)
 		return false, "Player profile unavailable."
 	end
 
+	if profile.completedTutorial then
+		return true, "Tutorial already completed."
+	end
+
 	profile.completedTutorial = true
 	profile.tutorialStep = 9
+	profile.currencies.Cash += 200
+	profile.currencies.RelicShards += 25
 	EconomyService.SyncProfileToClient(player)
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(player, "Tutorial Skipped", "Onboarding skipped. You have full access to explore, build, and raid!", "Info")
+	notif:FireClient(player, "Tutorial Skipped", "Onboarding skipped. Rewarded +$200 Cash and +25 Relic Shards. You have full access to explore, build, and raid!", "Success")
 
-	return true, "Tutorial skipped."
+	return true, "Tutorial skipped. Onboarding bonus awarded."
 end
 
 function InteractionService.Init()
