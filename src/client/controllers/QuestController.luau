@@ -140,9 +140,18 @@ function QuestController.Open(profile: PlayerProfile?)
 			)
 			title.Font = Enum.Font.GothamBold
 
+			local descriptionText = quest.description
+			if quest.questId == "daily_wilds_harvest" then
+				descriptionText = string.format(
+					"%s  Progress: %d/2 nodes today.",
+					quest.description,
+					math.clamp(targetProfile.dailyRelicNodesHarvested or 0, 0, 2)
+				)
+			end
+
 			local desc = UIComponents.CreateLabel(
 				card,
-				quest.description,
+				descriptionText,
 				UDim2.new(0.68, 0, 0, 28),
 				UDim2.new(0, 12, 0, 28),
 				11,
