@@ -100,7 +100,7 @@ def main() -> None:
     profile_source = (SRC / "server" / "services" / "ProfileService.luau").read_text(encoding="utf-8")
     if "unlockedZones = {}," not in profile_source:
         fail("Fresh profiles must not start with Forgotten Wilds unlocked.")
-    if "if not raw.hasSelectedStarter:" not in profile_source:
+    if "if not raw.hasSelectedStarter then" not in profile_source:
         fail("Legacy profile migration must clear Wilds unlock aliases before starter bond.")
     required_profile_invariants = {
         "production DataStore fail-closed": "Refusing to start with volatile player data",
