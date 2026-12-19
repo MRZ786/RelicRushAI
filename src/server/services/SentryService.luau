@@ -280,10 +280,10 @@ function SentryService.Update(dt: number)
 				if heistSession and heistSession.phase ~= "Extracted" and heistSession.phase ~= "Failed" then
 					HeistService.TriggerAlarm(detectedPlayer, 25, "Obsidian Sentry spotted intruder!")
 					local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-					notif:FireClient(detectedPlayer, "Sentry Alerted!", "A vault guard spotted you! Alarm raised (+25%)!", "Warning")
+					NetworkUtil.FireClient(notif, detectedPlayer, "Sentry Alerted!", "A vault guard spotted you! Alarm raised (+25%)!", "Warning")
 				else
 					local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-					notif:FireClient(detectedPlayer, "Sentinel Alerted!", "An Imperial Sentinel spotted you!", "Info")
+					NetworkUtil.FireClient(notif, detectedPlayer, "Sentinel Alerted!", "An Imperial Sentinel spotted you!", "Info")
 				end
 			end
 
