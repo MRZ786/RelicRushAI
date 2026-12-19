@@ -177,7 +177,7 @@ check(
     "Client retries the initial profile fetch and remote acquisition",
     "maxAttempts = 15" in read("src/client/init.client.luau")
     and "getProfileFn: RemoteFunction? = nil" in read("src/client/init.client.luau")
-    and "getProfileFn:InvokeServer()" in read("src/client/init.client.luau"),
+    and "RemoteFunction):InvokeServer()" in read("src/client/init.client.luau"),
     "A transient missing remote or nil profile response must not permanently leave the HUD uninitialized.",
 )
 check(
