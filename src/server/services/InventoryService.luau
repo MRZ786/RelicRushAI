@@ -5,6 +5,7 @@
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
 
 local CommonTypes = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("types"):WaitForChild("CommonTypes"))
 local RelicDefinitions = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("RelicDefinitions"))
@@ -21,6 +22,34 @@ type RelicInstance = CommonTypes.RelicInstance
 type RelicDefinition = CommonTypes.RelicDefinition
 
 local InventoryService = {}
+
+local function clearRelicFromBaseSlots(player: Player, profile: CommonTypes.PlayerProfile, instanceId: string)
+	for slotIndex = 1, EconomyConfig.BASE_RELIC_SLOTS do
+		if profile.baseData.slottedRelicIds[slotIndex] == instanceId then
+			profile.baseData.slottedRelicIds[slotIndex] = nil
+
+			local world = Workspace:FindFirstChild("RelicRushWorld")
+			local market = world and world:FindFirstChild("ForgottenMarket")
+			local district = market and market:FindFirstChild("BaseDistrict")
+			local plot = district and district:FindFirstChild("BasePlot_" .. tostring(profile.baseData.plotIndex))
+			if not plot and world then
+				local rootDistrict = world:FindFirstChild("BaseDistrict")
+				plot = rootDistrict and rootDistrict:FindFirstChild("BasePlot_" .. tostring(profile.baseData.plotIndex))
+			end
+
+			local plinths = plot and plot:FindFirstChild("RelicPlinthsFolder")
+			local plinth = plinths and plinths:FindFirstChild("Plinth_" .. tostring(slotIndex))
+			local display = plinth and plinth:FindFirstChild("SlottedRelicDisplay")
+			if display then
+				display:Destroy()
+			end
+		end
+	end
+
+	if profile.showcaseRelicId == instanceId then
+		profile.showcaseRelicId = nil
+	end
+end
 
 local BASE_WALKSPEED = 16
 local BASE_MAX_HEALTH = 100
@@ -144,6 +173,7 @@ function InventoryService.RemoveRelic(player: Player, instanceId: string): (bool
 		InventoryService.UnequipRelic(player)
 	end
 
+	clearRelicFromBaseSlots(player, profile, instanceId)
 	table.remove(profile.inventory, targetIndex)
 	return true, "Relic removed.", targetInstance
 end
@@ -293,6 +323,7 @@ function InventoryService.DepositToVault(player: Player, instanceId: string): (b
 		InventoryService.UnequipRelic(player)
 	end
 
+	clearRelicFromBaseSlots(player, profile, instanceId)
 	table.remove(profile.inventory, targetIdx)
 	if not profile.baseVaultStorage then
 		profile.baseVaultStorage = {}
