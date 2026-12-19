@@ -29,6 +29,31 @@ jobs:
       - name: Run release-readiness source guards
         run: python tools/validate_release_readiness.py
 
+      - name: Check out pinned Luau compiler
+        uses: actions/checkout@v4
+        with:
+          repository: luau-lang/luau
+          ref: "0.751"
+          path: .tools/luau
+
+      - name: Build Luau syntax compiler
+        run: |
+          cmake -S .tools/luau -B .tools/luau/build -DCMAKE_BUILD_TYPE=Release -DLUAU_BUILD_TESTS=OFF
+          cmake --build .tools/luau/build --target Luau.Compile.CLI --parallel 2
+
+      - name: Compile every Luau source file
+        shell: bash
+        run: |
+          set -euo pipefail
+          compiler=".tools/luau/build/luau-compile"
+          test -x "$compiler"
+          mapfile -t sources < <(find src -type f -name '*.luau' | sort)
+          test "${#sources[@]}" -gt 0
+          for source in "${sources[@]}"; do
+            echo "[Luau] $source"
+            "$compiler" "$source" >/dev/null
+          done
+
       - name: Set up pinned Roblox toolchain
         uses: CompeyDev/setup-rokit@v0.1.2
         with:
