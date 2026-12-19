@@ -90,6 +90,7 @@ tests = read("src/server/tests/VerticalSliceTestRunner.luau")
 economy_service = read("src/server/services/EconomyService.luau")
 interaction_service = read("src/server/services/InteractionService.luau")
 base_service = read("src/server/services/BaseService.luau")
+base_service_source = base_service
 exploration_service = read("src/server/services/ExplorationService.luau")
 gitignore = read(".gitignore")
 rokit = read("rokit.toml")
@@ -346,6 +347,21 @@ check(
     "not isFiniteInteger(slotIndex)" in base_service
     and "not isFiniteInteger(targetUserId)" in base_service,
     "Fractional, NaN, or infinite indexes/target IDs must be rejected.",
+)
+check(
+    "Base restoration waits for profile readiness rather than a fixed delay",
+    "local deadline = os.clock() + 60" in base_service
+    and "while not profile and player.Parent" in base_service
+    and "task.delay(1.5" not in base_service,
+    "A slow profile load must not leave a joined player without a restored base.",
+)
+check(
+    "Released plots clear old player content and restore tier-one visuals",
+    "resetPlotForReuse(idx, plotFolder)" in base_service
+    and 'FindFirstChild("PlacedObjectsFolder")' in base_service
+    and 'FindFirstChild("WorkshopTier2Visuals")' in base_service
+    and 'FindFirstChild("SanctuaryTier3Visuals")' in base_service,
+    "A reused plot must not leak decorations, relic displays, theme, or tier upgrades.",
 )
 check(
     "QA suite verifies RemoteFunction handlers at runtime",
