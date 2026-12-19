@@ -407,6 +407,12 @@ check(
     "A forged StartHeist RemoteFunction call must not teleport a player from across the world.",
 )
 check(
+    "Heist proximity guard imports RunService for Studio mock isolation",
+    'local RunService = game:GetService("RunService")' in heist_service
+    and "RunService:IsStudio() and ProfileService.IsMockMode()" in heist_service,
+    "The heist entry point must distinguish real players from Studio synthetic QA fixtures without an undefined service.",
+)
+check(
     "Tutorial progression has one authoritative RemoteFunction handler",
     interaction_service.count("NetworkUtil.GetFunction(RemoteRegistry.Functions.CompleteTutorialStep)") == 1
     and "RemoteRegistry.Functions.CompleteTutorialStep" not in economy_service
