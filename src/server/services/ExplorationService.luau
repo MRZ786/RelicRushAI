@@ -345,7 +345,7 @@ function ExplorationService.HarvestRelicNode(player: Player, nodeId: string): (b
 		)
 	end
 
-	InteractionService.RecordTutorialMilestone(player, 4, false)
+	InteractionService.RecordTutorialMilestone(player, 4)
 
 	-- Deplete node and set cooldown (75 seconds)
 	local cooldownDuration = 75
