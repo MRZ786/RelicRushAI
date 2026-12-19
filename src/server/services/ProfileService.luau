@@ -285,7 +285,7 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 		return createDefaultProfile(userId)
 	end
 
-	local version = raw.schemaVersion or 0
+	local version = tonumber(raw.schemaVersion) or 0
 	-- Normalize containers before version-specific migrations so partial or older
 	-- records cannot cause nil-index errors during player admission.
 	if type(raw.currencies) ~= "table" then raw.currencies = {} end
@@ -296,10 +296,10 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 		
 		-- Ensure starting cash is at least $500 for legacy profiles with less
 		raw.currencies = raw.currencies or {}
-		if (raw.currencies.Cash or 0) < EconomyConfig.STARTING_CASH then
+		if (tonumber(raw.currencies.Cash) or 0) < EconomyConfig.STARTING_CASH then
 			raw.currencies.Cash = EconomyConfig.STARTING_CASH
 		end
-		raw.currencies.RelicShards = raw.currencies.RelicShards or 0
+		raw.currencies.RelicShards = tonumber(raw.currencies.RelicShards) or 0
 
 		raw.inventory = raw.inventory or {}
 		raw.baseData = raw.baseData or {}
@@ -327,6 +327,8 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 	end
 
 	-- Ensure all sub-tables and required scalar fields are populated.
+	raw.schemaVersion = CURRENT_SCHEMA_VERSION
+	raw.playerId = userId
 	raw.currencies.Cash = tonumber(raw.currencies.Cash) or EconomyConfig.STARTING_CASH
 	raw.currencies.RelicShards = tonumber(raw.currencies.RelicShards) or EconomyConfig.STARTING_SHARDS
 	raw.baseData.plotId = raw.baseData.plotId or ("plot_" .. tostring(userId))
