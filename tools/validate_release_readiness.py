@@ -180,7 +180,7 @@ for event_name, display_check in (
     ("CombatDamageDealt", "ShowCombatDamage"),
     ("PvPZoneStateChanged", "SetPvPState"),
 ):
-    event_pattern = rf"local (\\w+) = NetworkUtil\\.GetEvent\\(RemoteRegistry\\.Events\\.{event_name}\\)\\s*\\n\\s*\\1\\.OnClientEvent:Connect"
+    event_pattern = rf"local (\w+) = NetworkUtil\.GetEvent\(RemoteRegistry\.Events\.{event_name}\)\s*\n\s*\1\.OnClientEvent:Connect"
     has_listener = re.search(event_pattern, client) is not None
     check(
         f"Client handles {event_name}",
