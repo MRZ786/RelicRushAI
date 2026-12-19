@@ -358,6 +358,22 @@ function InventoryService.SetShowcaseRelic(player: Player, instanceId: string?):
 		return false, "Player profile unavailable."
 	end
 
+	if instanceId ~= nil then
+		if type(instanceId) ~= "string" then
+			return false, "Invalid showcase relic instance ID."
+		end
+		local ownsInstance = false
+		for _, relicInstance in ipairs(profile.inventory) do
+			if relicInstance.instanceId == instanceId then
+				ownsInstance = true
+				break
+			end
+		end
+		if not ownsInstance then
+			return false, "You can only showcase a relic from your own inventory."
+		end
+	end
+
 	profile.showcaseRelicId = instanceId
 
 	local updateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.ProfileUpdated)
