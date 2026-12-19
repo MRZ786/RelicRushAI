@@ -499,6 +499,10 @@ function ExplorationService.LootRegionalCache(player: Player, cacheId: string): 
 end
 
 function ExplorationService.LootTreasureUrn(player: Player, urnIndex: number): (boolean, string)
+	if urnIndex ~= urnIndex or urnIndex % 1 ~= 0 or urnIndex < 1 or urnIndex > 3 then
+		return false, "Invalid treasure urn. Only urns 1 through 3 can be searched."
+	end
+
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
 
