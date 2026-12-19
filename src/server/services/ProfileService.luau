@@ -1,7 +1,7 @@
 --!strict
 -- ProfileService.luau
 -- Robust, versioned persistence manager with session locking and Studio fallback
--- Schema Version 3: 20-Player Server, Starting Cash $500, 10 Relic Base Plinths, Limited Offline Income, Safe Raids
+-- Schema Version 4: 20-Player Server, Starting Cash $500, 10 Relic Base Plinths, Limited Offline Income, Safe Raids
 
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
