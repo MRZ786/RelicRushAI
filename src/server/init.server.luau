@@ -152,8 +152,9 @@ end
 print("==================================================")
 
 -- The invariant suite creates synthetic players and mutates test world objects.
--- It is intentionally Studio-only and must never execute in public servers.
-if RunService:IsStudio() then
+-- Run it only with the isolated Studio mock store. When Studio live-DataStore
+-- testing is explicitly enabled, do not run synthetic QA against real records.
+if RunService:IsStudio() and ProfileService and ProfileService.IsMockMode() then
 	task.defer(function()
 		local ok, testRunnerOrError = pcall(function()
 			return require(script.tests.VerticalSliceTestRunner)
@@ -176,4 +177,6 @@ if RunService:IsStudio() then
 			print(string.format("[ServerInit] QA RESULT: %d/%d checks passed.", summary.passed, summary.passed + summary.failed))
 		end
 	end)
+elseif RunService:IsStudio() then
+	print("[ServerInit] Studio live-DataStore mode detected; synthetic mutating QA was skipped.")
 end
