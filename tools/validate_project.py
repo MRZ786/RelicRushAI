@@ -203,9 +203,12 @@ def main() -> None:
         fail("Relic node harvest is not connected to daily quest events.")
 
     base = (SRC / "server" / "services" / "BaseService.luau").read_text(encoding="utf-8")
-    for required in ("validateCofferProximity", "targetPlotIndex", "session.phase == \"CofferBreached\""):
+    for required in ("validateCofferProximity", "targetPlotIndex", "session.phase == \"CofferBreached\"",
+                     'session.phase = "Repelled"', "if os.time() >= session.deadlineTime then"):
         if required not in base:
             fail("Raid/coffer server validation invariant missing: " + required)
+    if "Check 60c: Raid Deadline Is Enforced Server-Side" not in (SRC / "server" / "tests" / "VerticalSliceTestRunner.luau").read_text(encoding="utf-8"):
+        fail("Studio QA does not test expired raid extraction.")
 
     heist = (SRC / "server" / "services" / "HeistService.luau").read_text(encoding="utf-8")
     for required in ("NPC_VanceShadow", "SecurityConsoleDesk", "validateWorldProximity"):
