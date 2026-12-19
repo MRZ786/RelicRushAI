@@ -365,16 +365,12 @@ function SentryService.SpawnOutpostSentries()
 	activeSentries[s3.id] = s3
 
 	-- Sentry 4: Empire Forum Sentinel (Empire District)
+	local empireSentry = WorldCoordinates.AshenDomain.EmpireSentry
 	local s4 = spawnSentryModel({
 		id = "Empire_4",
 		name = "Imperial Praetorian",
-		initialPos = Vector3.new(0, 3, -185),
-		waypoints = {
-			Vector3.new(0, 3, -185),
-			Vector3.new(16, 3, -200),
-			Vector3.new(0, 3, -215),
-			Vector3.new(-16, 3, -200),
-		},
+		initialPos = empireSentry.initialPos,
+		waypoints = empireSentry.waypoints,
 		armorCol = Color3.fromRGB(65, 55, 45),
 	})
 	activeSentries[s4.id] = s4
