@@ -85,6 +85,13 @@ for key, expected in (
 
 profile = read("src/server/services/ProfileService.luau")
 network_util = read("src/shared/network/NetworkUtil.luau")
+interaction_service = read("src/server/services/InteractionService.luau")
+region_service = read("src/server/services/RegionService.luau")
+exploration_service = read("src/server/services/ExplorationService.luau")
+base_service = read("src/server/services/BaseService.luau")
+heist_service = read("src/server/services/HeistService.luau")
+world_builder = read("src/server/world/WorldBuilder.luau")
+quest_controller = read("src/client/controllers/QuestController.luau")
 server = read("src/server/init.server.luau")
 tests = read("src/server/tests/VerticalSliceTestRunner.luau")
 economy_service = read("src/server/services/EconomyService.luau")
@@ -406,6 +413,55 @@ check(
     and "stepNumber > 9" in interaction_service
     and "stepNumber < 1" in interaction_service,
     "Tutorial progression must have one bounded, authoritative server handler.",
+)
+check(
+    "Elder Corvus prompt records tutorial step 1",
+    'connectNpcPrompt(market, "NPC_ElderCorvus", "ElderCorvus")' in world_builder
+    and 'ElderCorvus = "NPC_ElderCorvus"' in interaction_service
+    and 'RecordTutorialMilestone(player, 1, false)' in interaction_service,
+    "Elder Corvus interaction must be reachable and record the first onboarding objective.",
+)
+check(
+    "Starter selection records tutorial step 2",
+    'RecordTutorialMilestone(player, 2, false)' in interaction_service,
+    "A successful starter relic selection must record tutorial step 2.",
+)
+check(
+    "Forgotten Wilds travel records tutorial step 3",
+    'RecordTutorialMilestone(player, 3, false)' in region_service,
+    "Entering the Forgotten Wilds gateway must record tutorial step 3.",
+)
+check(
+    "Relic-node harvest records tutorial step 4",
+    'RecordTutorialMilestone(player, 4)' in exploration_service,
+    "A successful relic-node harvest must record tutorial step 4.",
+)
+check(
+    "Assigned base arrival records tutorial step 5 and stops after completion",
+    'tutorialMilestones["5"]' in base_service and "not profile.completedTutorial" in base_service,
+    "Base setup must record the physical return objective and end its polling loop after skip/completion.",
+)
+check(
+    "Plinth slotting records tutorial step 6",
+    'RecordTutorialMilestone(player, 6, false)' in base_service,
+    "Successfully slotting a relic must record tutorial step 6.",
+)
+check(
+    "Collecting tribute records tutorial step 7",
+    'RecordTutorialMilestone(player, 7, false)' in base_service,
+    "Collecting base tribute must record tutorial step 7.",
+)
+check(
+    "Quest journal opening records tutorial step 8",
+    'OnboardingController.AdvanceStep(8)' in quest_controller
+    and 'profile.tutorialMilestones["8"] = true' in interaction_service,
+    "Step 8 must be recorded through the journal-open action.",
+)
+check(
+    "Starting a heist or raid records tutorial step 9",
+    'RecordTutorialMilestone(player, 9)' in heist_service
+    and 'RecordTutorialMilestone(infiltrator, 9)' in base_service,
+    "A successful heist or raid start must record the final tutorial milestone.",
 )
 check(
     "Tutorial skip awards the bonus once",
