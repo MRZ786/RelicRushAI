@@ -1661,36 +1661,62 @@ function BaseService.Init()
 		return { success = ok, message = msg }
 	end
 
-	-- Handle player connection / plot allocation
-	Players.PlayerAdded:Connect(function(player)
-		task.delay(1.5, function()
-			local plotIndex = BaseService.AssignPlot(player)
+	-- Handle player connection / plot allocation only after the profile is ready.
+	local plotSetupStarted: { [number]: boolean } = {}
+	local function setupPlayerPlot(player: Player)
+		if plotSetupStarted[player.UserId] then
+			return
+		end
+		plotSetupStarted[player.UserId] = true
+
+		task.spawn(function()
+			local startedAt = os.clock()
 			local profile = ProfileService.GetProfile(player)
-			if profile then
-				if profile.baseData.tier >= 2 then
-					BaseService.ApplyVisualUpgrade(plotIndex, profile.baseData.tier)
+			while not profile and player.Parent == Players and os.clock() - startedAt < 20 do
+				task.wait(0.1)
+				profile = ProfileService.GetProfile(player)
+			end
+
+			if player.Parent ~= Players then
+				plotSetupStarted[player.UserId] = nil
+				return
+			end
+			if not profile then
+				warn(string.format("[BaseService] Profile was not ready for %s; skipping plot allocation.", player.Name))
+				plotSetupStarted[player.UserId] = nil
+				return
+			end
+
+			local plotIndex = BaseService.AssignPlot(player)
+			if profile.baseData.tier >= 2 then
+				BaseService.ApplyVisualUpgrade(plotIndex, profile.baseData.tier)
+			end
+
+			local plotFolder = getPlotFolder(plotIndex)
+			if plotFolder then
+				local plotCenter = getPlotCenter(plotIndex)
+				local placedFolder = plotFolder:FindFirstChild("PlacedObjectsFolder")
+				if not placedFolder then
+					placedFolder = Instance.new("Folder")
+					placedFolder.Name = "PlacedObjectsFolder"
+					placedFolder.Parent = plotFolder
 				end
 
-				local plotFolder = getPlotFolder(plotIndex)
-				if plotFolder then
-					local plotCenter = getPlotCenter(plotIndex)
-					local placedFolder = plotFolder:FindFirstChild("PlacedObjectsFolder")
-					if not placedFolder then
-						placedFolder = Instance.new("Folder")
-						placedFolder.Name = "PlacedObjectsFolder"
-						placedFolder.Parent = plotFolder
-					end
-
-					for _, placed in ipairs(profile.baseData.placedObjects) do
-						local worldCF = CFrame.new(plotCenter + placed.position) * CFrame.Angles(0, math.rad(placed.rotationY), 0)
-						spawnPhysicalModel(placed.itemId, worldCF, placedFolder, placed.placementId)
-					end
+				for _, placed in ipairs(profile.baseData.placedObjects) do
+					local worldCF = CFrame.new(plotCenter + placed.position) * CFrame.Angles(0, math.rad(placed.rotationY), 0)
+					spawnPhysicalModel(placed.itemId, worldCF, placedFolder, placed.placementId)
 				end
 			end
 		end)
-	end)
+	end
+
+	Players.PlayerAdded:Connect(setupPlayerPlot)
+	for _, player in ipairs(Players:GetPlayers()) do
+		setupPlayerPlot(player)
+	end
 
 	Players.PlayerRemoving:Connect(function(player)
+		plotSetupStarted[player.UserId] = nil
 		BaseService.ReleasePlot(player)
 	end)
 
