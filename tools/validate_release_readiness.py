@@ -290,7 +290,7 @@ for source_path in (ROOT / "src" / "server").rglob("*.luau"):
     if source_path.name == "NetworkUtil.luau":
         continue
     source_text = source_path.read_text(encoding="utf-8")
-    if re.search(r"\\b[A-Za-z_][A-Za-z0-9_]*:FireClient\\(", source_text):
+    if re.search(r"\b[A-Za-z_][A-Za-z0-9_]*:FireClient\(", source_text):
         direct_fire_files.append(str(source_path.relative_to(ROOT)))
 check(
     "All server RemoteEvent sends use guarded dispatch",
