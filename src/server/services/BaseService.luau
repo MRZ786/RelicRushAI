@@ -1802,6 +1802,12 @@ function BaseService.UnlockZone(player: Player, zoneId: string): (boolean, strin
 		profile.unlockedRegions[zoneId] = true
 		EconomyService.SyncProfileToClient(player)
 
+		local questServiceModule = script.Parent:FindFirstChild("QuestService")
+		if questServiceModule then
+			local QuestService = require(questServiceModule :: ModuleScript) :: any
+			QuestService.EvaluateQuests(player)
+		end
+
 		return true, string.format("Successfully unlocked %s! Venture forth to uncover its secrets.", zoneId), nil
 	end)
 end
