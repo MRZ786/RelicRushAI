@@ -221,33 +221,40 @@ function SentryService.Update(dt: number)
 		local playerHasTalisman = false
 
 		for _, player in ipairs(Players:GetPlayers()) do
-			local char = player.Character
-			if char and char:FindFirstChild("HumanoidRootPart") then
-				local hrp = char.HumanoidRootPart :: BasePart
-				local pDist = (hrp.Position - currentPos).Magnitude
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			if root and humanoid and humanoid.Health > 0 then
+				local playerDistance = (root.Position - currentPos).Magnitude
+				if playerDistance <= 42 then
+					local hasLineOfSight = SentryService.CheckLineOfSight(
+						currentPos + Vector3.new(0, 2.5, 0),
+						root.Position,
+						lookVec,
+						sentry.model
+					)
 
-				if pDist <= 42 then
-					-- Check Heist session smoke tool
-					local session = HeistService.GetActiveSession(player)
-					if session and session.smokeActiveUntil and os.clock() < session.smokeActiveUntil then
-						playerHasSmoke = true
-					end
+					if hasLineOfSight then
+						-- Concealment belongs to the detected player only. Never let
+						-- another nearby player's smoke or talisman mask this target.
+						detectedPlayer = player
+						detectedDist = playerDistance
 
-					-- Check Shadow Talisman
-					local profile = ProfileService.GetProfile(player)
-					if profile and profile.equippedRelicId then
-						for _, inst in ipairs(profile.inventory) do
-							if inst.instanceId == profile.equippedRelicId and inst.definitionId == "relic_shadow_talisman" then
-								playerHasTalisman = true
-								break
+						local session = HeistService.GetActiveSession(player)
+						playerHasSmoke = session ~= nil
+							and session.smokeActiveUntil ~= nil
+							and os.clock() < session.smokeActiveUntil
+
+						local profile = ProfileService.GetProfile(player)
+						if profile and profile.equippedRelicId then
+							for _, inst in ipairs(profile.inventory) do
+								if inst.instanceId == profile.equippedRelicId
+									and inst.definitionId == "relic_shadow_talisman" then
+									playerHasTalisman = true
+									break
+								end
 							end
 						end
-					end
-
-					local los = SentryService.CheckLineOfSight(currentPos + Vector3.new(0, 2.5, 0), hrp.Position, lookVec, sentry.model)
-					if los then
-						detectedPlayer = player
-						detectedDist = pDist
 						break
 					end
 				end
