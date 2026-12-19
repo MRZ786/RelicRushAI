@@ -136,6 +136,12 @@ check(
     "A server must never overwrite a profile after losing its session lock.",
 )
 check(
+    "Repeated autosave failure stops unsaved gameplay",
+    "Ending %s's session because persistent saving failed after 3 attempts." in profile
+    and 'player:Kick("Your progress could not be saved safely.' in profile,
+    "Players must not continue indefinitely after persistent profile saves repeatedly fail.",
+)
+check(
     "Duplicate concurrent profile loads are serialized",
     "loadingProfiles" in profile and "while loadingProfiles[userId] do" in profile,
     "The same user must not race two profile acquisitions during startup.",
