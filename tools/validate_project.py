@@ -98,6 +98,10 @@ def main() -> None:
         fail("Rojo project is missing DataModel roots: " + ", ".join(missing_roots))
 
     profile_source = (SRC / "server" / "services" / "ProfileService.luau").read_text(encoding="utf-8")
+    if "unlockedZones = {}," not in profile_source:
+        fail("Fresh profiles must not start with Forgotten Wilds unlocked.")
+    if "if not raw.hasSelectedStarter:" not in profile_source:
+        fail("Legacy profile migration must clear Wilds unlock aliases before starter bond.")
     required_profile_invariants = {
         "production DataStore fail-closed": "Refusing to start with volatile player data",
         "session-lock lease acquisition": "acquireSessionLock",
@@ -130,11 +134,28 @@ def main() -> None:
     interaction = (SRC / "server" / "services" / "InteractionService.luau").read_text(encoding="utf-8")
     if "validateNPCProximity(player, npcName)" not in interaction:
         fail("NPC rewards are not guarded by server-side proximity validation.")
+    if "NPC_REQUIRED_REGION" not in interaction or "RegionService.CanAccessRegion(player, requiredRegion)" not in interaction:
+        fail("Regional NPC interactions are not guarded by unlock progression.")
 
     exploration = (SRC / "server" / "services" / "ExplorationService.luau").read_text(encoding="utf-8")
-    for required in ("validateWorldProximity", "TreasureUrn_", "HourglassAltar", "AltarCore", "CryptRelicPlinth"):
+    for required in ("validateWorldProximity", "TreasureUrn_", "HourglassAltar", "AltarCore", "CryptRelicPlinth",
+                     "validateRegionAccess", "LORE_REGION_REQUIREMENTS", "CACHE_REGION_REQUIREMENTS"):
         if required not in exploration:
-            fail("Exploration proximity invariant missing: " + required)
+            fail("Exploration proximity/progression invariant missing: " + required)
+
+    dungeon = (SRC / "server" / "services" / "DungeonCombatService.luau").read_text(encoding="utf-8")
+    for required in ("validateDungeonAccess", "validateDungeonProximity", "DUNGEON_WORLD_TARGETS",
+                     "getDungeonTargetPosition", "Guardian_DruidGolem_Model", "SingularityReliquary"):
+        if required not in dungeon:
+            fail("Dungeon access/proximity invariant missing: " + required)
+
+    base_service = (SRC / "server" / "services" / "BaseService.luau").read_text(encoding="utf-8")
+    if "getPlotFolder(EconomyConfig.PLOT_COUNT)" not in base_service:
+        fail("Base plots can be assigned before the complete Base District exists.")
+
+    quest_service = (SRC / "server" / "services" / "QuestService.luau").read_text(encoding="utf-8")
+    if "for _, player in ipairs(Players:GetPlayers()) do" not in quest_service:
+        fail("Quest initialization does not evaluate already-connected players.")
 
     base = (SRC / "server" / "services" / "BaseService.luau").read_text(encoding="utf-8")
     for required in ("validateCofferProximity", "targetPlotIndex", "session.phase == \"CofferBreached\""):
@@ -149,6 +170,13 @@ def main() -> None:
     world = (SRC / "server" / "world" / "WorldBuilder.luau").read_text(encoding="utf-8")
     if "interactionService.InteractNPC(player" in world:
         fail("WorldBuilder still duplicates NPC rewards on prompt open.")
+
+    exploration_init = (SRC / "server" / "services" / "ExplorationService.luau").read_text(encoding="utf-8")
+    server_init_source = server_init
+    if "function ExplorationService.StartWorldSystems()" not in exploration_init:
+        fail("Exploration world systems do not expose post-build startup.")
+    if "WorldBuilder.Build(HeistService, ExplorationService, RegionService, InteractionService, DungeonCombatService)\n\tExplorationService.StartWorldSystems()" not in server_init_source:
+        fail("Exploration systems are not started after WorldBuilder completes.")
 
     print("[PASS] Rojo project JSON and required DataModel roots")
     print(f"[PASS] {len(remote_functions)} RemoteFunctions have exactly one service owner")
