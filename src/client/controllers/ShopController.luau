@@ -233,8 +233,13 @@ function ShopController.OpenShop(profile: PlayerProfile)
 				local result = buyFnRemote:InvokeServer(itemId, key)
 
 				if result and result.success then
-					profile.ownedTools[itemId] = (profile.ownedTools[itemId] or 0) + 1
-					HUDController.ShowToast("Supply Purchased", string.format("%s owned: %d", item.name, profile.ownedTools[itemId]), "Success")
+					if result.profile then
+						profile.ownedTools = result.profile.ownedTools or profile.ownedTools
+						profile.currencies = result.profile.currencies or profile.currencies
+					else
+						profile.ownedTools[itemId] = (profile.ownedTools[itemId] or 0) + 1
+					end
+					HUDController.ShowToast("Supply Purchased", string.format("%s owned: %d", item.name, profile.ownedTools[itemId] or 0), "Success")
 					renderBuyTab()
 				else
 					HUDController.ShowToast("Purchase Failed", (result and result.message) or "Request failed.", "Warning")
