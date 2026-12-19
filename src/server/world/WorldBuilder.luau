@@ -159,12 +159,13 @@ function WorldBuilder.Build(heistService: any, explorationService: any?, regionS
 		end
 
 		for i = 1, 3 do
-			local urn = market:FindFirstChild("TreasureUrn_" .. tostring(i))
+			local urnIndex = i
+			local urn = market:FindFirstChild("TreasureUrn_" .. tostring(urnIndex))
 			if urn then
 				local prompt = urn:FindFirstChildOfClass("ProximityPrompt")
 				if prompt then
 					prompt.Triggered:Connect(function(player)
-						explorationService.LootTreasureUrn(player, i)
+						explorationService.LootTreasureUrn(player, urnIndex)
 					end)
 				end
 			end
