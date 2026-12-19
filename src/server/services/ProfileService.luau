@@ -39,10 +39,36 @@ local function isProfileEnvelope(value: any): boolean
 	return type(value) == "table" and value._format == PROFILE_ENVELOPE_FORMAT
 end
 
+local function serializeProfile(profile: PlayerProfile): any
+	-- DataStore records must contain JSON-compatible primitives and tables.
+	-- Base decoration positions are Vector3 values at runtime, so encode them
+	-- as numeric x/y/z records before writing the profile envelope.
+	local serializedProfile = table.clone(profile) :: any
+	local serializedBaseData = table.clone(profile.baseData) :: any
+	local serializedObjects = {}
+
+	for index, placedObject in ipairs(profile.baseData.placedObjects) do
+		local serializedObject = table.clone(placedObject) :: any
+		local position = placedObject.position
+		if typeof(position) == "Vector3" then
+			serializedObject.position = {
+				x = position.X,
+				y = position.Y,
+				z = position.Z,
+			}
+		end
+		serializedObjects[index] = serializedObject
+	end
+
+	serializedBaseData.placedObjects = serializedObjects
+	serializedProfile.baseData = serializedBaseData
+	return serializedProfile
+end
+
 local function makeProfileEnvelope(profile: PlayerProfile, token: string, now: number)
 	return {
 		_format = PROFILE_ENVELOPE_FORMAT,
-		profile = profile,
+		profile = serializeProfile(profile),
 		session = {
 			token = token,
 			expiresAt = now + SESSION_LOCK_TTL,
@@ -200,6 +226,40 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 	return raw :: PlayerProfile
 end
 
+local function deserializeProfile(raw: any, userId: number): PlayerProfile
+	local profile = migrateProfile(raw, userId)
+	for _, placedObject in ipairs(profile.baseData.placedObjects) do
+		local position = (placedObject :: any).position
+		if typeof(position) == "Vector3" then
+			continue
+		end
+
+		if type(position) == "table" then
+			local x = position.x or position.X
+			local y = position.y or position.Y
+			local z = position.z or position.Z
+			if type(x) == "number" and type(y) == "number" and type(z) == "number" then
+				(placedObject :: any).position = Vector3.new(x, y, z)
+				continue
+			end
+		end
+
+		-- Malformed legacy placement coordinates must not crash player loading.
+		(placedObject :: any).position = Vector3.zero
+		warn("[ProfileService] Repaired malformed saved base placement coordinates.")
+	end
+	return profile
+end
+
+-- Studio QA exercises the same conversion used by production persistence.
+function ProfileService.SerializeProfileForStorage(profile: PlayerProfile): any
+	return serializeProfile(profile)
+end
+
+function ProfileService.RestoreProfileFromStorage(raw: any, userId: number): PlayerProfile
+	return deserializeProfile(raw, userId)
+end
+
 -- Calculate limited offline income from slotted relics when player returns
 function ProfileService.CalculateOfflineIncome(profile: PlayerProfile, currentTime: number?): (number, number, number)
 	local now = currentTime or os.time()
@@ -326,7 +386,7 @@ function ProfileService.LoadProfile(player: Player): PlayerProfile
 
 	if isMockMode then
 		assert(RunService:IsStudio(), "In-memory profile storage is forbidden outside Roblox Studio.")
-		local profile = migrateProfile(mockStore[tostring(userId)], userId)
+		local profile = deserializeProfile(mockStore[tostring(userId)], userId)
 		activeProfiles[userId] = profile
 		processOfflineIncome(player, profile)
 		print(string.format("[ProfileService] Loaded isolated Studio profile for %s (UserId: %d).", player.Name, userId))
@@ -360,7 +420,7 @@ function ProfileService.LoadProfile(player: Player): PlayerProfile
 				existingProfile = raw.profile
 			end
 
-			local profile = migrateProfile(existingProfile, userId)
+			local profile = deserializeProfile(existingProfile, userId)
 			return makeProfileEnvelope(profile, sessionToken, now)
 		end)
 	end)
@@ -379,7 +439,7 @@ function ProfileService.LoadProfile(player: Player): PlayerProfile
 		error(string.format("[ProfileService] Could not confirm ownership of the profile session for user %d.", userId))
 	end
 
-	local profile = migrateProfile(storedValue.profile, userId)
+	local profile = deserializeProfile(storedValue.profile, userId)
 	activeSessions[userId] = sessionToken
 	activeProfiles[userId] = profile
 
