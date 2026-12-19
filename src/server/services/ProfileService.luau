@@ -313,11 +313,8 @@ local function createDefaultProfile(userId: number): PlayerProfile
 		discoveredCaches = {},
 		unlockedRegions = {
 			["ForgottenMarket"] = true,
-			["ForgottenWilds"] = true,
 		},
-		unlockedZones = {
-			["ForgottenWilds"] = true,
-		},
+		unlockedZones = {},
 		rebirthData = {
 			rebirthCount = 0,
 			prestigeMultiplier = 1.0,
@@ -374,7 +371,7 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 		raw.baseData.lastIncomeTick = raw.baseData.lastIncomeTick or os.time()
 		raw.baseData.defenseRating = raw.baseData.defenseRating or 10
 
-		raw.unlockedZones = raw.unlockedZones or { ["ForgottenWilds"] = true }
+		raw.unlockedZones = raw.unlockedZones or {}
 		raw.rebirthData = raw.rebirthData or { rebirthCount = 0, prestigeMultiplier = 1.0, totalRebirthSpentCash = 0 }
 		raw.collectionMilestonesClaimed = raw.collectionMilestonesClaimed or {}
 	end
@@ -397,7 +394,7 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 	end
 	if raw.baseData.uncollectedTributeCash == nil then raw.baseData.uncollectedTributeCash = 0 end
 	if raw.baseData.uncollectedTributeShards == nil then raw.baseData.uncollectedTributeShards = 0 end
-	if not raw.unlockedZones then raw.unlockedZones = { ["ForgottenWilds"] = true } end
+	if not raw.unlockedZones then raw.unlockedZones = {} end
 	if not raw.rebirthData then raw.rebirthData = { rebirthCount = 0, prestigeMultiplier = 1.0, totalRebirthSpentCash = 0 } end
 	if type(raw.discoveredRelics) ~= "table" then raw.discoveredRelics = {} end
 	if type(raw.completedQuests) ~= "table" then raw.completedQuests = {} end
@@ -405,9 +402,9 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 	if type(raw.discoveredLore) ~= "table" then raw.discoveredLore = {} end
 	if type(raw.discoveredCaches) ~= "table" then raw.discoveredCaches = {} end
 	if type(raw.unlockedRegions) ~= "table" then
-		raw.unlockedRegions = { ForgottenMarket = true, ForgottenWilds = true }
+		raw.unlockedRegions = { ForgottenMarket = true }
 	end
-	if type(raw.unlockedZones) ~= "table" then raw.unlockedZones = { ForgottenWilds = true } end
+	if type(raw.unlockedZones) ~= "table" then raw.unlockedZones = {} end
 	if type(raw.rebirthData) ~= "table" then
 		raw.rebirthData = { rebirthCount = 0, prestigeMultiplier = 1.0, totalRebirthSpentCash = 0 }
 	end
@@ -418,6 +415,13 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 	if type(raw.baseVaultStorage) ~= "table" then raw.baseVaultStorage = {} end
 	if type(raw.relicSynergies) ~= "table" then raw.relicSynergies = {} end
 	if type(raw.hasSelectedStarter) ~= "boolean" then raw.hasSelectedStarter = false end
+	-- The Wilds must never be implicitly unlocked by a default or legacy profile.
+	-- RegionService grants these aliases only after a server-verified starter bond.
+	if not raw.hasSelectedStarter then
+		raw.unlockedRegions.ForgottenWilds = nil
+		raw.unlockedRegions.WhisperingWilds = nil
+		raw.unlockedZones.ForgottenWilds = nil
+	end
 	if type(raw.completedTutorial) ~= "boolean" then raw.completedTutorial = false end
 	raw.completedHeistsCount = tonumber(raw.completedHeistsCount) or 0
 	raw.tutorialStep = math.clamp(tonumber(raw.tutorialStep) or 0, 0, 9)
