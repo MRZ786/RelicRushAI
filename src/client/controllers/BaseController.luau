@@ -342,7 +342,7 @@ end
 -- SANCTUM WORKSHOP BENCH MODAL (BASE MANAGEMENT & CUSTOMISATION)
 -- =============================================================================
 
-function BaseController.OpenBaseManager(profile: PlayerProfile)
+function BaseController.OpenBaseManager(profile: PlayerProfile, initialTab: string?, selectedSlotIndex: number?)
 	local theme = UIComponents.Theme
 	local currentTier = profile.baseData.tier
 	local nextTier = currentTier + 1
@@ -423,14 +423,15 @@ function BaseController.OpenBaseManager(profile: PlayerProfile)
 	-- 2. Customisation Tabs Bar
 	local categories = {
 		{ name = "Decor", key = "decor" },
-		{ name = "Flooring", key = "floor" },
+		{ name = "Floor", key = "floor" },
 		{ name = "Walls", key = "wall" },
-		{ name = "Lighting", key = "light" },
-		{ name = "Defenses", key = "defense" },
-		{ name = string.format("Manage (%d)", #profile.baseData.placedObjects), key = "manage" },
+		{ name = "Light", key = "light" },
+		{ name = "Defense", key = "defense" },
+		{ name = "Relic Slots", key = "plinths" },
+		{ name = "Manage", key = "manage" },
 	}
 
-	local currentTab = "decor"
+	local currentTab = initialTab or "decor"
 	local scrollContent: ScrollingFrame? = nil
 
 	local tabContainer = Instance.new("Frame")
@@ -528,6 +529,179 @@ function BaseController.OpenBaseManager(profile: PlayerProfile)
 			end
 
 			scroll.CanvasSize = UDim2.new(0, 0, 0, #profile.baseData.placedObjects * 60 + 10)
+
+		elseif tabKey == "plinths" then
+			-- Ten physical relic plinths. Slot/unslot requests are validated against
+			-- the exact ProximityPrompt on the server before profile mutation.
+			local intro = UIComponents.CreateLabel(
+				scroll,
+				"Bond owned relics to your Sanctum plinths to generate passive tribute. Stand beside a plinth before changing its relic.",
+				UDim2.new(1, -20, 0, 38),
+				UDim2.new(0, 10, 0, 4),
+				11,
+				theme.TextSecondary
+			)
+			intro.TextWrapped = true
+
+			for slotIndex = 1, EconomyConfig.BASE_RELIC_SLOTS do
+				local instanceId = profile.baseData.slottedRelicIds[slotIndex]
+				local slottedInstance: RelicInstance? = nil
+				if type(instanceId) == "string" then
+					for _, relicInstance in ipairs(profile.inventory) do
+						if relicInstance.instanceId == instanceId then
+							slottedInstance = relicInstance
+							break
+						end
+					end
+				end
+
+				local relicDef = if slottedInstance then RelicDefinitions.Get(slottedInstance.definitionId) else nil
+				local relicName = if relicDef then relicDef.name else "Empty — no relic assigned"
+				local row = UIComponents.CreateRoundedFrame(
+					scroll,
+					UDim2.new(1, -8, 0, 54),
+					UDim2.new(0, 0, 0, 0),
+					theme.Surface,
+					6
+				)
+
+				local title = UIComponents.CreateLabel(
+					row,
+					string.format("Plinth %02d  •  %s", slotIndex, relicName),
+					UDim2.new(0.66, 0, 0, 22),
+					UDim2.new(0, 12, 0, 5),
+					12,
+					if relicDef then relicDef.accentColor else theme.TextSecondary
+				)
+				title.Font = Enum.Font.GothamBold
+
+				local status = if slottedInstance
+					then string.format("Level %d • Generating passive tribute", slottedInstance.upgradeLevel or 1)
+					else "Approach this plinth and choose a relic"
+				local statusLabel = UIComponents.CreateLabel(
+					row,
+					status,
+					UDim2.new(0.66, 0, 0, 18),
+					UDim2.new(0, 12, 0, 28),
+					10,
+					theme.TextSecondary
+				)
+
+				if slottedInstance then
+					UIComponents.CreateButton(
+						row,
+						"Unslot",
+						UDim2.new(0, 92, 0, 34),
+						UDim2.new(1, -104, 0.5, -17),
+						Color3.fromRGB(135, 55, 55),
+						function()
+							local unslotFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.RequestUnslotBaseRelic)
+							local result = unslotFn:InvokeServer(slotIndex)
+							if result and result.success then
+								dimmer:Destroy()
+								HUDController.ShowToast("Relic Unslotted", result.message, "Success")
+							else
+								HUDController.ShowToast("Cannot Unslot", (result and result.message) or "Request failed.", "Warning")
+							end
+						end
+					)
+				else
+					UIComponents.CreateButton(
+						row,
+						"Choose Relic",
+						UDim2.new(0, 112, 0, 34),
+						UDim2.new(1, -124, 0.5, -17),
+						theme.AccentGold,
+						function()
+							local selectionDimmer, selectionContent = UIComponents.CreateModal(
+								string.format("Choose a Relic for Plinth %02d", slotIndex),
+								UDim2.new(0, 500, 0, 430)
+							)
+
+							local selectionIntro = UIComponents.CreateLabel(
+								selectionContent,
+								"Only relics in your active backpack can be slotted. Relics already placed elsewhere will move to this plinth.",
+								UDim2.new(1, -20, 0, 38),
+								UDim2.new(0, 10, 0, 4),
+								11,
+								theme.TextSecondary
+							)
+							selectionIntro.TextWrapped = true
+
+							local selectionScroll = Instance.new("ScrollingFrame")
+							selectionScroll.Name = "AvailableRelics"
+							selectionScroll.Size = UDim2.new(1, -16, 1, -58)
+							selectionScroll.Position = UDim2.new(0, 8, 0, 48)
+							selectionScroll.BackgroundTransparency = 1
+							selectionScroll.BorderSizePixel = 0
+							selectionScroll.ScrollBarThickness = 6
+							selectionScroll.Parent = selectionContent
+
+							local selectionLayout = Instance.new("UIListLayout")
+							selectionLayout.Padding = UDim.new(0, 6)
+							selectionLayout.Parent = selectionScroll
+
+							local availableCount = 0
+							for _, relicInstance in ipairs(profile.inventory) do
+								local definition = RelicDefinitions.Get(relicInstance.definitionId)
+								if definition then
+									availableCount += 1
+									local relicRow = UIComponents.CreateRoundedFrame(
+										selectionScroll,
+										UDim2.new(1, -8, 0, 54),
+										UDim2.new(0, 0, 0, 0),
+										theme.Surface,
+										6
+									)
+									local label = UIComponents.CreateLabel(
+										relicRow,
+										string.format("%s  •  %s  •  Lv.%d", definition.name, definition.rarity, relicInstance.upgradeLevel or 1),
+										UDim2.new(0.68, 0, 1, 0),
+										UDim2.new(0, 10, 0, 0),
+										11,
+										definition.accentColor
+									)
+									label.Font = Enum.Font.GothamBold
+
+									local chooseButton = UIComponents.CreateButton(
+										relicRow,
+										"Slot Here",
+										UDim2.new(0, 100, 0, 34),
+										UDim2.new(1, -110, 0.5, -17),
+										theme.AccentGold,
+										function()
+											local slotFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.RequestSlotBaseRelic)
+											local result = slotFn:InvokeServer(slotIndex, relicInstance.instanceId)
+											if result and result.success then
+												selectionDimmer:Destroy()
+												dimmer:Destroy()
+												HUDController.ShowToast("Relic Slotted", result.message, "Success")
+											else
+												HUDController.ShowToast("Cannot Slot Relic", (result and result.message) or "Request failed.", "Warning")
+											end
+										end
+									)
+									chooseButton.TextSize = 11
+								end
+							end
+
+							if availableCount == 0 then
+								UIComponents.CreateLabel(
+									selectionScroll,
+									"Your backpack is empty. Excavate or withdraw a relic before using this plinth.",
+									UDim2.new(1, -16, 0, 48),
+									UDim2.new(0, 8, 0, 8),
+									11,
+									theme.TextSecondary
+								).TextWrapped = true
+							end
+							selectionScroll.CanvasSize = UDim2.new(0, 0, 0, availableCount * 60 + 12)
+						end
+					)
+				end
+			end
+			scroll.CanvasSize = UDim2.new(0, 0, 0, EconomyConfig.BASE_RELIC_SLOTS * 60 + 58)
+
 		else
 			-- Catalog items for the selected category
 			local catalogItems = {}
@@ -595,7 +769,7 @@ function BaseController.OpenBaseManager(profile: PlayerProfile)
 	end
 
 	-- Create tab buttons
-	local tabWidth = 108
+	local tabWidth = 91
 	for i, cat in ipairs(categories) do
 		local btn = UIComponents.CreateButton(
 			tabContainer,
@@ -611,7 +785,23 @@ function BaseController.OpenBaseManager(profile: PlayerProfile)
 		btn.TextSize = 11
 	end
 
-	renderTabContent("decor")
+	if selectedSlotIndex and selectedSlotIndex >= 1 and selectedSlotIndex <= EconomyConfig.BASE_RELIC_SLOTS then
+		HUDController.ShowToast("Plinth Selected", string.format("Manage Plinth %02d below.", selectedSlotIndex), "Info")
+	end
+
+	local validInitialTab = {
+		decor = true,
+		floor = true,
+		wall = true,
+		light = true,
+		defense = true,
+		plinths = true,
+		manage = true,
+	}
+	if initialTab and validInitialTab[initialTab] then
+		currentTab = initialTab
+	end
+	renderTabContent(currentTab)
 end
 
 return BaseController
