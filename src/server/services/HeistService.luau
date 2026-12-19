@@ -16,6 +16,7 @@ local RemoteRegistry = require(game:GetService("ReplicatedStorage"):WaitForChild
 local ProfileService = require(script.Parent.ProfileService)
 local InventoryService = require(script.Parent.InventoryService)
 local EconomyService = require(script.Parent.EconomyService)
+local WorldCoordinates = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("WorldCoordinates"))
 
 type HeistSessionState = CommonTypes.HeistSessionState
 
@@ -25,13 +26,9 @@ local activeSessions: { [number]: HeistSessionState } = {}
 
 -- World positions
 local HUB_SPAWN_POSITION = Vector3.new(0, 5, 52)
-local HEIST_SPAWN_POSITION = Vector3.new(500, 52, 445)
-local VAULT_PEDESTAL_POSITION = Vector3.new(500, 52, 552)
-local EXTRACTION_POSITIONS = {
-	["exit_alpha"] = Vector3.new(500, 52, 425), -- Main gate exit
-	["exit_beta"] = Vector3.new(565, 52, 520),  -- Shadow drain exit
-	["exit_gamma"] = Vector3.new(435, 52, 520), -- Catacombs escape grate
-}
+local HEIST_SPAWN_POSITION = WorldCoordinates.SunkenVault.HeistSpawn
+local VAULT_PEDESTAL_POSITION = WorldCoordinates.SunkenVault.VaultPedestal
+local EXTRACTION_POSITIONS = WorldCoordinates.SunkenVault.ExtractionPoints
 
 local function setChaliceModelVisible(visible: boolean)
 	local world = Workspace:FindFirstChild("RelicRushWorld")
