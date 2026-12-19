@@ -21,6 +21,10 @@ function DialogueController.OpenGuideDialogue(profile: PlayerProfile)
 	local theme = UIComponents.Theme
 	SoundEffects.PlayNPCVoice("ElderCorvus")
 
+	-- Server records the meeting only when the player is physically beside the guide.
+	local guideFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.InteractNPC)
+	guideFn:InvokeServer("ElderCorvus")
+
 	if not profile.hasSelectedStarter then
 		-- Starter Relic Selection Flow (4 Mutually Exclusive Archetypes)
 		local dimmer, content = UIComponents.CreateModal("Elder Corvus - Choose Your Starter Relic", UDim2.new(0, 890, 0, 440))
