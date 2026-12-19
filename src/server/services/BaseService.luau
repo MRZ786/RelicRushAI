@@ -457,6 +457,11 @@ function BaseService.SlotRelic(player: Player, slotIndex: number, instanceId: st
 
 	local InteractionService = require(script.Parent.InteractionService)
 	InteractionService.RecordTutorialMilestone(player, "tutorial_slotted_relic")
+	local questServiceModule = script.Parent:FindFirstChild("QuestService")
+	if questServiceModule then
+		local QuestService = require(questServiceModule :: ModuleScript) :: any
+		QuestService.EvaluateQuests(player)
+	end
 	EconomyService.SyncProfileToClient(player)
 	local relicDef = RelicDefinitions.Get(targetInstance.definitionId)
 	local relicName = if relicDef then relicDef.name else "Relic"
@@ -1586,6 +1591,11 @@ function BaseService.PlaceObject(
 
 		updateSignpostBillboard(plotIndex, player, profile)
 		EconomyService.SyncProfileToClient(player)
+		local questServiceModule = script.Parent:FindFirstChild("QuestService")
+		if questServiceModule then
+			local QuestService = require(questServiceModule :: ModuleScript) :: any
+			QuestService.EvaluateQuests(player)
+		end
 		return true, string.format("Placed %s successfully in your sanctum!", item.name), profile.baseData
 	end)
 end
@@ -1759,6 +1769,11 @@ function BaseService.UpgradeBase(player: Player, idempotencyKey: string?): (bool
 		BaseService.ApplyVisualUpgrade(plotIndex, nextTier)
 		updateSignpostBillboard(plotIndex, player, profile)
 		EconomyService.SyncProfileToClient(player)
+		local questServiceModule = script.Parent:FindFirstChild("QuestService")
+		if questServiceModule then
+			local QuestService = require(questServiceModule :: ModuleScript) :: any
+			QuestService.EvaluateQuests(player)
+		end
 
 		return true, string.format("Sanctum successfully upgraded to Tier %d!", nextTier), profile.baseData
 	end)
