@@ -62,10 +62,14 @@ function WorldCoordinateContractTest.Run(): TestReport
 
 	local wildsConfig = WorldCoordinates.ForgottenWilds
 	local zoneConfig = ZoneLootTables.Get("ForgottenWilds")
-	check("Region arrival matches shared entry", nearVector(
+	check("Forgotten Wilds alias arrival matches shared entry", nearVector(
 		WorldCoordinates.RegionSpawns.ForgottenWilds,
 		wildsConfig.Entrance
-	), "Region spawn and Wilds entry anchors differ.")
+	), "ForgottenWilds spawn and Wilds entry anchors differ.")
+	check("Whispering Wilds builder arrival matches shared entry", nearVector(
+		WorldCoordinates.RegionSpawns.WhisperingWilds,
+		wildsConfig.Entrance
+	), "WhisperingWilds spawn and Wilds entry anchors differ.")
 
 	local floor = wilds:FindFirstChild("WildsFloor")
 	check("Wilds floor exists", floor ~= nil and floor:IsA("BasePart"), "WildsFloor is missing or is not a BasePart.")
@@ -84,6 +88,15 @@ function WorldCoordinateContractTest.Run(): TestReport
 			string.format("Expected %s, got %s.", tostring(wildsConfig.HighwayCenter), tostring(highway.Position)))
 		check("Emerald Highway dimensions", nearVector(highway.Size, wildsConfig.HighwaySize),
 			string.format("Expected %s, got %s.", tostring(wildsConfig.HighwaySize), tostring(highway.Size)))
+		local highwayStart = highway.Position.X - highway.Size.X / 2
+		local highwayEnd = highway.Position.X + highway.Size.X / 2
+		local forestWestEdge = wildsConfig.Center.X - 95
+		check("Emerald Highway joins the return threshold", math.abs(highwayEnd - wildsConfig.ReturnPortal.X) <= POSITION_TOLERANCE,
+			"Highway end does not meet the return portal.")
+		check("Emerald Highway reaches the forest floor", math.abs(highwayStart - forestWestEdge) <= POSITION_TOLERANCE,
+			"Highway does not reach the eastern edge of the forest floor.")
+		check("Emerald Highway remains level with the forest", math.abs(highway.Position.Y - (floor and floor.Position.Y + floor.Size.Y / 2 or highway.Position.Y)) <= 1,
+			"Highway surface is not close to the forest surface.")
 	end
 
 	local portal = wilds:FindFirstChild("WildsPortalVeil")
@@ -131,6 +144,10 @@ function WorldCoordinateContractTest.Run(): TestReport
 				check("Relic node uses configured position: " .. nodeDefinition.nodeId,
 					nearVector(nodeBase.Position, nodeDefinition.position),
 					string.format("Expected %s, got %s.", tostring(nodeDefinition.position), tostring(nodeBase.Position)))
+				local excavatePrompt = nodeBase:FindFirstChild("ExcavatePrompt")
+				check("Relic node has a working excavation prompt: " .. nodeDefinition.nodeId,
+					excavatePrompt ~= nil and excavatePrompt:IsA("ProximityPrompt"),
+					"ExcavatePrompt is missing from NodeBase.")
 
 				if floor and floor:IsA("BasePart") then
 					local localPosition = nodeBase.Position - floor.Position
