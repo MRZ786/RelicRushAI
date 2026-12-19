@@ -295,8 +295,64 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 	if not raw.unlockedZones then raw.unlockedZones = { ["ForgottenWilds"] = true } end
 	if not raw.rebirthData then raw.rebirthData = { rebirthCount = 0, prestigeMultiplier = 1.0, totalRebirthSpentCash = 0 } end
 	if not raw.collectionMilestonesClaimed then raw.collectionMilestonesClaimed = {} end
+	if type(raw.baseData) ~= "table" then raw.baseData = {} end
+	if type(raw.baseData.placedObjects) ~= "table" then raw.baseData.placedObjects = {} end
+
+	-- DataStores do not persist Roblox Vector3 values. Restore positions from the
+	-- numeric-table representation written by serializeProfileForDataStore().
+	for _, placedObject in ipairs(raw.baseData.placedObjects) do
+		if type(placedObject) == "table" then
+			local position = placedObject.position
+			if typeof(position) ~= "Vector3" then
+				if type(position) == "table" then
+					local x = position.x or position.X or position[1]
+					local y = position.y or position.Y or position[2]
+					local z = position.z or position.Z or position[3]
+					if type(x) == "number" and type(y) == "number" and type(z) == "number" then
+						placedObject.position = Vector3.new(x, y, z)
+					else
+						warn("[ProfileService] Invalid persisted base-object position; restoring object at plot origin.")
+						placedObject.position = Vector3.zero
+					end
+				else
+					placedObject.position = Vector3.zero
+				end
+			end
+		end
+	end
 
 	return raw :: PlayerProfile
+end
+
+local function serializeProfileForDataStore(profile: PlayerProfile): any
+	local serialized: any = table.clone(profile)
+	local baseData: any = table.clone(profile.baseData)
+	local serializedObjects = {}
+
+	for index, placedObject in ipairs(profile.baseData.placedObjects) do
+		local serializedObject: any = table.clone(placedObject)
+		local position = placedObject.position
+		if typeof(position) == "Vector3" then
+			serializedObject.position = {
+				x = position.X,
+				y = position.Y,
+				z = position.Z,
+			}
+		elseif type(position) == "table" then
+			serializedObject.position = {
+				x = position.x or position.X or position[1] or 0,
+				y = position.y or position.Y or position[2] or 0,
+				z = position.z or position.Z or position[3] or 0,
+			}
+		else
+			serializedObject.position = { x = 0, y = 0, z = 0 }
+		end
+		serializedObjects[index] = serializedObject
+	end
+
+	baseData.placedObjects = serializedObjects
+	serialized.baseData = baseData
+	return serialized
 end
 
 -- Calculate limited offline income from slotted relics when player returns
@@ -506,7 +562,7 @@ function ProfileService.SaveProfile(player: Player): boolean
 			attempts += 1
 			success, err = pcall(function()
 				local store = dataStore :: GlobalDataStore
-				store:SetAsync("player_" .. tostring(userId), profile)
+				store:SetAsync("player_" .. tostring(userId), serializeProfileForDataStore(profile))
 			end)
 			if not success and attempts < 3 then
 				task.wait(1.5 * attempts)
