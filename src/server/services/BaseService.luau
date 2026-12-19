@@ -112,6 +112,20 @@ local function isPlayerNearCoffer(player: Player, plotIndex: number): boolean
 	return (root.Position - coffer.Position).Magnitude <= prompt.MaxActivationDistance + 2
 end
 
+local function isPlayerNearPlinth(player: Player, plotIndex: number, slotIndex: number): boolean
+	local root = getCharacterRoot(player)
+	local plotFolder = getPlotFolder(plotIndex)
+	local plinths = plotFolder and plotFolder:FindFirstChild("RelicPlinthsFolder")
+	local plinth = plinths and plinths:FindFirstChild("Plinth_" .. tostring(slotIndex))
+	local cushion = plinth and plinth:FindFirstChild("VelvetCushion")
+	local prompt = cushion and cushion:FindFirstChild("PlinthPrompt")
+	if not root or not cushion or not cushion:IsA("BasePart")
+		or not prompt or not prompt:IsA("ProximityPrompt") or not prompt.Enabled then
+		return false
+	end
+	return (root.Position - cushion.Position).Magnitude <= prompt.MaxActivationDistance + 2
+end
+
 local function isPlayerAtRaidExtraction(player: Player, plotIndex: number): boolean
 	local root = getCharacterRoot(player)
 	if not root or plotIndex < 1 or plotIndex > EconomyConfig.PLOT_COUNT then
@@ -370,13 +384,17 @@ end
 -- =============================================================================
 
 function BaseService.SlotRelic(player: Player, slotIndex: number, instanceId: string): (boolean, string)
-	if slotIndex < 1 or slotIndex > EconomyConfig.BASE_RELIC_SLOTS then
-		return false, "Invalid relic plinth slot index (must be 1–10)."
+	if not isFiniteNumber(slotIndex) or slotIndex % 1 ~= 0
+		or slotIndex < 1 or slotIndex > EconomyConfig.BASE_RELIC_SLOTS then
+		return false, "Invalid relic plinth slot index (must be an integer from 1–10)."
 	end
 
 	local profile = ProfileService.GetProfile(player)
 	if not profile then
 		return false, "Profile unavailable."
+	end
+	if not isPlayerNearPlinth(player, profile.baseData.plotIndex, slotIndex) then
+		return false, "Stand beside the selected plinth on your own Sanctum to slot a relic."
 	end
 
 	local targetInstance: RelicInstance? = nil
@@ -442,13 +460,17 @@ function BaseService.SlotRelic(player: Player, slotIndex: number, instanceId: st
 end
 
 function BaseService.UnslotRelic(player: Player, slotIndex: number): (boolean, string)
-	if slotIndex < 1 or slotIndex > EconomyConfig.BASE_RELIC_SLOTS then
+	if not isFiniteNumber(slotIndex) or slotIndex % 1 ~= 0
+		or slotIndex < 1 or slotIndex > EconomyConfig.BASE_RELIC_SLOTS then
 		return false, "Invalid slot index."
 	end
 
 	local profile = ProfileService.GetProfile(player)
 	if not profile then
 		return false, "Profile unavailable."
+	end
+	if not isPlayerNearPlinth(player, profile.baseData.plotIndex, slotIndex) then
+		return false, "Stand beside the selected plinth on your own Sanctum to unslot a relic."
 	end
 
 	profile.baseData.slottedRelicIds[slotIndex] = nil
@@ -1673,6 +1695,9 @@ end
 function BaseService.UpgradeBase(player: Player, idempotencyKey: string?): (boolean, string, BasePlotData?)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Profile unavailable.", nil end
+	if not isPlayerInsidePlot(player, profile.baseData.plotIndex, 5) then
+		return false, "Stand inside your own Sanctum to upgrade it.", nil
+	end
 
 	local currentTier = profile.baseData.tier
 	if currentTier >= 3 then
@@ -1724,6 +1749,9 @@ function BaseService.UnlockZone(player: Player, zoneId: string): (boolean, strin
 
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Profile unavailable." end
+	if not isPlayerInsidePlot(player, profile.baseData.plotIndex, 5) then
+		return false, "Stand inside your own Sanctum to unlock a new region."
+	end
 
 	return TransactionService.Process(player, nil, "UnlockZone:" .. zoneId, function()
 		if profile.unlockedZones[zoneId] then
