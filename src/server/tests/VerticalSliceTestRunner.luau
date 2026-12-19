@@ -1407,6 +1407,32 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 
 	end
 
+	-- Check 101: Profile storage round-trip serializes Vector3 placement positions
+	local serializationPlayer = {
+		UserId = 99999925,
+		Name = "TestPlayer_Serialization",
+		DisplayName = "Serialization Tester",
+	} :: any
+	local serializationProfile = ProfileService.LoadProfile(serializationPlayer)
+	table.insert(serializationProfile.baseData.placedObjects, {
+		placementId = "qa_vector3_roundtrip",
+		itemId = "decor_brazier",
+		position = Vector3.new(12.5, 3, -7.25),
+		rotationY = 90,
+	})
+	local serializedProfile = ProfileService.SerializeProfileForStorage(serializationProfile)
+	local serializedPosition = serializedProfile.baseData.placedObjects[1].position
+	local restoredProfile = ProfileService.RestoreProfileFromStorage(serializedProfile, serializationPlayer.UserId)
+	local restoredPosition = restoredProfile.baseData.placedObjects[1].position
+	assertTest("Check 101: DataStore Profile Serialization Round-Trip (Vector3 Base Placement)",
+		type(serializedPosition) == "table"
+		and serializedPosition.x == 12.5
+		and serializedPosition.y == 3
+		and serializedPosition.z == -7.25
+		and typeof(restoredPosition) == "Vector3"
+		and restoredPosition == Vector3.new(12.5, 3, -7.25),
+		"Base placement coordinates were not converted to/from a DataStore-safe x/y/z record")
+
 	-- Clean up mock allocations
 	BaseService.ReleasePlot(mockPlayer)
 	mockHrp:Destroy()
