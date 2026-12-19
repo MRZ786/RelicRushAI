@@ -138,6 +138,17 @@ check(
     "The in-memory store must never be used in a published server.",
 )
 check(
+    "Studio live DataStore testing requires explicit opt-in",
+    'game:GetAttribute("RelicRushEnableStudioDataStore") == true' in profile,
+    "Studio should default to mocks and require an explicit attribute for real DataStore tests.",
+)
+check(
+    "Synthetic QA is skipped when Studio live DataStore mode is enabled",
+    "ProfileService.IsMockMode()" in server
+    and "synthetic mutating QA was skipped" in server,
+    "Synthetic test users must never be run against real player DataStore records.",
+)
+check(
     "Production startup fails when persistence is unavailable",
     "Production startup blocked: persistent player-data storage is not available." in profile,
     "Do not start a production server with temporary player-data storage.",
