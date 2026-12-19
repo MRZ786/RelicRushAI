@@ -14,8 +14,18 @@ local ProfileService = require(script.Parent.ProfileService)
 local InventoryService = require(script.Parent.InventoryService)
 local TransactionService = require(script.Parent.TransactionService)
 local EconomyService = require(script.Parent.EconomyService)
+local RegionService = require(script.Parent.RegionService)
 
 local InteractionService = {}
+
+local NPC_REQUIRED_REGION: { [string]: string } = {
+	Aurelius = "EmpireDistrict",
+	NPC_TribuneAurelius = "EmpireDistrict",
+	Sylva = "WhisperingWilds",
+	NPC_KeeperSylva = "WhisperingWilds",
+	VoidEcho = "HollowRealm",
+	NPC_VoidEcho = "HollowRealm",
+}
 
 local NPC_MODEL_BY_ALIAS: { [string]: string } = {
 	Valeria = "NPC_AntiquarianValeria",
@@ -119,6 +129,14 @@ function InteractionService.InteractNPC(player: Player, npcName: string): (boole
 	local nearNPC, proximityMessage = validateNPCProximity(player, npcName)
 	if not nearNPC then
 		return false, proximityMessage, nil
+	end
+
+	local requiredRegion = NPC_REQUIRED_REGION[npcName]
+	if requiredRegion then
+		local canAccess, accessMessage = RegionService.CanAccessRegion(player, requiredRegion)
+		if not canAccess then
+			return false, accessMessage, nil
+		end
 	end
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
