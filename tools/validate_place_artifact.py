@@ -10,8 +10,8 @@ import xml.etree.ElementTree as ET
 
 SCRIPT_CLASSES = {"Script", "LocalScript", "ModuleScript"}
 REQUIRED = {
-    ("ServerScriptService", "RelicRush", "RelicRush"): "Script",
-    ("StarterPlayer", "StarterPlayerScripts", "RelicRush", "RelicRush"): "LocalScript",
+    ("ServerScriptService", "RelicRush"): "Script",
+    ("StarterPlayer", "StarterPlayerScripts", "RelicRush"): "LocalScript",
     ("ReplicatedStorage", "RelicRush", "network", "NetworkUtil"): "ModuleScript",
     ("ReplicatedStorage", "RelicRush", "network", "RemoteRegistry"): "ModuleScript",
     ("ReplicatedStorage", "RelicRush", "definitions", "EconomyConfig"): "ModuleScript",
