@@ -331,8 +331,12 @@ function ExplorationService.HarvestRelicNode(player: Player, nodeId: string): (b
 			"Warning"
 		)
 	else
-		-- Add relic to inventory
-		InventoryService.AddRelic(player, awardedDef.definitionId)
+		-- Do not award shards/discovery progress if the authoritative inventory grant fails.
+		local addOk, addMessage = InventoryService.AddRelic(player, awardedDef.definitionId)
+		if not addOk then
+			return false, "Relic grant failed: " .. addMessage, nil
+		end
+
 		profile.discoveredRelics[awardedDef.definitionId] = true
 		profile.currencies.RelicShards += shardYield
 		EconomyService.SyncProfileToClient(player)
