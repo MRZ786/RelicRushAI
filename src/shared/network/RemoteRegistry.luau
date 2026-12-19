@@ -32,6 +32,7 @@ local RemoteRegistry = {
 		GetRivalBaseList = "GetRivalBaseList",               -- Query targetable rival bases with defenses
 		RequestRaidBase = "RequestRaidBase",                 -- Infiltrate another player's base
 		RequestSiphonCoffer = "RequestSiphonCoffer",         -- Siphon portion of uncollected coffer tribute
+		TriggerDecoyTrap = "TriggerDecoyTrap",               -- Trigger a planted rival-base decoy coffer
 		UseRaidGadget = "UseRaidGadget",                     -- Activate Smoke Capsule or Bypass Wire in raid
 		ExtractRaid = "ExtractRaid",                         -- Escape safely with siphoned haul
 
