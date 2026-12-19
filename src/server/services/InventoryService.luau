@@ -5,6 +5,7 @@
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
 
 local CommonTypes = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("types"):WaitForChild("CommonTypes"))
 local RelicDefinitions = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("RelicDefinitions"))
@@ -21,6 +22,60 @@ type RelicInstance = CommonTypes.RelicInstance
 type RelicDefinition = CommonTypes.RelicDefinition
 
 local InventoryService = {}
+
+local function isPlayerNearBaseStorage(player: Player): boolean
+	local profile = ProfileService.GetProfile(player)
+	if not profile then
+		return false
+	end
+
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	local market = world and world:FindFirstChild("ForgottenMarket")
+	local district = market and market:FindFirstChild("BaseDistrict")
+	local plotIndex = profile.baseData.plotIndex
+	local plot = district and district:FindFirstChild("BasePlot_" .. tostring(plotIndex))
+	local chest = plot and plot:FindFirstChild("BaseStorageChest")
+	local prompt = chest and chest:FindFirstChild("Prompt_StorageChest")
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+
+	if not prompt or not prompt:IsA("ProximityPrompt") or not prompt.Enabled
+		or not chest or not chest:IsA("BasePart")
+		or not root or not root:IsA("BasePart")
+		or not humanoid or humanoid.Health <= 0 then
+		return false
+	end
+
+	return ((root :: BasePart).Position - (chest :: BasePart).Position).Magnitude <= prompt.MaxActivationDistance + 2
+end
+
+local function isPlayerNearShowcasePlinth(player: Player): boolean
+	local profile = ProfileService.GetProfile(player)
+	if not profile then
+		return false
+	end
+
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	local market = world and world:FindFirstChild("ForgottenMarket")
+	local district = market and market:FindFirstChild("BaseDistrict")
+	local plotIndex = profile.baseData.plotIndex
+	local plot = district and district:FindFirstChild("BasePlot_" .. tostring(plotIndex))
+	local plinth = plot and plot:FindFirstChild("BaseDisplayPlinth")
+	local prompt = plinth and plinth:FindFirstChild("Prompt_Plinth")
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+
+	if not prompt or not prompt:IsA("ProximityPrompt") or not prompt.Enabled
+		or not plinth or not plinth:IsA("BasePart")
+		or not root or not root:IsA("BasePart")
+		or not humanoid or humanoid.Health <= 0 then
+		return false
+	end
+
+	return ((root :: BasePart).Position - (plinth :: BasePart).Position).Magnitude <= prompt.MaxActivationDistance + 2
+end
 
 local BASE_WALKSPEED = 16
 local BASE_MAX_HEALTH = 100
@@ -274,6 +329,9 @@ function InventoryService.DepositToVault(player: Player, instanceId: string): (b
 	if not profile then
 		return false, "Player profile unavailable."
 	end
+	if not isPlayerNearBaseStorage(player) then
+		return false, "Stand beside your Sanctum Storage Chest to deposit a relic."
+	end
 
 	local targetIdx = nil
 	local targetInst = nil
@@ -314,6 +372,9 @@ function InventoryService.WithdrawFromVault(player: Player, instanceId: string):
 	local profile = ProfileService.GetProfile(player)
 	if not profile then
 		return false, "Player profile unavailable."
+	end
+	if not isPlayerNearBaseStorage(player) then
+		return false, "Stand beside your Sanctum Storage Chest to withdraw a relic."
 	end
 
 	if #profile.inventory >= EconomyConfig.MAX_INVENTORY_CAPACITY then
@@ -356,6 +417,9 @@ function InventoryService.SetShowcaseRelic(player: Player, instanceId: string?):
 	local profile = ProfileService.GetProfile(player)
 	if not profile then
 		return false, "Player profile unavailable."
+	end
+	if not isPlayerNearShowcasePlinth(player) then
+		return false, "Stand beside your Sanctum display plinth to change its showcase."
 	end
 
 	if instanceId ~= nil then
