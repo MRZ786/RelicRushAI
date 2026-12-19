@@ -103,7 +103,7 @@ function HeistService.StartHeist(player: Player, heistId: string, chosenTool: st
 	}
 
 	activeSessions[player.UserId] = session
-	InteractionService.RecordTutorialMilestone(player, 9, false)
+	InteractionService.RecordTutorialMilestone(player, 9)
 
 	setChaliceModelVisible(true)
 
