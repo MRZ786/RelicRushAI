@@ -86,6 +86,44 @@ local function initDataStore()
 		), 0)
 	end
 
+	-- Read access alone is insufficient: verify that the exact write primitives
+	-- used by profile saves and session locking are available before admitting players.
+	local profileWriteSuccess, profileWriteError = pcall(function()
+		(result :: GlobalDataStore):SetAsync("__write_probe__", {
+			createdAt = os.time(),
+			jobId = game.JobId,
+		})
+	end)
+	if not profileWriteSuccess then
+		error(string.format(
+			"[ProfileService] Production profile DataStore write probe failed (%s). Refusing to start.",
+			tostring(profileWriteError)
+		), 0)
+	end
+	pcall(function()
+		(result :: GlobalDataStore):RemoveAsync("__write_probe__")
+	end)
+
+	local lockProbeToken = HttpService:GenerateGUID(false)
+	local lockWriteSuccess, lockWriteResult = pcall(function()
+		return (sessionResult :: GlobalDataStore):UpdateAsync("__write_probe__", function()
+			return {
+				token = lockProbeToken,
+				jobId = game.JobId,
+				expiresAt = os.time() + 30,
+			}
+		end)
+	end)
+	if not lockWriteSuccess or type(lockWriteResult) ~= "table" or lockWriteResult.token ~= lockProbeToken then
+		error(string.format(
+			"[ProfileService] Production session-lock write probe failed (%s). Refusing to start without cross-server session protection.",
+			tostring(lockWriteResult)
+		), 0)
+	end
+	pcall(function()
+		(sessionResult :: GlobalDataStore):RemoveAsync("__write_probe__")
+	end)
+
 	dataStore = result :: GlobalDataStore
 	sessionStore = sessionResult :: GlobalDataStore
 	isMockMode = false
