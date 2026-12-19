@@ -208,7 +208,11 @@ function EconomyService.BuyShopItem(player: Player, itemId: string, idempotencyK
 	if not shopItem then
 		return false, "Item does not exist in catalog."
 	end
-	if itemId ~= "tool_smoke_capsule" or shopItem.category ~= "Tool" then
+	local supportedTools = {
+		tool_smoke_capsule = true,
+		tool_lockpick_wire = true,
+	}
+	if not supportedTools[itemId] or shopItem.category ~= "Tool" then
 		if shopItem.category == "Decoration" or shopItem.category == "Defense" then
 			return false, "Base items must be purchased and placed through your Sanctum Workshop."
 		end
