@@ -7,6 +7,7 @@ repository structure and safety regressions before a build reaches Studio.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 import sys
 
@@ -165,8 +166,8 @@ check(
     "Critical subsystem failures must prevent readiness.",
 )
 check(
-    "Synthetic QA is Studio-only",
-    "if RunService:IsStudio() then" in server
+    "Synthetic QA is restricted to isolated Studio mock mode",
+    "if RunService:IsStudio() and ProfileService and ProfileService.IsMockMode() then" in server
     and "VerticalSliceTestRunner" in server,
     "The mutating synthetic-player QA suite must not run in public servers.",
 )
@@ -176,9 +177,35 @@ check(
     "The expected profile serialization round-trip check is missing.",
 )
 check(
+    "QA suite validates every registered remote",
+    "Check 1b: Every Registered Remote Has the Correct Class" in tests,
+    "The complete RemoteRegistry integration check is missing.",
+)
+
+check(
     "Sensitive local configuration is ignored",
     ".env" in gitignore and "*.pem" in gitignore and "credentials.*" in gitignore,
     "Credential and environment files are not comprehensively ignored.",
+)
+
+registry = read("src/shared/network/RemoteRegistry.luau")
+registry_functions = registry.split("Functions = {", 1)[1].split("},", 1)[0]
+registry_events = registry.split("Events = {", 1)[1].split("},", 1)[0]
+declared_functions = set(re.findall(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=", registry_functions, re.M))
+declared_events = set(re.findall(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=", registry_events, re.M))
+remote_references: set[tuple[str, str]] = set()
+for source_path in (ROOT / "src").rglob("*.luau"):
+    source_text = source_path.read_text(encoding="utf-8")
+    remote_references.update(re.findall(r"RemoteRegistry\.(Functions|Events)\.([A-Za-z_][A-Za-z0-9_]*)", source_text))
+missing_references = sorted(
+    f"{namespace}.{name}"
+    for namespace, name in remote_references
+    if (name not in (declared_functions if namespace == "Functions" else declared_events))
+)
+check(
+    "All RemoteRegistry references are declared",
+    not missing_references,
+    "Missing registry entries: " + ", ".join(missing_references),
 )
 
 print(f"\nRelease guard: {checks - len(failures)}/{checks} checks passed.")
