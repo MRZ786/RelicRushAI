@@ -502,9 +502,20 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	local farGuardianOk, _ = DungeonCombatService.PlayerAttack(dungeonTestPlayer, "Guardian_DruidGolem")
 	local atEarthRune = setMockAtWorldObject(dungeonTestPlayer, "CryptRune_Earth")
 	local nearbyPuzzleOk, _, _ = DungeonCombatService.InteractPuzzle(dungeonTestPlayer, "Dungeon_Wilds_Crypt", "Earth")
+	local atGuardianBeforePuzzle = setMockAtWorldObject(dungeonTestPlayer, "Guardian_DruidGolem_Model")
+	local guardianBeforePuzzleOk, _ = DungeonCombatService.PlayerAttack(dungeonTestPlayer, "Guardian_DruidGolem")
+
+	-- Finish the complete Earth -> Water -> Flora -> Sun sequence at each rune.
+	local allRunesSolved = atEarthRune and nearbyPuzzleOk == true and guardianBeforePuzzleOk == false
+	for _, element in ipairs({ "Water", "Flora", "Sun" }) do
+		local atRune = setMockAtWorldObject(dungeonTestPlayer, "CryptRune_" .. element)
+		local runeOk, _, _ = DungeonCombatService.InteractPuzzle(dungeonTestPlayer, "Dungeon_Wilds_Crypt", element)
+		allRunesSolved = allRunesSolved and atRune and runeOk == true
+	end
+
 	local atGuardian = setMockAtWorldObject(dungeonTestPlayer, "Guardian_DruidGolem_Model")
 	local guardianKillOk = false
-	if atGuardian then
+	if atGuardian and allRunesSolved then
 		for _ = 1, 12 do
 			local attackOk, attackMessage = DungeonCombatService.PlayerAttack(dungeonTestPlayer, "Guardian_DruidGolem")
 			if attackOk and string.find(attackMessage, "Vanquished", 1, true) then
@@ -517,11 +528,12 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	local remoteVaultClaimOk, _ = DungeonCombatService.ClaimDungeonTreasure(dungeonTestPlayer, "Dungeon_Wilds_Crypt")
 	local atDruidSarcophagus = setMockAtWorldObject(dungeonTestPlayer, "DruidSarcophagus")
 	local nearbyVaultClaimOk, _ = DungeonCombatService.ClaimDungeonTreasure(dungeonTestPlayer, "Dungeon_Wilds_Crypt")
-	assertTest("Check 26c: Dungeon Access, Puzzle, Guardian, and Vault Proximity",
+	assertTest("Check 26c: Dungeon Access, Full Puzzle Sequence, Guardian, and Vault Proximity",
 		dungeonAccess == true and farPuzzleOk == false and farGuardianOk == false
-			and atEarthRune and nearbyPuzzleOk == true and guardianKillOk
-			and atDruidSarcophagus and remoteVaultClaimOk == false and nearbyVaultClaimOk == true,
-		"Dungeon remote bypassed an unlock, puzzle, combat-range, or reward-vault distance check")
+			and atGuardianBeforePuzzle and guardianBeforePuzzleOk == false and allRunesSolved
+			and guardianKillOk and atDruidSarcophagus
+			and remoteVaultClaimOk == false and nearbyVaultClaimOk == true,
+		"Dungeon puzzle bypass, guardian pre-sequence attack, or remote vault claim was accepted")
 
 	-- Check 27: Region Travel Teleportation & Position Invariants (Expanded Universe Coordinates)
 	local travelEmpireOk, _ = RegionService.TravelToRegion(testTraveler, "EmpireDistrict")
