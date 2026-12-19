@@ -215,25 +215,45 @@ task.spawn(function()
 	end
 end)
 
--- 6. Fetch Initial Profile on Client Boot
+-- 6. Fetch Initial Profile on Client Boot.
+-- Profile loading can be slower than LocalScript startup, so retry a bounded
+-- number of times instead of leaving the HUD permanently uninitialized.
 task.spawn(function()
 	local getProfileFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.GetPlayerProfile)
-	local initial = getProfileFn:InvokeServer()
-	if initial then
-		currentProfile = initial
-		HUDController.UpdateProfile(initial)
-		OnboardingController.UpdateProfile(initial)
-		print(string.format("[ClientInit] Initialized profile for %s (Cash: %d, HasStarter: %s)",
-			player.Name, initial.currencies.Cash, tostring(initial.hasSelectedStarter)))
+	local maxAttempts = 15
 
-		if not initial.hasSelectedStarter then
-			task.delay(1.5, function()
-				if currentProfile and not currentProfile.hasSelectedStarter then
-					DialogueController.OpenGuideDialogue(currentProfile)
-				end
-			end)
+	for attempt = 1, maxAttempts do
+		if currentProfile then
+			return
+		end
+
+		local ok, initial = pcall(function()
+			return getProfileFn:InvokeServer()
+		end)
+
+		if ok and initial then
+			currentProfile = initial
+			HUDController.UpdateProfile(initial)
+			OnboardingController.UpdateProfile(initial)
+			print(string.format("[ClientInit] Initialized profile for %s (Cash: %d, HasStarter: %s)",
+				player.Name, initial.currencies.Cash, tostring(initial.hasSelectedStarter)))
+
+			if not initial.hasSelectedStarter then
+				task.delay(1.5, function()
+					if currentProfile and not currentProfile.hasSelectedStarter then
+						DialogueController.OpenGuideDialogue(currentProfile)
+					end
+				end)
+			end
+			return
+		end
+
+		if attempt < maxAttempts then
+			task.wait(math.min(0.5 * attempt, 2))
 		end
 	end
+
+	warn(string.format("[ClientInit] Could not retrieve a player profile for %s after %d attempts.", player.Name, maxAttempts))
 end)
 
 print("[ClientInit] Relic Rush client initialized successfully.")
