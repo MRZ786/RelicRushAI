@@ -211,8 +211,12 @@ function RaidController.ShowRaidHud(session: RaidSessionState)
 		Color3.fromRGB(150, 40, 40),
 		function()
 			local extractFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.ExtractRaid)
-			extractFn:InvokeServer()
-			RaidController.HideRaidHud()
+			local result = extractFn:InvokeServer(true)
+			if result and result.success then
+				RaidController.HideRaidHud()
+			else
+				HUDController.ShowToast("Raid Cannot Abort", (result and result.message) or "Unable to abort this raid.", "Warning")
+			end
 		end
 	)
 	abortBtn.TextSize = 10
@@ -289,6 +293,9 @@ function RaidController.UpdateSession(session: RaidSessionState)
 		RaidController.HideRaidHud()
 	elseif session.phase == "Repelled" then
 		HUDController.ShowToast("Raid Failed", "Sanctum wards repelled you! Tribute lost.", "Warning")
+		RaidController.HideRaidHud()
+	elseif session.phase == "Aborted" then
+		HUDController.ShowToast("Raid Aborted", "You returned safely to your own Sanctum. No tribute was taken.", "Info")
 		RaidController.HideRaidHud()
 	end
 end
