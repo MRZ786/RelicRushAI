@@ -5,6 +5,7 @@
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local CommonTypes = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("types"):WaitForChild("CommonTypes"))
@@ -25,6 +26,32 @@ type RelicInstance = CommonTypes.RelicInstance
 type RaidSessionState = CommonTypes.RaidSessionState
 
 local BaseService = {}
+
+-- Studio-only synthetic fixtures used by VerticalSliceTestRunner. Production
+-- raid targeting always resolves through Players:GetPlayerByUserId.
+local qaPlayersByUserId: { [number]: any } = {}
+
+function BaseService.RegisterQATestPlayer(player: any)
+	assert(RunService:IsStudio() and ProfileService.IsMockMode(), "QA player registration is Studio-mock only.")
+	assert(type(player) == "table" and type(player.UserId) == "number", "Invalid synthetic QA player.")
+	qaPlayersByUserId[player.UserId] = player
+end
+
+function BaseService.ClearQATestPlayers()
+	assert(RunService:IsStudio() and ProfileService.IsMockMode(), "QA player cleanup is Studio-mock only.")
+	table.clear(qaPlayersByUserId)
+end
+
+local function getPlayerByUserId(userId: number): any
+	local player = Players:GetPlayerByUserId(userId)
+	if player then
+		return player
+	end
+	if RunService:IsStudio() and ProfileService.IsMockMode() then
+		return qaPlayersByUserId[userId]
+	end
+	return nil
+end
 
 local function isFiniteNumber(value: number): boolean
 	return value == value and value > -math.huge and value < math.huge
@@ -427,7 +454,7 @@ function BaseService.StartRaid(infiltrator: Player, targetUserId: number): (bool
 		return false, "Infiltrator profile unavailable.", nil
 	end
 
-	local targetPlayer = Players:GetPlayerByUserId(targetUserId)
+	local targetPlayer = getPlayerByUserId(targetUserId)
 	if not targetPlayer then
 		return false, "Target player is not active in this server.", nil
 	end
@@ -494,7 +521,7 @@ function BaseService.SiphonCoffer(infiltrator: Player): (boolean, string, number
 		return false, "Raid time limit expired! Wards repelled you.", 0, 0
 	end
 
-	local targetPlayer = Players:GetPlayerByUserId(session.targetUserId)
+	local targetPlayer = getPlayerByUserId(session.targetUserId)
 	local targetProfile = if targetPlayer then ProfileService.GetProfile(targetPlayer) else nil
 
 	local uncollectedCash = if targetProfile then targetProfile.baseData.uncollectedTributeCash else 0
@@ -662,7 +689,7 @@ function BaseService.TriggerDecoyTrap(infiltrator: Player): (boolean, string)
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
 	NetworkUtil.FireClient(notif, infiltrator, "⚡ DECOY DETONATED!", "You cracked a Gilded Decoy Coffer! Arcane shocks triggered full base alarm!", "Warning")
 
-	local targetPlayer = Players:GetPlayerByUserId(session.targetUserId)
+	local targetPlayer = getPlayerByUserId(session.targetUserId)
 	if targetPlayer then
 		NetworkUtil.FireClient(notif, targetPlayer, "🛡️ DECOY TRAP TRIGGERED!", string.format("%s was fooled by your Gilded Decoy Coffer!", infiltrator.DisplayName), "Success")
 	end
@@ -1726,7 +1753,7 @@ function BaseService.Init()
 			local now = os.time()
 
 			for infiltratorUserId, session in pairs(activeRaids) do
-				local infiltrator = Players:GetPlayerByUserId(infiltratorUserId)
+				local infiltrator = getPlayerByUserId(infiltratorUserId)
 				if not infiltrator or not infiltrator.Parent then
 					activeRaids[infiltratorUserId] = nil
 					continue
@@ -1754,7 +1781,7 @@ function BaseService.Init()
 				if session.phase == "Infiltrating" and infiltrator.Character then
 					local hrp = infiltrator.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 					if hrp then
-						local targetPlayer = Players:GetPlayerByUserId(session.targetUserId)
+						local targetPlayer = getPlayerByUserId(session.targetUserId)
 						local targetProfile = if targetPlayer then ProfileService.GetProfile(targetPlayer) else nil
 						local targetPlotIdx = if targetProfile then targetProfile.baseData.plotIndex or 1 else 1
 						local targetPlotFolder = getPlotFolder(targetPlotIdx)
