@@ -63,6 +63,7 @@ end
 
 -- Plot allocations: [plotIndex] = Player.UserId
 local plotAssignments: { [number]: number } = {}
+local playerSetupTokens: { [number]: Player } = {}
 
 -- Active raid sessions: [infiltratorUserId] = RaidSessionState
 local activeRaids: { [number]: RaidSessionState } = {}
@@ -293,10 +294,100 @@ function BaseService.AssignPlot(player: Player): number
 	return assignedIndex
 end
 
+local function createPlotPart(
+	parent: Instance,
+	name: string,
+	size: Vector3,
+	cframe: CFrame,
+	color: Color3,
+	material: Enum.Material
+): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Size = size
+	part.CFrame = cframe
+	part.Color = color
+	part.Material = material
+	part.Anchored = true
+	part.CanCollide = true
+	part.Parent = parent
+	return part
+end
+
+local function resetPlotForReuse(plotIndex: number, plotFolder: Folder)
+	local plotCenter = getPlotCenter(plotIndex)
+
+	-- Remove all player-owned physical content before another account receives this plot.
+	local placedFolder = plotFolder:FindFirstChild("PlacedObjectsFolder")
+	if placedFolder then
+		for _, child in ipairs(placedFolder:GetChildren()) do
+			child:Destroy()
+		end
+	end
+
+	local plinthsFolder = plotFolder:FindFirstChild("RelicPlinthsFolder")
+	if plinthsFolder then
+		for _, plinth in ipairs(plinthsFolder:GetChildren()) do
+			local display = plinth:FindFirstChild("SlottedRelicDisplay")
+			if display then
+				display:Destroy()
+			end
+		end
+	end
+
+	-- Reset architectural tier and theme so the next player never inherits
+	-- the previous owner's upgrades or colour palette.
+	local tier2 = plotFolder:FindFirstChild("WorkshopTier2Visuals")
+	if tier2 then tier2:Destroy() end
+	local tier3 = plotFolder:FindFirstChild("SanctuaryTier3Visuals")
+	if tier3 then tier3:Destroy() end
+
+	local floor = plotFolder:FindFirstChild("PlotFloor") :: BasePart?
+	if floor then
+		floor.Material = Enum.Material.WoodPlanks
+		floor.Color = Color3.fromRGB(90, 80, 72)
+	end
+	for cornerIndex = 1, 4 do
+		local post = plotFolder:FindFirstChild("CornerPost_" .. tostring(cornerIndex)) :: BasePart?
+		if post then
+			post.Color = Color3.fromRGB(60, 60, 65)
+		end
+	end
+
+	if not plotFolder:FindFirstChild("StarterShelterTier1") then
+		local shelter = Instance.new("Folder")
+		shelter.Name = "StarterShelterTier1"
+		shelter.Parent = plotFolder
+		EnvironmentProps.CreatePitchedRoof(
+			shelter, 18, 14, CFrame.new(plotCenter + Vector3.new(0, 9.5, -16)),
+			28, Color3.fromRGB(55, 42, 32)
+		)
+		createPlotPart(shelter, "ShelterPostL", Vector3.new(1.2, 8, 1.2),
+			CFrame.new(plotCenter + Vector3.new(-8, 5.5, -10)), Color3.fromRGB(60, 42, 28), Enum.Material.Wood)
+		createPlotPart(shelter, "ShelterPostR", Vector3.new(1.2, 8, 1.2),
+			CFrame.new(plotCenter + Vector3.new(8, 5.5, -10)), Color3.fromRGB(60, 42, 28), Enum.Material.Wood)
+		createPlotPart(shelter, "ShelterPostBL", Vector3.new(1.2, 8, 1.2),
+			CFrame.new(plotCenter + Vector3.new(-8, 5.5, -22)), Color3.fromRGB(60, 42, 28), Enum.Material.Wood)
+		createPlotPart(shelter, "ShelterPostBR", Vector3.new(1.2, 8, 1.2),
+			CFrame.new(plotCenter + Vector3.new(8, 5.5, -22)), Color3.fromRGB(60, 42, 28), Enum.Material.Wood)
+		local lantern = createPlotPart(shelter, "ShelterLantern", Vector3.new(1, 1.4, 1),
+			CFrame.new(plotCenter + Vector3.new(0, 7.5, -10)), Color3.fromRGB(255, 180, 50), Enum.Material.Neon)
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 180, 60)
+		light.Brightness = 2
+		light.Range = 14
+		light.Parent = lantern
+	end
+end
+
 function BaseService.ReleasePlot(player: Player)
 	for idx, uid in pairs(plotAssignments) do
 		if uid == player.UserId then
 			plotAssignments[idx] = nil
+			local plotFolder = getPlotFolder(idx)
+			if plotFolder then
+				resetPlotForReuse(idx, plotFolder)
+			end
 			updateSignpostBillboard(idx, nil, nil)
 			break
 		end
@@ -1713,38 +1804,111 @@ function BaseService.Init()
 		return { success = ok, message = msg }
 	end
 
-	-- Handle player connection / plot allocation
-	Players.PlayerAdded:Connect(function(player)
-		task.delay(1.5, function()
-			local plotIndex = BaseService.AssignPlot(player)
+	-- Wait for both the player profile and world plots; a fixed sleep races
+	-- slow DataStore reads and can leave a valid player without a restored base.
+	local function setupPlayerBase(player: Player)
+		local userId = player.UserId
+		if playerSetupTokens[userId] == player then
+			return
+		end
+		playerSetupTokens[userId] = player
+
+		task.spawn(function()
+			local deadline = os.clock() + 60
 			local profile = ProfileService.GetProfile(player)
-			if profile then
-				if profile.baseData.tier >= 2 then
-					BaseService.ApplyVisualUpgrade(plotIndex, profile.baseData.tier)
+			while not profile and player.Parent and playerSetupTokens[userId] == player and os.clock() < deadline do
+				task.wait(0.1)
+				profile = ProfileService.GetProfile(player)
+			end
+
+			if not player.Parent or playerSetupTokens[userId] ~= player then
+				if playerSetupTokens[userId] == player then
+					playerSetupTokens[userId] = nil
 				end
+				return
+			end
 
-				local plotFolder = getPlotFolder(plotIndex)
-				if plotFolder then
-					local plotCenter = getPlotCenter(plotIndex)
-					local placedFolder = plotFolder:FindFirstChild("PlacedObjectsFolder")
-					if not placedFolder then
-						placedFolder = Instance.new("Folder")
-						placedFolder.Name = "PlacedObjectsFolder"
-						placedFolder.Parent = plotFolder
-					end
+			if not profile then
+				playerSetupTokens[userId] = nil
+				warn(string.format("[BaseService] Profile was not ready for %s; refusing to assign a default/empty base.", player.Name))
+				player:Kick("Your base data could not be loaded safely. Please rejoin.")
+				return
+			end
 
-					for _, placed in ipairs(profile.baseData.placedObjects) do
-						local worldCF = CFrame.new(plotCenter + placed.position) * CFrame.Angles(0, math.rad(placed.rotationY), 0)
-						spawnPhysicalModel(placed.itemId, worldCF, placedFolder, placed.placementId)
+			local plotIndex = BaseService.AssignPlot(player)
+			local plotFolder = getPlotFolder(plotIndex)
+			while not plotFolder and player.Parent and playerSetupTokens[userId] == player and os.clock() < deadline do
+				task.wait(0.1)
+				plotFolder = getPlotFolder(plotIndex)
+			end
+
+			if not player.Parent or playerSetupTokens[userId] ~= player then
+				if playerSetupTokens[userId] == player then
+					playerSetupTokens[userId] = nil
+				end
+				BaseService.ReleasePlot(player)
+				return
+			end
+
+			if not plotFolder then
+				playerSetupTokens[userId] = nil
+				BaseService.ReleasePlot(player)
+				warn(string.format("[BaseService] World plot was not ready for %s.", player.Name))
+				player:Kick("Your base area could not be prepared. Please rejoin.")
+				return
+			end
+
+			ensureBaseInfrastructure(plotIndex, plotFolder)
+			updateSignpostBillboard(plotIndex, player, profile)
+			if profile.baseData.tier >= 2 then
+				BaseService.ApplyVisualUpgrade(plotIndex, profile.baseData.tier)
+			end
+
+			local placedFolder = plotFolder:FindFirstChild("PlacedObjectsFolder")
+			if not placedFolder then
+				placedFolder = Instance.new("Folder")
+				placedFolder.Name = "PlacedObjectsFolder"
+				placedFolder.Parent = plotFolder
+			end
+			for _, oldObject in ipairs(placedFolder:GetChildren()) do
+				oldObject:Destroy()
+			end
+
+			local plotCenter = getPlotCenter(plotIndex)
+			for _, placed in ipairs(profile.baseData.placedObjects) do
+				local itemId = (placed :: any).itemId
+				local position = (placed :: any).position
+				local rotationY = (placed :: any).rotationY
+				local placementId = (placed :: any).placementId
+				if type(itemId) == "string" and typeof(position) == "Vector3"
+					and type(rotationY) == "number" and isFiniteNumber(rotationY)
+					and type(placementId) == "string" then
+					local worldCF = CFrame.new(plotCenter + position) * CFrame.Angles(0, math.rad(rotationY), 0)
+					local ok, err = pcall(function()
+						spawnPhysicalModel(itemId, worldCF, placedFolder :: Folder, placementId)
+					end)
+					if not ok then
+						warn(string.format("[BaseService] Could not restore placement %s for %s: %s",
+							placementId, player.Name, tostring(err)))
 					end
+				else
+					warn(string.format("[BaseService] Skipped malformed saved base placement for %s.", player.Name))
 				end
 			end
+			print(string.format("[BaseService] Restored base plot #%d for %s.", plotIndex, player.Name))
 		end)
-	end)
+	end
 
+	Players.PlayerAdded:Connect(setupPlayerBase)
 	Players.PlayerRemoving:Connect(function(player)
+		if playerSetupTokens[player.UserId] == player then
+			playerSetupTokens[player.UserId] = nil
+		end
 		BaseService.ReleasePlot(player)
 	end)
+	for _, player in ipairs(Players:GetPlayers()) do
+		setupPlayerBase(player)
+	end
 
 	-- Active Infiltration Raiding Heartbeat Loop (Runs every 0.5s)
 	task.spawn(function()
