@@ -15,6 +15,7 @@ local RemoteRegistry = require(game:GetService("ReplicatedStorage"):WaitForChild
 
 local ProfileService = require(script.Parent.ProfileService)
 local EconomyService = require(script.Parent.EconomyService)
+local InteractionService = require(script.Parent.InteractionService)
 local InventoryService = require(script.Parent.InventoryService)
 local RelicMeshBuilder = require(script.Parent.Parent.world.RelicMeshBuilder)
 
@@ -344,6 +345,8 @@ function ExplorationService.HarvestRelicNode(player: Player, nodeId: string): (b
 		)
 	end
 
+	InteractionService.RecordTutorialMilestone(player, 4, false)
+
 	-- Deplete node and set cooldown (75 seconds)
 	local cooldownDuration = 75
 	activeNodeCooldowns[nodeId] = now + cooldownDuration
@@ -505,6 +508,23 @@ function ExplorationService.LootTreasureUrn(player: Player, urnIndex: number): (
 
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
+
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	local market = world and world:FindFirstChild("ForgottenMarket")
+	local urn = market and market:FindFirstChild("TreasureUrn_" .. tostring(urnIndex))
+	if not urn or not urn:IsA("BasePart") then
+		return false, "That treasure urn is not available in the world."
+	end
+
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return false, "Your character must be present to search a treasure urn."
+	end
+	local distance = (root.Position - urn.Position).Magnitude
+	if distance > 12 then
+		return false, string.format("Move closer to the treasure urn (Distance: %.1f studs).", distance)
+	end
 
 	local cdKey = tostring(player.UserId) .. "_" .. tostring(urnIndex)
 	local lastLooted = urnCooldowns[cdKey] or 0
