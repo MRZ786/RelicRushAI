@@ -309,6 +309,7 @@ local function createDefaultProfile(userId: number): PlayerProfile
 		},
 		discoveredRelics = {},
 		hasSelectedStarter = false,
+		hasHarvestedWildsNode = false,
 		completedHeistsCount = 0,
 		completedQuests = {},
 		claimedQuests = {},
@@ -420,6 +421,7 @@ local function migrateProfile(raw: any, userId: number): PlayerProfile
 	if type(raw.baseVaultStorage) ~= "table" then raw.baseVaultStorage = {} end
 	if type(raw.relicSynergies) ~= "table" then raw.relicSynergies = {} end
 	if type(raw.hasSelectedStarter) ~= "boolean" then raw.hasSelectedStarter = false end
+	if type(raw.hasHarvestedWildsNode) ~= "boolean" then raw.hasHarvestedWildsNode = false end
 	-- The Wilds must never be implicitly unlocked by a default or legacy profile.
 	-- RegionService grants these aliases only after a server-verified starter bond.
 	if not raw.hasSelectedStarter then
