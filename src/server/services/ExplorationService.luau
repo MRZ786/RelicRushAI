@@ -103,6 +103,56 @@ local cacheCooldowns: { [string]: number } = {}
 local urnCooldowns: { [string]: number } = {}
 local altarCooldowns: { [string]: number } = {}
 
+local function getCharacterPosition(player: Player): Vector3?
+	local character = player.Character
+	if not character then
+		return nil
+	end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return nil
+	end
+	local position = root.Position
+	return if typeof(position) == "Vector3" then position else nil
+end
+
+local function getWorldObjectPosition(zoneName: string, objectName: string): Vector3?
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	local zone = world and world:FindFirstChild(zoneName)
+	local target = zone and zone:FindFirstChild(objectName, true)
+	if not target then
+		return nil
+	end
+
+	if target:IsA("BasePart") then
+		return target.Position
+	elseif target:IsA("Model") then
+		return target:GetPivot().Position
+	end
+
+	local part = target:FindFirstChildWhichIsA("BasePart", true)
+	return if part then part.Position else nil
+end
+
+local function validateWorldProximity(player: Player, zoneName: string, objectName: string, maxDistance: number): (boolean, string)
+	local playerPosition = getCharacterPosition(player)
+	if not playerPosition then
+		return false, "Character unavailable."
+	end
+
+	local targetPosition = getWorldObjectPosition(zoneName, objectName)
+	if not targetPosition then
+		return false, objectName .. " is unavailable."
+	end
+
+	local distance = (playerPosition - targetPosition).Magnitude
+	if distance > maxDistance then
+		return false, string.format("Too far from %s (Distance: %.1f studs).", objectName, distance)
+	end
+
+	return true, "Authorized."
+end
+
 -- =============================================================================
 -- DYNAMIC RELIC SPAWN NODES GENERATION
 -- =============================================================================
@@ -437,12 +487,13 @@ function ExplorationService.ReadLoreStele(player: Player, steleId: string?): (bo
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
 
-	if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
-		local hrp = player.Character.HumanoidRootPart :: BasePart
-		local dist = (hrp.Position - steleData.pos).Magnitude
-		if dist > 35 then
-			return false, string.format("Too far from %s (Distance: %.1f studs).", steleData.name, dist)
-		end
+	local playerPosition = getCharacterPosition(player)
+	if not playerPosition then
+		return false, "Character unavailable."
+	end
+	local dist = (playerPosition - steleData.pos).Magnitude
+	if dist > 35 then
+		return false, string.format("Too far from %s (Distance: %.1f studs).", steleData.name, dist)
 	end
 
 	local firstTime = not profile.discoveredLore[id]
@@ -468,12 +519,13 @@ function ExplorationService.LootRegionalCache(player: Player, cacheId: string): 
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
 
-	if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
-		local hrp = player.Character.HumanoidRootPart :: BasePart
-		local dist = (hrp.Position - cacheData.pos).Magnitude
-		if dist > 35 then
-			return false, string.format("Too far from %s (Distance: %.1f studs).", cacheData.name, dist)
-		end
+	local playerPosition = getCharacterPosition(player)
+	if not playerPosition then
+		return false, "Character unavailable."
+	end
+	local dist = (playerPosition - cacheData.pos).Magnitude
+	if dist > 35 then
+		return false, string.format("Too far from %s (Distance: %.1f studs).", cacheData.name, dist)
 	end
 
 	local cdKey = tostring(player.UserId) .. "_" .. cacheId
@@ -501,6 +553,19 @@ end
 function ExplorationService.LootTreasureUrn(player: Player, urnIndex: number): (boolean, string)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
+	if urnIndex % 1 ~= 0 or urnIndex < 1 or urnIndex > 3 then
+		return false, "Invalid treasure urn index."
+	end
+
+	local nearUrn, proximityMessage = validateWorldProximity(
+		player,
+		"ForgottenMarket",
+		"TreasureUrn_" .. tostring(urnIndex),
+		14
+	)
+	if not nearUrn then
+		return false, proximityMessage
+	end
 
 	local cdKey = tostring(player.UserId) .. "_" .. tostring(urnIndex)
 	local lastLooted = urnCooldowns[cdKey] or 0
@@ -525,6 +590,11 @@ end
 function ExplorationService.CommuneHourglassAltar(player: Player): (boolean, string)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
+
+	local nearAltar, proximityMessage = validateWorldProximity(player, "WhisperingWilds", "HourglassAltar", 18)
+	if not nearAltar then
+		return false, proximityMessage
+	end
 
 	local cdKey = tostring(player.UserId) .. "_hourglass_altar"
 	local lastLooted = altarCooldowns[cdKey] or 0
@@ -557,6 +627,11 @@ function ExplorationService.CommuneHollowAltar(player: Player): (boolean, string
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
 
+	local nearAltar, proximityMessage = validateWorldProximity(player, "HollowRealm", "AltarCore", 20)
+	if not nearAltar then
+		return false, proximityMessage
+	end
+
 	local cdKey = tostring(player.UserId) .. "_hollow_altar"
 	local lastLooted = altarCooldowns[cdKey] or 0
 	if os.time() - lastLooted < 90 then
@@ -587,6 +662,11 @@ end
 function ExplorationService.LootCryptPlinth(player: Player): (boolean, string)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
+
+	local nearPlinth, proximityMessage = validateWorldProximity(player, "EmpireDistrict", "CryptRelicPlinth", 18)
+	if not nearPlinth then
+		return false, proximityMessage
+	end
 
 	local cdKey = tostring(player.UserId) .. "_crypt_plinth"
 	local lastLooted = altarCooldowns[cdKey] or 0
