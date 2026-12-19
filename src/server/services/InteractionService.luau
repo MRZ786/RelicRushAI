@@ -3,6 +3,7 @@
 -- Authoritative onboarding, starter relic selection, and NPC interaction validation
 
 local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
 
 local CommonTypes = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("types"):WaitForChild("CommonTypes"))
 local RelicDefinitions = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("RelicDefinitions"))
@@ -15,6 +16,47 @@ local TransactionService = require(script.Parent.TransactionService)
 local EconomyService = require(script.Parent.EconomyService)
 
 local InteractionService = {}
+
+local NPC_MODEL_BY_ALIAS: { [string]: string } = {
+	Valeria = "NPC_AntiquarianValeria",
+	NPC_AntiquarianValeria = "NPC_AntiquarianValeria",
+	Ignis = "NPC_AlchemistIgnis",
+	NPC_AlchemistIgnis = "NPC_AlchemistIgnis",
+	Torvald = "NPC_TorvaldBlacksmith",
+	NPC_TorvaldBlacksmith = "NPC_TorvaldBlacksmith",
+	Aurelius = "NPC_TribuneAurelius",
+	NPC_TribuneAurelius = "NPC_TribuneAurelius",
+	Sylva = "NPC_KeeperSylva",
+	NPC_KeeperSylva = "NPC_KeeperSylva",
+	VoidEcho = "NPC_VoidEcho",
+	NPC_VoidEcho = "NPC_VoidEcho",
+}
+
+local function validateNPCProximity(player: Player, npcName: string): (boolean, string)
+	local modelName = NPC_MODEL_BY_ALIAS[npcName]
+	if not modelName then
+		return false, "Unknown NPC."
+	end
+
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then
+		return false, "Character unavailable."
+	end
+
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	local npcModel = world and world:FindFirstChild(modelName, true)
+	if not npcModel or not npcModel:IsA("Model") then
+		return false, "NPC is unavailable."
+	end
+
+	local distance = (root.Position - npcModel:GetPivot().Position).Magnitude
+	if distance > 18 then
+		return false, string.format("Move closer to %s (Distance: %.1f studs).", modelName, distance)
+	end
+
+	return true, "Authorized."
+end
 
 function InteractionService.SelectStarterRelic(
 	player: Player,
@@ -72,6 +114,11 @@ function InteractionService.InteractNPC(player: Player, npcName: string): (boole
 	local profile = ProfileService.GetProfile(player)
 	if not profile then
 		return false, "Player profile unavailable.", nil
+	end
+
+	local nearNPC, proximityMessage = validateNPCProximity(player, npcName)
+	if not nearNPC then
+		return false, proximityMessage, nil
 	end
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
