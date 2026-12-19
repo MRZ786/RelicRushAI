@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Fast source-level release guards for Relic Rush.
+
+This does not replace Roblox Studio playtests or publish validation. It catches
+repository structure and safety regressions before a build reaches Studio.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+failures: list[str] = []
+checks = 0
+
+
+def check(name: str, condition: bool, detail: str) -> None:
+    global checks
+    checks += 1
+    if condition:
+        print(f"[PASS] {name}")
+    else:
+        failures.append(f"{name}: {detail}")
+        print(f"[FAIL] {name}: {detail}")
+
+
+def read(path: str) -> str:
+    file_path = ROOT / path
+    if not file_path.is_file():
+        failures.append(f"Missing required file: {path}")
+        print(f"[FAIL] Required file exists: {path}")
+        return ""
+    return file_path.read_text(encoding="utf-8")
+
+
+project_text = read("default.project.json")
+try:
+    project = json.loads(project_text)
+    check("Rojo project JSON parses", True, "")
+except json.JSONDecodeError as exc:
+    project = {}
+    check("Rojo project JSON parses", False, str(exc))
+
+required_paths = [
+    "src/client/init.client.luau",
+    "src/client/controllers/HUDController.luau",
+    "src/client/controllers/NavigationController.luau",
+    "src/server/init.server.luau",
+    "src/server/services/ProfileService.luau",
+    "src/server/services/TransactionService.luau",
+    "src/server/services/InventoryService.luau",
+    "src/server/services/BaseService.luau",
+    "src/server/services/HeistService.luau",
+    "src/server/services/DungeonCombatService.luau",
+    "src/server/world/WorldBuilder.luau",
+    "src/server/tests/VerticalSliceTestRunner.luau",
+    "src/shared/network/NetworkUtil.luau",
+    "src/shared/network/RemoteRegistry.luau",
+    "src/shared/definitions/RelicDefinitions.luau",
+    "src/shared/definitions/EconomyConfig.luau",
+]
+for path in required_paths:
+    checks += 1
+    if (ROOT / path).is_file():
+        print(f"[PASS] Required module exists: {path}")
+    else:
+        failures.append(f"Missing required module: {path}")
+        print(f"[FAIL] Required module exists: {path}")
+
+tree = project.get("tree", {}) if isinstance(project, dict) else {}
+for key, expected in (
+    ("ReplicatedStorage", "src/shared"),
+    ("ServerScriptService", "src/server"),
+    ("StarterPlayer", "src/client"),
+):
+    # The project uses a nested DataModel mapping; search its serialized text
+    # as well as parsed JSON to avoid depending on optional Rojo schema details.
+    check(
+        f"Rojo mapping contains {expected}",
+        expected in project_text,
+        f"{key} is not mapped to {expected}",
+    )
+
+profile = read("src/server/services/ProfileService.luau")
+server = read("src/server/init.server.luau")
+tests = read("src/server/tests/VerticalSliceTestRunner.luau")
+gitignore = read(".gitignore")
+
+check(
+    "Profile saves use atomic UpdateAsync",
+    "store:UpdateAsync" in profile and "SetAsync" not in profile,
+    "Profile persistence must use guarded atomic updates, not blind overwrites.",
+)
+check(
+    "Profile envelopes carry session leases",
+    "PROFILE_ENVELOPE_FORMAT" in profile
+    and "SESSION_LOCK_TTL" in profile
+    and "expiresAt" in profile
+    and "sessionToken" in profile,
+    "Session lock/lease metadata is incomplete.",
+)
+check(
+    "Profile lock ownership is verified before save",
+    "raw.session.token ~= sessionToken" in profile,
+    "A server must never overwrite a profile after losing its session lock.",
+)
+check(
+    "Studio mock storage is isolated",
+    "RunService:IsStudio()" in profile
+    and "In-memory profile storage is forbidden outside Roblox Studio." in profile,
+    "The in-memory store must never be used in a published server.",
+)
+check(
+    "Production startup fails when persistence is unavailable",
+    "Production startup blocked: persistent player-data storage is not available." in profile,
+    "Do not start a production server with temporary player-data storage.",
+)
+check(
+    "Server readiness defaults to false",
+    'game:SetAttribute("RelicRushServerReady", false)' in server,
+    "Readiness must remain false until required subsystems initialize.",
+)
+check(
+    "Critical startup errors block the server",
+    "if criticalFailure then" in server
+    and 'game:SetAttribute("RelicRushServerReady", true)' in server,
+    "Critical subsystem failures must prevent readiness.",
+)
+check(
+    "Synthetic QA is Studio-only",
+    "if RunService:IsStudio() then" in server
+    and "VerticalSliceTestRunner" in server,
+    "The mutating synthetic-player QA suite must not run in public servers.",
+)
+check(
+    "QA suite includes end-to-end invariant",
+    "Check 100: Full Game Loop Integration & Launch Readiness" in tests,
+    "The expected end-to-end integration check is missing.",
+)
+check(
+    "Sensitive local configuration is ignored",
+    ".env" in gitignore and "*.pem" in gitignore and "credentials.*" in gitignore,
+    "Credential and environment files are not comprehensively ignored.",
+)
+
+print(f"\nRelease guard: {checks - len(failures)}/{checks} checks passed.")
+if failures:
+    print("\nBlocking findings:")
+    for failure in failures:
+        print(f" - {failure}")
+    sys.exit(1)
+
+print("Static source guards passed. Roblox Studio runtime, multiplayer, DataStore, and publish checks are still required.")
