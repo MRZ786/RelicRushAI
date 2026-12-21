@@ -154,22 +154,52 @@ else
 end
 print("==================================================")
 
--- 5. Automated QA is restricted to Studio and explicitly enabled private test servers.
+-- 5. Automated QA runs only in Studio with the isolated in-memory mock store.
+-- Synthetic fixtures must never read/write real player DataStores, including
+-- when Studio API access is enabled for a published staging universe.
 task.defer(function()
-	-- VerticalSliceTestRunner uses isolated mock Player/profile fixtures. Never
-	-- execute it against a published server's real DataStores, even in private servers.
-	local qaEnabled = RunService:IsStudio()
+	local qaEnabled = RunService:IsStudio() and ProfileService ~= nil and ProfileService.IsMockMode()
 
 	if not qaEnabled then
-		print("[ServerInit] Automated QA skipped on public production servers.")
+		if RunService:IsStudio() then
+			print("[ServerInit] Automated QA skipped because Studio is using live DataStore mode.")
+		else
+			print("[ServerInit] Automated QA skipped on production servers.")
+		end
 		return
 	end
 
+	local releaseGateFailed = false
+	local gateLoadOk, ReleaseGateRunner = pcall(function()
+		return require(script.tests.ReleaseGateTestRunner)
+	end)
+	if not gateLoadOk or not ReleaseGateRunner then
+		releaseGateFailed = true
+		warn("[ServerInit] ReleaseGateTestRunner module failed to load: " .. tostring(ReleaseGateRunner))
+	else
+		local gateRunOk, gateResult = pcall(function()
+			return ReleaseGateRunner.Run()
+		end)
+		if not gateRunOk or type(gateResult) ~= "table"
+			or type(gateResult.passed) ~= "number" or type(gateResult.failed) ~= "number" then
+			releaseGateFailed = true
+			warn("[ServerInit] Focused Studio release gates crashed or returned an invalid report: " .. tostring(gateResult))
+		elseif gateResult.failed > 0 then
+			releaseGateFailed = true
+			warn(string.format("[ServerInit] Focused Studio release gates FAILED: %d passed, %d failed.", gateResult.passed, gateResult.failed))
+		else
+			print(string.format("[ServerInit] Focused Studio release gates PASSED: %d checks, 0 failures.", gateResult.passed))
+		end
+	end
+
+	-- Keep the broader legacy vertical slice as a diagnostic after the focused,
+	-- non-mutating release gates. Both suites use mock profiles only.
 	local loadOk, TestRunner = pcall(function()
 		return require(script.tests.VerticalSliceTestRunner)
 	end)
 	if not loadOk or not TestRunner then
 		warn("[ServerInit] VerticalSliceTestRunner module failed to load: " .. tostring(TestRunner))
+		Workspace:SetAttribute("RelicRushQAFailed", true)
 		return
 	end
 
@@ -178,19 +208,22 @@ task.defer(function()
 	end)
 	if not runOk then
 		warn("[ServerInit] Automated QA crashed: " .. tostring(result))
+		Workspace:SetAttribute("RelicRushQAFailed", true)
 		return
 	end
 
 	if type(result) ~= "table" or type(result.passed) ~= "number" or type(result.failed) ~= "number" then
 		warn("[ServerInit] Automated QA returned an invalid result summary.")
+		Workspace:SetAttribute("RelicRushQAFailed", true)
 		return
 	end
 
-	if result.failed > 0 then
-		warn(string.format("[ServerInit] Automated QA FAILED: %d passed, %d failed.", result.passed, result.failed))
+	if result.failed > 0 or releaseGateFailed then
+		warn(string.format("[ServerInit] Automated QA FAILED: %d vertical-slice checks passed, %d failed; focused release gates failed=%s.",
+			result.passed, result.failed, tostring(releaseGateFailed)))
 		Workspace:SetAttribute("RelicRushQAFailed", true)
 	else
-		print(string.format("[ServerInit] Automated QA PASSED: %d checks, 0 failures.", result.passed))
+		print(string.format("[ServerInit] Automated QA PASSED: %d vertical-slice checks plus focused release gates; 0 failures.", result.passed))
 		Workspace:SetAttribute("RelicRushQAFailed", false)
 	end
 end)
