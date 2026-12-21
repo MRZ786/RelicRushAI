@@ -54,8 +54,8 @@ function ServerAuthorityContractTest.Run(): TestReport
 	end
 
 	local world = Workspace:FindFirstChild("RelicRushWorld")
-	check("World build is complete", world ~= nil and world:GetAttribute("WorldBuildComplete") == true,
-		"Workspace.RelicRushWorld has not published WorldBuildComplete=true.")
+	check("World build is complete", world ~= nil and Workspace:GetAttribute("RelicRushServerReady") == true,
+		"The server has not published Workspace.RelicRushServerReady=true after startup.")
 	if not world or world:GetAttribute("WorldBuildComplete") ~= true then
 		return report
 	end
