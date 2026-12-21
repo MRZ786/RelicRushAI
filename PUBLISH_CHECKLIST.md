@@ -1,7 +1,7 @@
 # Relic Rush — Publish Acceptance Checklist
 
 **Release channel:** internal Release Candidate  
-**Current project branch:** integration/release candidate (see the pull request head)  
+**Current project branch:** `main`  
 **Place artifact:** `RelicRush.rbxlx` (Rojo build)  
 **Important:** A successful source build is not proof of a successful Roblox runtime session. Do not switch the experience to public until every required Studio and staging-server gate below is complete.
 
@@ -12,7 +12,7 @@
 - [x] Build `RelicRush.rbxlx` using the pinned Rojo CLI.
 - [x] Inspect the generated `.rbxlx` XML, required hierarchy, and non-empty script payloads.
 - [x] Upload the inspected build artifact from GitHub Actions.
-- [ ] Repeat all gates against the final release commit after any further code changes.
+- [x] Repeat all gates against the merged release commit (`225a74958f057a11ac2b424b1c1a13aaf39a905c`); post-merge GitHub Actions run `50773393789` completed successfully.
 
 ## 2. Import and boot in Roblox Studio
 
