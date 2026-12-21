@@ -126,8 +126,10 @@ def main() -> None:
             fail("Profile persistence invariant missing: " + label)
 
     server_init = (SRC / "server" / "init.server.luau").read_text(encoding="utf-8")
-    if "Automated QA skipped on public production servers." not in server_init:
-        fail("Automated QA is not guarded from public production servers.")
+    if "Automated QA skipped on production servers." not in server_init:
+        fail("Automated QA is not guarded from production servers.")
+    if "Automated QA skipped because Studio is using live DataStore mode." not in server_init:
+        fail("Studio live DataStore mode must skip synthetic QA rather than touching real player records.")
     if "local qaEnabled = RunService:IsStudio() and ProfileService ~= nil and ProfileService.IsMockMode()" not in server_init:
         fail("Synthetic QA must require Studio and the isolated in-memory profile mock; live DataStore mode must skip it.")
     if "ReleaseGateRunner.Run()" not in server_init or "script.tests.ReleaseGateTestRunner" not in server_init:
