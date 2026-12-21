@@ -26,6 +26,7 @@ local progressLbl: TextLabel? = nil
 local skipBtn: TextButton? = nil
 local welcomeModalShown = false
 local currentStep = 1
+local lastReportedCompletedStep = 0
 
 local TUTORIAL_STEPS = {
 	[1] = {
@@ -166,13 +167,22 @@ function OnboardingController.Init()
 end
 
 function OnboardingController.AdvanceStep(newStep: number)
-	if newStep <= currentStep then return end
-	currentStep = newStep
+	if newStep <= lastReportedCompletedStep or newStep < 1 or newStep > 9 then
+		return
+	end
 
 	local tutFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.CompleteTutorialStep)
-	tutFn:InvokeServer(newStep)
+	local ok, result = pcall(function()
+		return tutFn:InvokeServer(newStep)
+	end)
+	if not ok or type(result) ~= "table" then
+		warn("[OnboardingController] Could not save tutorial progress: " .. tostring(result))
+		return
+	end
 
-	if newStep > 9 then
+	local savedStep = if type(result.tutorialStep) == "number" then result.tutorialStep else 0
+	lastReportedCompletedStep = math.max(lastReportedCompletedStep, savedStep)
+	if result.success and newStep == 9 and savedStep >= 9 then
 		if tutorialBanner then tutorialBanner.Visible = false end
 		NavigationController.ClearTarget()
 	end
@@ -242,31 +252,52 @@ function OnboardingController.UpdateProfile(profile: PlayerProfile)
 		return
 	end
 
-	-- Determine step based on saved profile progress or actions
-	local step = math.clamp(profile.tutorialStep or 1, 1, 9)
+	-- Derive completed milestones from profile fields written by server services.
+	-- This controls the highlighted next objective; the server independently repeats
+	-- these checks before accepting any persisted tutorial-step request.
+	local completedStep = 0
+	local hasStarter = profile.hasSelectedStarter and #profile.inventory >= 1
+	if hasStarter then
+		completedStep = 2
+		if profile.unlockedZones and profile.unlockedZones.ForgottenWilds then
+			completedStep = 3
 
-	if not profile.hasSelectedStarter then
-		step = 1
-	elseif #profile.inventory < 2 and (not profile.discoveredCaches or not profile.discoveredCaches["cache_wilds_offering"]) then
-		-- Has starter, needs to explore wilds and excavate
-		step = if step < 3 then 3 else step
-	elseif #profile.inventory >= 2 then
-		-- Check if player has placed any relics on plinths
-		local hasSlotted = false
-		if profile.baseData and profile.baseData.slottedRelicIds then
-			for _, rid in pairs(profile.baseData.slottedRelicIds) do
-				if rid ~= nil then
-					hasSlotted = true
-					break
+			local hasExcavated = profile.hasHarvestedWildsNode == true
+				or (profile.discoveredCaches and profile.discoveredCaches.cache_wilds_offering == true)
+			if hasExcavated then
+				completedStep = 4
+				if profile.baseData and profile.baseData.plotAssigned then
+					completedStep = 5
+
+					local hasSlotted = false
+					for _, instanceId in pairs(profile.baseData.slottedRelicIds or {}) do
+						if instanceId ~= nil then
+							hasSlotted = true
+							break
+						end
+					end
+					if hasSlotted then
+						completedStep = 6
+						if profile.baseData.hasCollectedTribute then
+							completedStep = 7
+							if (profile.tutorialStep or 0) >= 8 then
+								completedStep = 8
+								if profile.baseData.hasPlacedDefense or (profile.completedHeistsCount or 0) >= 1 then
+									completedStep = 9
+								end
+							end
+						end
+					end
 				end
 			end
 		end
-
-		if not hasSlotted then
-			step = if step < 5 then 5 else step
-		end
 	end
 
+	if completedStep > (profile.tutorialStep or 0) then
+		OnboardingController.AdvanceStep(completedStep)
+	end
+	lastReportedCompletedStep = math.max(lastReportedCompletedStep, profile.tutorialStep or 0)
+	local step = math.clamp(math.max(completedStep, profile.tutorialStep or 0) + 1, 1, 9)
 	currentStep = step
 	local stepInfo = TUTORIAL_STEPS[step] or TUTORIAL_STEPS[1]
 

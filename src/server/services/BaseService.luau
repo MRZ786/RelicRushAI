@@ -5,6 +5,7 @@
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local CommonTypes = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("types"):WaitForChild("CommonTypes"))
@@ -16,6 +17,7 @@ local RemoteRegistry = require(game:GetService("ReplicatedStorage"):WaitForChild
 local ProfileService = require(script.Parent.ProfileService)
 local TransactionService = require(script.Parent.TransactionService)
 local EconomyService = require(script.Parent.EconomyService)
+local QuestService = require(script.Parent.QuestService)
 local RelicMeshBuilder = require(script.Parent.Parent.world.RelicMeshBuilder)
 local EnvironmentProps = require(script.Parent.Parent.world.EnvironmentProps)
 
@@ -68,6 +70,55 @@ local function getPlotCenter(plotIndex: number): Vector3
 		return coords[plotIndex]
 	end
 	return coords[1]
+end
+
+local function getCharacterPosition(player: Player): Vector3?
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return nil
+	end
+
+	-- Real BaseParts expose Position. Test doubles may expose a CFrame instead;
+	-- prefer the CFrame because server teleport operations update it.
+	local rootCFrame = (root :: any).CFrame
+	if typeof(rootCFrame) == "CFrame" then
+		return rootCFrame.Position
+	end
+	local position = (root :: any).Position
+	return if typeof(position) == "Vector3" then position else nil
+end
+
+local function getCofferPosition(plotIndex: number): Vector3?
+	local plotFolder = getPlotFolder(plotIndex)
+	local coffer = plotFolder and plotFolder:FindFirstChild("VaultCoffer")
+	local chest = coffer and coffer:FindFirstChild("CofferChest")
+	if chest and chest:IsA("BasePart") then
+		return chest.Position
+	end
+	if coffer and coffer:IsA("Model") then
+		return coffer:GetPivot().Position
+	end
+	return nil
+end
+
+local function validateCofferProximity(player: Player, plotIndex: number, maximumDistance: number): (boolean, string, Vector3?)
+	local playerPosition = getCharacterPosition(player)
+	if not playerPosition then
+		return false, "Character unavailable.", nil
+	end
+
+	local cofferPosition = getCofferPosition(plotIndex)
+	if not cofferPosition then
+		return false, "Vault coffer is unavailable.", nil
+	end
+
+	local distance = (playerPosition - cofferPosition).Magnitude
+	if distance > maximumDistance then
+		return false, string.format("Move closer to the vault coffer (Distance: %.1f studs).", distance), playerPosition
+	end
+
+	return true, "Authorized.", playerPosition
 end
 
 local PLINTH_RELATIVE_OFFSETS: { Vector3 } = {
@@ -229,15 +280,18 @@ end
 
 function BaseService.AssignPlot(player: Player): number
 	local profile = ProfileService.GetProfile(player)
-	if not profile then return 1 end
+	if not profile then
+		return 0
+	end
 
 	for idx, uid in pairs(plotAssignments) do
 		if uid == player.UserId then
+			profile.baseData.plotAssigned = true
 			return idx
 		end
 	end
 
-	local assignedIndex = 1
+	local assignedIndex: number? = nil
 	for idx = 1, EconomyConfig.PLOT_COUNT do
 		if not plotAssignments[idx] then
 			assignedIndex = idx
@@ -245,8 +299,15 @@ function BaseService.AssignPlot(player: Player): number
 		end
 	end
 
+	if not assignedIndex then
+		warn(string.format("[BaseService] All %d personal plots are occupied; rejecting player %s.", EconomyConfig.PLOT_COUNT, player.Name))
+		player:Kick("This server's 20 personal sanctums are full. Please join another server.")
+		return 0
+	end
+
 	plotAssignments[assignedIndex] = player.UserId
 	profile.baseData.plotIndex = assignedIndex
+	profile.baseData.plotAssigned = true
 
 	local plotFolder = getPlotFolder(assignedIndex)
 	if plotFolder then
@@ -254,6 +315,7 @@ function BaseService.AssignPlot(player: Player): number
 		updateSignpostBillboard(assignedIndex, player, profile)
 	end
 
+	EconomyService.SyncProfileToClient(player)
 	print(string.format("[BaseService] Allocated Base Plot #%d to %s", assignedIndex, player.Name))
 	return assignedIndex
 end
@@ -336,6 +398,7 @@ function BaseService.SlotRelic(player: Player, slotIndex: number, instanceId: st
 	end
 
 	EconomyService.SyncProfileToClient(player)
+	QuestService.EvaluateQuests(player)
 	local relicDef = RelicDefinitions.Get(targetInstance.definitionId)
 	local relicName = if relicDef then relicDef.name else "Relic"
 
@@ -376,6 +439,11 @@ function BaseService.CollectIncome(player: Player): (boolean, string, number, nu
 		return false, "Profile unavailable.", 0, 0
 	end
 
+	local nearCoffer, proximityMessage = validateCofferProximity(player, profile.baseData.plotIndex or 1, 16)
+	if not nearCoffer then
+		return false, proximityMessage, 0, 0
+	end
+
 	local collectedCash = profile.baseData.uncollectedTributeCash
 	local collectedShards = profile.baseData.uncollectedTributeShards
 
@@ -385,13 +453,15 @@ function BaseService.CollectIncome(player: Player): (boolean, string, number, nu
 
 	profile.currencies.Cash += collectedCash
 	profile.currencies.RelicShards += collectedShards
+	profile.baseData.hasCollectedTribute = true
 	profile.baseData.uncollectedTributeCash = 0
 	profile.baseData.uncollectedTributeShards = 0
 
 	EconomyService.SyncProfileToClient(player)
+	QuestService.RecordEvent(player, "income_collected")
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(
+	NetworkUtil.FireClient(notif, 
 		player,
 		"Tribute Collected!",
 		string.format("Collected +$%d Cash and +%d Relic Shards from your base coffer!", collectedCash, collectedShards),
@@ -409,6 +479,9 @@ function BaseService.StartRaid(infiltrator: Player, targetUserId: number): (bool
 	if infiltrator.UserId == targetUserId then
 		return false, "You cannot raid your own base.", nil
 	end
+	if activeRaids[infiltrator.UserId] then
+		return false, "You already have an active raid session.", nil
+	end
 
 	local infProfile = ProfileService.GetProfile(infiltrator)
 	if not infProfile then
@@ -416,13 +489,13 @@ function BaseService.StartRaid(infiltrator: Player, targetUserId: number): (bool
 	end
 
 	local targetPlayer = Players:GetPlayerByUserId(targetUserId)
-	if not targetPlayer then
-		return false, "Target player is not active in this server.", nil
+	local targetProfile = if targetPlayer then ProfileService.GetProfile(targetPlayer) else nil
+	if not targetProfile and RunService:IsStudio() then
+		-- Deterministic Studio tests use profile fixtures rather than real Player objects.
+		targetProfile = ProfileService.GetProfileByUserId(targetUserId)
 	end
-
-	local targetProfile = ProfileService.GetProfile(targetPlayer)
 	if not targetProfile then
-		return false, "Target profile unavailable.", nil
+		return false, if targetPlayer then "Target profile unavailable." else "Target player is not active in this server.", nil
 	end
 
 	local now = os.time()
@@ -446,6 +519,7 @@ function BaseService.StartRaid(infiltrator: Player, targetUserId: number): (bool
 		alarmLevel = 0,
 		smokeActiveUntil = 0,
 		bypassWireActive = false,
+		targetPlotIndex = targetProfile.baseData.plotIndex or 1,
 	}
 
 	activeRaids[infiltrator.UserId] = session
@@ -458,11 +532,14 @@ function BaseService.StartRaid(infiltrator: Player, targetUserId: number): (bool
 		hrp.CFrame = CFrame.new(targetCenter + Vector3.new(0, 3, -EconomyConfig.BASE_PLOT_HALF_SIZE - 4))
 	end
 
-	local raidAlert = NetworkUtil.GetEvent(RemoteRegistry.Events.BaseRaidAlert)
-	raidAlert:FireClient(targetPlayer, infiltrator.DisplayName, targetProfile.baseData.uncollectedTributeCash)
+	if targetPlayer then
+		local raidAlert = NetworkUtil.GetEvent(RemoteRegistry.Events.BaseRaidAlert)
+		NetworkUtil.FireClient(raidAlert, targetPlayer, infiltrator.DisplayName, targetProfile.baseData.uncollectedTributeCash)
+	end
 
 	local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-	raidStateEvent:FireClient(infiltrator, session)
+	NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
+	QuestService.RecordEvent(infiltrator, "raid_started")
 
 	return true, "Infiltration started! Reach the central Vault Coffer before the timer runs out.", session
 end
@@ -478,32 +555,48 @@ function BaseService.SiphonCoffer(infiltrator: Player): (boolean, string, number
 		session.phase = "Repelled"
 		activeRaids[infiltrator.UserId] = nil
 		local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-		raidStateEvent:FireClient(infiltrator, session)
+		NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
 		return false, "Raid time limit expired! Wards repelled you.", 0, 0
 	end
 
 	local targetPlayer = Players:GetPlayerByUserId(session.targetUserId)
 	local targetProfile = if targetPlayer then ProfileService.GetProfile(targetPlayer) else nil
+	if not targetProfile and RunService:IsStudio() then
+		targetProfile = ProfileService.GetProfileByUserId(session.targetUserId)
+	end
+	if not targetProfile then
+		return false, "The target sanctum is no longer available.", 0, 0
+	end
 
-	local uncollectedCash = if targetProfile then targetProfile.baseData.uncollectedTributeCash else 0
-	local uncollectedShards = if targetProfile then targetProfile.baseData.uncollectedTributeShards else 0
+	local nearCoffer, proximityMessage = validateCofferProximity(
+		infiltrator,
+		session.targetPlotIndex or targetProfile.baseData.plotIndex or 1,
+		16
+	)
+	if not nearCoffer then
+		return false, proximityMessage, 0, 0
+	end
+
+	local uncollectedCash = targetProfile.baseData.uncollectedTributeCash
+	local uncollectedShards = targetProfile.baseData.uncollectedTributeShards
 
 	-- Exploit prevention: A raid must not generate free currency when no valid tribute exists!
 	if uncollectedCash <= 0 and uncollectedShards <= 0 then
-		session.phase = "CofferBreached"
+		-- An empty coffer is a failed/repelled raid, never a successful breach.
+		session.phase = "Repelled"
 		session.siphonedCash = 0
 		session.siphonedShards = 0
 		activeRaids[infiltrator.UserId] = nil
 
 		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notif:FireClient(
+		NetworkUtil.FireClient(notif, 
 			infiltrator,
 			"Vault Coffer Empty",
 			"The vault coffer had no uncollected tribute! The owner recently emptied it.",
 			"Info"
 		)
 		local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-		raidStateEvent:FireClient(infiltrator, session)
+		NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
 		return false, "Vault coffer was empty; no tribute available to siphon.", 0, 0
 	end
 
@@ -529,7 +622,7 @@ function BaseService.SiphonCoffer(infiltrator: Player): (boolean, string, number
 		if targetPlayer then
 			EconomyService.SyncProfileToClient(targetPlayer)
 			local alert = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-			alert:FireClient(
+			NetworkUtil.FireClient(alert, 
 				targetPlayer,
 				"Sanctum Breached!",
 				string.format("A shadow raider breached your Vault Coffer and siphoned $%d Cash and %d Shards from uncollected tribute!", siphonedCash, siphonedShards),
@@ -550,10 +643,10 @@ function BaseService.SiphonCoffer(infiltrator: Player): (boolean, string, number
 	end
 
 	local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-	raidStateEvent:FireClient(infiltrator, session)
+	NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(
+	NetworkUtil.FireClient(notif, 
 		infiltrator,
 		"Coffer Siphoned!",
 		string.format("Raid successful! Siphoned +$%d Cash and +%d Shards from uncollected tribute. Escape to plot boundary!", siphonedCash, siphonedShards),
@@ -566,16 +659,38 @@ end
 function BaseService.ExtractRaid(infiltrator: Player): (boolean, string)
 	local session = activeRaids[infiltrator.UserId]
 	if not session then
-		if infiltrator.Character and infiltrator.Character:FindFirstChild("HumanoidRootPart") then
-			local hrp = infiltrator.Character.HumanoidRootPart :: BasePart
-			hrp.CFrame = CFrame.new(Vector3.new(0, 4, 0))
+		return false, "No active raid session."
+	end
+
+	if os.time() >= session.deadlineTime then
+		session.phase = "Repelled"
+		activeRaids[infiltrator.UserId] = nil
+		local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
+		NetworkUtil.FireClient(stateEvent, infiltrator, session)
+		return false, "Raid time limit expired! The sanctum wards repelled you."
+	end
+
+	local completedSuccessfulSiphon = session.phase == "CofferBreached"
+		and (session.siphonedCash > 0 or session.siphonedShards > 0)
+
+	if session.phase == "CofferBreached" then
+		local playerPosition = getCharacterPosition(infiltrator)
+		if not playerPosition then
+			return false, "Character unavailable."
 		end
-		return true, "Returned safely to Forgotten Market."
+		local targetCenter = getPlotCenter(session.targetPlotIndex or 1)
+		local offset = playerPosition - targetCenter
+		local horizontalDistance = Vector3.new(offset.X, 0, offset.Z).Magnitude
+		if math.abs(offset.Y) > 20 or horizontalDistance < 18 or horizontalDistance > 30 then
+			return false, "Reach the target sanctum's perimeter ring to extract."
+		end
+	elseif session.phase ~= "Infiltrating" then
+		return false, "This raid can no longer be extracted."
 	end
 
 	session.phase = "Escaped"
 	local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-	raidStateEvent:FireClient(infiltrator, session)
+	NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
 
 	activeRaids[infiltrator.UserId] = nil
 
@@ -584,8 +699,12 @@ function BaseService.ExtractRaid(infiltrator: Player): (boolean, string)
 		hrp.CFrame = CFrame.new(Vector3.new(0, 4, 0))
 	end
 
+	if completedSuccessfulSiphon then
+		QuestService.RecordEvent(infiltrator, "raid_extracted")
+	end
+
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(
+	NetworkUtil.FireClient(notif, 
 		infiltrator,
 		"Raid Extraction Complete",
 		string.format("Safely escaped with %d Cash and %d Shards!", session.siphonedCash, session.siphonedShards),
@@ -601,34 +720,57 @@ function BaseService.UseRaidGadget(infiltrator: Player, gadgetItemId: string): (
 		return false, "No active raid infiltration session."
 	end
 
+	local gadgetDefinition = EconomyConfig.GetItem(gadgetItemId)
+	if not gadgetDefinition or gadgetDefinition.category ~= "Tool"
+		or (gadgetItemId ~= "tool_smoke_capsule" and gadgetItemId ~= "tool_lockpick_wire") then
+		return false, "Unknown raid gadget."
+	end
+
+	if gadgetItemId == "tool_smoke_capsule" then
+		if (session.smokeActiveUntil or 0) > os.time() then
+			return false, "Smoke is already active."
+		end
+		local character = infiltrator.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not root or not root:IsA("BasePart") then
+			return false, "Character unavailable."
+		end
+	elseif gadgetItemId == "tool_lockpick_wire" and session.bypassWireActive then
+		return false, "Bypass Wire is already active."
+	end
+
+	local consumed, consumeMessage = EconomyService.ConsumeOwnedItem(infiltrator, gadgetItemId)
+	if not consumed then
+		return false, consumeMessage
+	end
+
 	local now = os.time()
 	if gadgetItemId == "tool_smoke_capsule" then
 		session.smokeActiveUntil = now + 8
+		local root = infiltrator.Character and infiltrator.Character:FindFirstChild("HumanoidRootPart") :: BasePart
+		local smoke = Instance.new("Part")
+		smoke.Name = "SmokeCloud"
+		smoke.Size = Vector3.new(16, 6, 16)
+		smoke.CFrame = (root :: BasePart).CFrame
+		smoke.Color = Color3.fromRGB(80, 80, 95)
+		smoke.Material = Enum.Material.Smoke
+		smoke.Transparency = 0.5
+		smoke.Anchored = true
+		smoke.CanCollide = false
+		smoke.Parent = Workspace
+		task.delay(8, function()
+			if smoke.Parent then
+				smoke:Destroy()
+			end
+		end)
+
 		local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-		raidStateEvent:FireClient(infiltrator, session)
-
-		if infiltrator.Character and infiltrator.Character:FindFirstChild("HumanoidRootPart") then
-			local hrp = infiltrator.Character.HumanoidRootPart :: BasePart
-			local smoke = Instance.new("Part")
-			smoke.Name = "SmokeCloud"
-			smoke.Size = Vector3.new(16, 6, 16)
-			smoke.CFrame = hrp.CFrame
-			smoke.Color = Color3.fromRGB(80, 80, 95)
-			smoke.Material = Enum.Material.Smoke
-			smoke.Transparency = 0.5
-			smoke.Anchored = true
-			smoke.CanCollide = false
-			smoke.Parent = Workspace
-			task.delay(8, function()
-				if smoke then smoke:Destroy() end
-			end)
-		end
-
+		NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
 		return true, "Smoke Capsule deployed! Sentry totems blinded for 8 seconds."
 	elseif gadgetItemId == "tool_lockpick_wire" then
 		session.bypassWireActive = true
 		local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-		raidStateEvent:FireClient(infiltrator, session)
+		NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
 		return true, "Bypass Wire Set active! Lock-cracking speed doubled."
 	end
 
@@ -637,22 +779,59 @@ end
 
 function BaseService.TriggerDecoyTrap(infiltrator: Player): (boolean, string)
 	local session = activeRaids[infiltrator.UserId]
-	if not session then
-		return false, "No active raid session."
+	if not session or session.phase ~= "Infiltrating" then
+		return false, "No active infiltration to trigger a decoy against."
+	end
+	if session.decoyTriggered then
+		return false, "This decoy has already triggered during the current raid."
 	end
 
+	local targetPlot = getPlotFolder(session.targetPlotIndex or 0)
+	local placedFolder = targetPlot and targetPlot:FindFirstChild("PlacedObjectsFolder")
+	if not placedFolder then
+		return false, "The target sanctum has no placed decoy coffer."
+	end
+
+	local rootPosition = getCharacterPosition(infiltrator)
+	if not rootPosition then
+		return false, "Character unavailable."
+	end
+
+	local nearestDecoyPosition: Vector3? = nil
+	local nearestDistance = math.huge
+	for _, placedModel in ipairs(placedFolder:GetChildren()) do
+		if placedModel:IsA("Model") and placedModel:GetAttribute("ItemId") == "defense_decoy_coffer" then
+			local decoyPart = placedModel.PrimaryPart or placedModel:FindFirstChild("DecoyChest")
+			if decoyPart and decoyPart:IsA("BasePart") then
+				local distance = (rootPosition - decoyPart.Position).Magnitude
+				if distance < nearestDistance then
+					nearestDistance = distance
+					nearestDecoyPosition = decoyPart.Position
+				end
+			end
+		end
+	end
+
+	if not nearestDecoyPosition then
+		return false, "The target sanctum has no active decoy coffer."
+	end
+	if nearestDistance > 16 then
+		return false, string.format("Move closer to the decoy coffer (Distance: %.1f studs).", nearestDistance)
+	end
+
+	session.decoyTriggered = true
 	session.alarmLevel = 100
 	session.deadlineTime = math.max(os.time() + 5, session.deadlineTime - 10)
 
 	local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-	raidStateEvent:FireClient(infiltrator, session)
+	NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(infiltrator, "⚡ DECOY DETONATED!", "You cracked a Gilded Decoy Coffer! Arcane shocks triggered full base alarm!", "Warning")
+	NetworkUtil.FireClient(notif, infiltrator, "⚡ DECOY DETONATED!", "You cracked a Gilded Decoy Coffer! Arcane shocks triggered full base alarm!", "Warning")
 
 	local targetPlayer = Players:GetPlayerByUserId(session.targetUserId)
 	if targetPlayer then
-		notif:FireClient(targetPlayer, "🛡️ DECOY TRAP TRIGGERED!", string.format("%s was fooled by your Gilded Decoy Coffer!", infiltrator.DisplayName), "Success")
+		NetworkUtil.FireClient(notif, targetPlayer, "🛡️ DECOY TRAP TRIGGERED!", string.format("%s was fooled by your Gilded Decoy Coffer!", infiltrator.DisplayName), "Success")
 	end
 
 	return true, "Decoy trap triggered."
@@ -1291,6 +1470,9 @@ function BaseService.PlaceObject(
 		}
 
 		table.insert(profile.baseData.placedObjects, newPlaced)
+		if item.category == "Defense" then
+			profile.baseData.hasPlacedDefense = true
+		end
 
 		local baseTierDef = if profile.baseData.tier == 3 then 40 elseif profile.baseData.tier == 2 then 25 else 10
 		local placedDef = 0
@@ -1314,6 +1496,7 @@ function BaseService.PlaceObject(
 
 		updateSignpostBillboard(plotIndex, player, profile)
 		EconomyService.SyncProfileToClient(player)
+		QuestService.EvaluateQuests(player)
 		return true, string.format("Placed %s successfully in your sanctum!", item.name), profile.baseData
 	end)
 end
@@ -1469,6 +1652,7 @@ function BaseService.UpgradeBase(player: Player, idempotencyKey: string?): (bool
 		BaseService.ApplyVisualUpgrade(plotIndex, nextTier)
 		updateSignpostBillboard(plotIndex, player, profile)
 		EconomyService.SyncProfileToClient(player)
+		QuestService.EvaluateQuests(player)
 
 		return true, string.format("Sanctum successfully upgraded to Tier %d!", nextTier), profile.baseData
 	end)
@@ -1485,6 +1669,10 @@ function BaseService.UnlockZone(player: Player, zoneId: string): (boolean, strin
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Profile unavailable." end
 
+	if zoneId == "ForgottenWilds" and (not profile.hasSelectedStarter or #profile.inventory < 1) then
+		return false, "Bond with a starter relic before unlocking the Forgotten Wilds."
+	end
+
 	if profile.unlockedZones[zoneId] then
 		return false, "Zone is already unlocked."
 	end
@@ -1497,6 +1685,7 @@ function BaseService.UnlockZone(player: Player, zoneId: string): (boolean, strin
 	profile.unlockedZones[zoneId] = true
 	profile.unlockedRegions[zoneId] = true
 	EconomyService.SyncProfileToClient(player)
+	QuestService.EvaluateQuests(player)
 
 	return true, string.format("Successfully unlocked %s! Venture forth to uncover its secrets.", zoneId)
 end
@@ -1520,8 +1709,10 @@ function BaseService.Rebirth(player: Player): (boolean, string)
 	profile.rebirthData.totalRebirthSpentCash += profile.currencies.Cash
 
 	profile.currencies.Cash = EconomyConfig.STARTING_CASH
-	profile.unlockedZones = { ["ForgottenWilds"] = true }
-	profile.unlockedRegions = { ["ForgottenMarket"] = true, ["ForgottenWilds"] = true }
+	-- Rebirth resets permanent paid/progression zone flags. The Wilds are
+	-- re-granted through the starter-bond prerequisite, not by a default flag.
+	profile.unlockedZones = {}
+	profile.unlockedRegions = { ["ForgottenMarket"] = true }
 
 	EconomyService.SyncProfileToClient(player)
 
@@ -1572,6 +1763,12 @@ function BaseService.Init()
 	siphonFn.OnServerInvoke = function(player: Player)
 		local ok, msg, c, s = BaseService.SiphonCoffer(player)
 		return { success = ok, message = msg, cash = c, shards = s }
+	end
+
+	local decoyFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.TriggerDecoyTrap)
+	decoyFn.OnServerInvoke = function(player: Player)
+		local ok, msg = BaseService.TriggerDecoyTrap(player)
+		return { success = ok, message = msg }
 	end
 
 	local extractRaidFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.ExtractRaid)
@@ -1661,36 +1858,88 @@ function BaseService.Init()
 		return { success = ok, message = msg }
 	end
 
-	-- Handle player connection / plot allocation
-	Players.PlayerAdded:Connect(function(player)
-		task.delay(1.5, function()
-			local plotIndex = BaseService.AssignPlot(player)
+	-- Handle player connection / plot allocation only after the profile is ready.
+	local plotSetupStarted: { [number]: boolean } = {}
+	local function setupPlayerPlot(player: Player)
+		if plotSetupStarted[player.UserId] then
+			return
+		end
+		plotSetupStarted[player.UserId] = true
+
+		task.spawn(function()
+			local startedAt = os.clock()
 			local profile = ProfileService.GetProfile(player)
-			if profile then
-				if profile.baseData.tier >= 2 then
-					BaseService.ApplyVisualUpgrade(plotIndex, profile.baseData.tier)
+			while not profile and player.Parent == Players and os.clock() - startedAt < 30 do
+				task.wait(0.1)
+				profile = ProfileService.GetProfile(player)
+			end
+
+			if player.Parent ~= Players then
+				plotSetupStarted[player.UserId] = nil
+				return
+			end
+			if not profile then
+				warn(string.format("[BaseService] Profile was not ready for %s; skipping plot allocation.", player.Name))
+				plotSetupStarted[player.UserId] = nil
+				return
+			end
+
+			-- BaseService initializes before WorldBuilder. A fast mock load or early
+			-- PlayerAdded can therefore beat creation of the 20 BasePlot folders.
+			-- Wait until the final plot exists so allocation cannot bind a user to
+			-- a plot that has not been constructed yet.
+			local worldReadyAt = os.clock()
+			while player.Parent == Players
+				and not getPlotFolder(EconomyConfig.PLOT_COUNT)
+				and os.clock() - worldReadyAt < 30 do
+				task.wait(0.1)
+			end
+
+			if player.Parent ~= Players then
+				plotSetupStarted[player.UserId] = nil
+				return
+			end
+			if not getPlotFolder(EconomyConfig.PLOT_COUNT) then
+				warn(string.format("[BaseService] Base District did not finish building for %s; refusing to assign an incomplete plot.", player.Name))
+				player:Kick("Your sanctum could not be initialized safely. Please join another server.")
+				plotSetupStarted[player.UserId] = nil
+				return
+			end
+
+			local plotIndex = BaseService.AssignPlot(player)
+			if plotIndex < 1 then
+				plotSetupStarted[player.UserId] = nil
+				return
+			end
+			if profile.baseData.tier >= 2 then
+				BaseService.ApplyVisualUpgrade(plotIndex, profile.baseData.tier)
+			end
+
+			local plotFolder = getPlotFolder(plotIndex)
+			if plotFolder then
+				local plotCenter = getPlotCenter(plotIndex)
+				local placedFolder = plotFolder:FindFirstChild("PlacedObjectsFolder")
+				if not placedFolder then
+					placedFolder = Instance.new("Folder")
+					placedFolder.Name = "PlacedObjectsFolder"
+					placedFolder.Parent = plotFolder
 				end
 
-				local plotFolder = getPlotFolder(plotIndex)
-				if plotFolder then
-					local plotCenter = getPlotCenter(plotIndex)
-					local placedFolder = plotFolder:FindFirstChild("PlacedObjectsFolder")
-					if not placedFolder then
-						placedFolder = Instance.new("Folder")
-						placedFolder.Name = "PlacedObjectsFolder"
-						placedFolder.Parent = plotFolder
-					end
-
-					for _, placed in ipairs(profile.baseData.placedObjects) do
-						local worldCF = CFrame.new(plotCenter + placed.position) * CFrame.Angles(0, math.rad(placed.rotationY), 0)
-						spawnPhysicalModel(placed.itemId, worldCF, placedFolder, placed.placementId)
-					end
+				for _, placed in ipairs(profile.baseData.placedObjects) do
+					local worldCF = CFrame.new(plotCenter + placed.position) * CFrame.Angles(0, math.rad(placed.rotationY), 0)
+					spawnPhysicalModel(placed.itemId, worldCF, placedFolder, placed.placementId)
 				end
 			end
 		end)
-	end)
+	end
+
+	Players.PlayerAdded:Connect(setupPlayerPlot)
+	for _, player in ipairs(Players:GetPlayers()) do
+		setupPlayerPlot(player)
+	end
 
 	Players.PlayerRemoving:Connect(function(player)
+		plotSetupStarted[player.UserId] = nil
 		BaseService.ReleasePlot(player)
 	end)
 
@@ -1713,10 +1962,10 @@ function BaseService.Init()
 					activeRaids[infiltratorUserId] = nil
 
 					local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-					notif:FireClient(infiltrator, "Raid Expired", "Base wards activated and repelled you!", "Warning")
+					NetworkUtil.FireClient(notif, infiltrator, "Raid Expired", "Base wards activated and repelled you!", "Warning")
 
 					local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-					raidStateEvent:FireClient(infiltrator, session)
+					NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
 
 					if infiltrator.Character and infiltrator.Character:FindFirstChild("HumanoidRootPart") then
 						local hrp = infiltrator.Character.HumanoidRootPart :: BasePart
@@ -1762,7 +2011,7 @@ function BaseService.Init()
 								session.deadlineTime = math.max(now + 5, session.deadlineTime - 8)
 								if targetPlayer then
 									local alert = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-									alert:FireClient(targetPlayer, "🚨 DEFENSE ALARM!", string.format("Intruder %s was detected by your Arcane Sentries!", infiltrator.DisplayName), "Warning")
+									NetworkUtil.FireClient(alert, targetPlayer, "🚨 DEFENSE ALARM!", string.format("Intruder %s was detected by your Arcane Sentries!", infiltrator.DisplayName), "Warning")
 								end
 							end
 						else
@@ -1770,7 +2019,7 @@ function BaseService.Init()
 						end
 
 						local raidStateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.RaidStateChanged)
-						raidStateEvent:FireClient(infiltrator, session)
+						NetworkUtil.FireClient(raidStateEvent, infiltrator, session)
 					end
 				end
 			end
@@ -1812,7 +2061,7 @@ function BaseService.Init()
 						profile.baseData.lastIncomeTick = os.time()
 
 						local incomeEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.BaseIncomeTick)
-						incomeEvent:FireClient(player, profile.baseData.uncollectedTributeCash, profile.baseData.uncollectedTributeShards, cashRate, shardsRate)
+						NetworkUtil.FireClient(incomeEvent, player, profile.baseData.uncollectedTributeCash, profile.baseData.uncollectedTributeShards, cashRate, shardsRate)
 					end
 				end
 			end

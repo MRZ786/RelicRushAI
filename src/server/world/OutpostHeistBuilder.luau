@@ -9,6 +9,7 @@
 local Players = game:GetService("Players")
 local RelicMeshBuilder = require(script.Parent.RelicMeshBuilder)
 local EnvironmentProps = require(script.Parent.EnvironmentProps)
+local WorldCoordinates = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("WorldCoordinates"))
 
 local OutpostHeistBuilder = {}
 
@@ -162,7 +163,8 @@ function OutpostHeistBuilder.Build(worldFolder: Folder, heistService: any): Fold
 	heistFolder.Parent = worldFolder
 
 	-- Return Travel Gate Marker (Entrance from Southern Causeway at Z = 3000)
-	local returnGate = createPart(heistFolder, "ReturnPad_Market", Vector3.new(14, 0.6, 8), CFrame.new(0, 14.3, 2985), Color3.fromRGB(80, 180, 255), Enum.Material.Neon, true, false)
+	local vaultCoordinates = WorldCoordinates.SunkenVault
+	local returnGate = createPart(heistFolder, "ReturnPad_Market", Vector3.new(14, 0.6, 8), CFrame.new(vaultCoordinates.ReturnPortal), Color3.fromRGB(80, 180, 255), Enum.Material.Neon, true, false)
 	local retPrompt = Instance.new("ProximityPrompt")
 	retPrompt.Name = "Prompt_ReturnMarket_Vault"
 	retPrompt.ObjectText = "Forgotten Market Portal"
@@ -172,7 +174,32 @@ function OutpostHeistBuilder.Build(worldFolder: Folder, heistService: any): Fold
 	retPrompt.RequiresLineOfSight = false
 	retPrompt.Parent = returnGate
 
-	local origin = Vector3.new(500, 50, 500)
+	local origin = vaultCoordinates.Center
+
+	-- Southern Bastion Causeway connects the regional arrival platform to the
+	-- existing fortress drawbridge. Its shallow slope meets both surfaces.
+	local causewayFrame = CFrame.new(vaultCoordinates.CausewayCenter)
+		* CFrame.Angles(vaultCoordinates.CausewayAngle, 0, 0)
+	createPart(
+		heistFolder,
+		"BastionCauseway",
+		vaultCoordinates.CausewaySize,
+		causewayFrame,
+		Color3.fromRGB(58, 62, 70),
+		Enum.Material.Cobblestone
+	)
+	for _, side in ipairs({ -1, 1 }) do
+		local railFrame = CFrame.new(vaultCoordinates.CausewayCenter + Vector3.new(side * 17.5, 1.5, 0))
+			* CFrame.Angles(vaultCoordinates.CausewayAngle, 0, 0)
+		createPart(
+			heistFolder,
+			if side < 0 then "CausewayRailWest" else "CausewayRailEast",
+			Vector3.new(1, 3, vaultCoordinates.CausewaySize.Z),
+			railFrame,
+			Color3.fromRGB(42, 44, 52),
+			Enum.Material.Slate
+		)
+	end
 
 	----------------------------------------------------------------------
 	-- 1. CITADEL FOUNDATION, FORTIFIED CURTAIN WALLS & BASTIONS

@@ -60,6 +60,9 @@ export type BasePlotData = {
 	uncollectedTributeShards: number,        -- Accumulated uncollected coffer shards
 	lastIncomeTick: number,                  -- Timestamp of last passive income calculation
 	defenseRating: number,                   -- Total defense strength calculated from tier and wards
+	plotAssigned: boolean,
+	hasCollectedTribute: boolean,
+	hasPlacedDefense: boolean,
 }
 
 export type PlayerCurrencies = {
@@ -117,10 +120,12 @@ export type PlayerProfile = {
 	playerId: number,
 	currencies: PlayerCurrencies,
 	inventory: { RelicInstance },
+	ownedItems: { [string]: number },
 	equippedRelicId: string?,
 	baseData: BasePlotData,
 	discoveredRelics: { [string]: boolean },
 	hasSelectedStarter: boolean,
+	hasHarvestedWildsNode: boolean,
 	completedHeistsCount: number,
 	completedQuests: { [string]: boolean },
 	claimedQuests: { [string]: boolean },
@@ -131,6 +136,8 @@ export type PlayerProfile = {
 	rebirthData: RebirthData,               -- Optional rebirth progression
 	tutorialStep: number,
 	completedTutorial: boolean,
+	dailyQuestDay: number,
+	dailyRelicNodesHarvested: number,
 	baseVaultStorage: { RelicInstance },
 	showcaseRelicId: string?,
 	relicSynergies: { string },
@@ -165,6 +172,8 @@ export type RaidSessionState = {
 	alarmLevel: number?,
 	smokeActiveUntil: number?,
 	bypassWireActive: boolean?,
+	targetPlotIndex: number?,
+	decoyTriggered: boolean?,
 }
 
 export type HeistPhase = "Briefing" | "Infiltration" | "ObjectiveSecured" | "AlarmLockdown" | "Extracted" | "Failed"

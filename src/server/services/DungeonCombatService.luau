@@ -16,6 +16,7 @@ local RemoteRegistry = require(ReplicatedStorage:WaitForChild("RelicRush"):WaitF
 
 local ProfileService = require(script.Parent.ProfileService)
 local EconomyService = require(script.Parent.EconomyService)
+local QuestService = require(script.Parent.QuestService)
 local InventoryService = require(script.Parent.InventoryService)
 local RegionService = require(script.Parent.RegionService)
 
@@ -122,6 +123,103 @@ function DungeonCombatService.IsPlayerInPvPZone(position: Vector3): boolean
 		and position.Y >= PVP_CRUCIBLE_BOUNDS.minY and position.Y <= PVP_CRUCIBLE_BOUNDS.maxY
 end
 
+local DUNGEON_WORLD_TARGETS: { [string]: { zoneName: string, regionId: string, guardianName: string, rewardName: string } } = {
+	Dungeon_Wilds_Crypt = {
+		zoneName = "WhisperingWilds",
+		regionId = "WhisperingWilds",
+		guardianName = "Guardian_DruidGolem_Model",
+		rewardName = "DruidSarcophagus",
+	},
+	Dungeon_Ashen_Catacombs = {
+		zoneName = "EmpireDistrict",
+		regionId = "EmpireDistrict",
+		guardianName = "Guardian_PraetorCenturion_Model",
+		rewardName = "PraetorSarcophagus",
+	},
+	Dungeon_Hollow_Sanctum = {
+		zoneName = "HollowRealm",
+		regionId = "HollowRealm",
+		guardianName = "Guardian_VoidSentinel_Model",
+		rewardName = "SingularityReliquary",
+	},
+}
+
+local function getPlayerRoot(player: Player): BasePart?
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	return if root and root:IsA("BasePart") then root else nil
+end
+
+local function getDungeonTargetPosition(dungeonId: string, targetName: string): Vector3?
+	local targetInfo = DUNGEON_WORLD_TARGETS[dungeonId]
+	if not targetInfo then
+		return nil
+	end
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	local zone = world and world:FindFirstChild(targetInfo.zoneName)
+	local target = zone and zone:FindFirstChild(targetName, true)
+	if not target then
+		return nil
+	end
+	if target:IsA("BasePart") then
+		return target.Position
+	elseif target:IsA("Model") then
+		return target:GetPivot().Position
+	end
+	local part = target:FindFirstChildWhichIsA("BasePart", true)
+	return if part then part.Position else nil
+end
+
+local function validateDungeonAccess(player: Player, dungeonId: string): (boolean, string)
+	local targetInfo = DUNGEON_WORLD_TARGETS[dungeonId]
+	if not targetInfo then
+		return false, "Unknown dungeon complex."
+	end
+	local allowed, message = RegionService.CanAccessRegion(player, targetInfo.regionId)
+	if not allowed then
+		return false, message
+	end
+	return true, "Authorized."
+end
+
+local function validateDungeonProximity(player: Player, dungeonId: string, targetName: string, maxDistance: number): (boolean, string)
+	local root = getPlayerRoot(player)
+	if not root then
+		return false, "Character unavailable."
+	end
+	local targetPosition = getDungeonTargetPosition(dungeonId, targetName)
+	if not targetPosition then
+		return false, targetName .. " is unavailable."
+	end
+	local distance = (root.Position - targetPosition).Magnitude
+	if distance > maxDistance then
+		return false, string.format("Move closer to %s (Distance: %.1f studs).", targetName, distance)
+	end
+	return true, "Authorized."
+end
+
+local function isDungeonPuzzleSolved(player: Player, dungeonId: string): boolean
+	local dungeon = DUNGEONS[dungeonId]
+	if not dungeon then
+		return false
+	end
+
+	local userId = player.UserId
+	if dungeonId == "Dungeon_Wilds_Crypt" then
+		return (dungeon.playerPuzzleProgress[userId] or 1) > #dungeon.puzzleSequence
+	elseif dungeonId == "Dungeon_Ashen_Catacombs" then
+		local activePlates = dungeon.platesActive[userId]
+		if not activePlates or (dungeon.plateTimers[userId] or 0) <= os.time() then
+			return false
+		end
+		return activePlates[1] == true and activePlates[2] == true and activePlates[3] == true
+	elseif dungeonId == "Dungeon_Hollow_Sanctum" then
+		return (dungeon.lightPathIndex[userId] or 1) > 4
+	end
+
+	return false
+end
+
 -- =============================================================================
 -- PUZZLE INTERACTION LOGIC
 -- =============================================================================
@@ -129,6 +227,36 @@ function DungeonCombatService.InteractPuzzle(player: Player, dungeonId: string, 
 	local dungeon = DUNGEONS[dungeonId]
 	if not dungeon then
 		return false, "Unknown dungeon complex.", false
+	end
+
+	local allowed, accessMessage = validateDungeonAccess(player, dungeonId)
+	if not allowed then
+		return false, accessMessage, false
+	end
+
+	local targetName: string
+	if dungeonId == "Dungeon_Wilds_Crypt" then
+		if puzzleElement ~= "Earth" and puzzleElement ~= "Water" and puzzleElement ~= "Flora" and puzzleElement ~= "Sun" then
+			return false, "Invalid elemental rune.", false
+		end
+		targetName = "CryptRune_" .. puzzleElement
+	elseif dungeonId == "Dungeon_Ashen_Catacombs" then
+		local plateNum = tonumber(puzzleElement)
+		if not plateNum or plateNum % 1 ~= 0 or plateNum < 1 or plateNum > 3 then
+			return false, "Invalid pressure plate.", false
+		end
+		targetName = "PressurePlate_" .. tostring(plateNum)
+	else
+		local plateNum = tonumber(puzzleElement)
+		if not plateNum or plateNum % 1 ~= 0 or plateNum < 1 or plateNum > 4 then
+			return false, "Invalid astral light plate.", false
+		end
+		targetName = "AstralLightPlate" .. tostring(plateNum)
+	end
+
+	local nearPuzzle, proximityMessage = validateDungeonProximity(player, dungeonId, targetName, 18)
+	if not nearPuzzle then
+		return false, proximityMessage, false
 	end
 
 	local uId = player.UserId
@@ -238,14 +366,23 @@ function DungeonCombatService.PlayerAttack(player: Player, targetEntityId: strin
 	-- 1. Check if Target is a Dungeon Guardian
 	local guardian = GUARDIANS[targetEntityId]
 	if guardian and guardian.isAlive then
-		local dist = (hrp.Position - guardian.position).Magnitude
+		local allowed, accessMessage = validateDungeonAccess(player, guardian.dungeonId)
+		if not allowed then
+			return false, accessMessage, 0
+		end
+		if not isDungeonPuzzleSolved(player, guardian.dungeonId) then
+			return false, "Solve the dungeon's full puzzle sequence before challenging its guardian.", 0
+		end
+		local guardianModelName = DUNGEON_WORLD_TARGETS[guardian.dungeonId].guardianName
+		local targetPosition = getDungeonTargetPosition(guardian.dungeonId, guardianModelName) or guardian.position
+		local dist = (hrp.Position - targetPosition).Magnitude
 		if dist > 24 then
 			return false, "Target is out of attack range.", 0
 		end
 
 		guardian.currentHealth = math.max(0, guardian.currentHealth - attackDamage)
 		local event = NetworkUtil.GetEvent(RemoteRegistry.Events.CombatDamageDealt)
-		event:FireClient(player, guardian.name, attackDamage, guardian.currentHealth, guardian.maxHealth)
+		NetworkUtil.FireClient(event, player, guardian.name, attackDamage, guardian.currentHealth, guardian.maxHealth)
 
 		if guardian.currentHealth <= 0 then
 			guardian.isAlive = false
@@ -257,7 +394,7 @@ function DungeonCombatService.PlayerAttack(player: Player, targetEntityId: strin
 			end
 
 			local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-			notif:FireClient(player, "🏆 Guardian Vanquished!", string.format("You defeated %s! The treasure vault is now accessible.", guardian.name), "Success")
+			NetworkUtil.FireClient(notif, player, "🏆 Guardian Vanquished!", string.format("You defeated %s! The treasure vault is now accessible.", guardian.name), "Success")
 			return true, string.format("Vanquished %s!", guardian.name), attackDamage
 		end
 
@@ -289,7 +426,7 @@ function DungeonCombatService.PlayerAttack(player: Player, targetEntityId: strin
 				targetHum:TakeDamage(pvpDamage)
 
 				local event = NetworkUtil.GetEvent(RemoteRegistry.Events.CombatDamageDealt)
-				event:FireClient(player, targetPlayer.DisplayName, pvpDamage, math.max(0, targetHum.Health), targetHum.MaxHealth)
+				NetworkUtil.FireClient(event, player, targetPlayer.DisplayName, pvpDamage, math.max(0, targetHum.Health), targetHum.MaxHealth)
 
 				-- Check for Non-Destructive PvP Knockout
 				if targetHum.Health <= 0 then
@@ -298,8 +435,8 @@ function DungeonCombatService.PlayerAttack(player: Player, targetEntityId: strin
 					EconomyService.AddShards(player, 10)
 
 					local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-					notif:FireClient(player, "⚔️ Crucible Victory!", string.format("Defeated %s in the Crucible! Earned $50 Honor Cash & 10 Shards.", targetPlayer.DisplayName), "Success")
-					notif:FireClient(targetPlayer, "🛡️ Crucible Defeat", "Fell in the Crucible. Respawning safely with zero relic or wallet losses.", "Warning")
+					NetworkUtil.FireClient(notif, player, "⚔️ Crucible Victory!", string.format("Defeated %s in the Crucible! Earned $50 Honor Cash & 10 Shards.", targetPlayer.DisplayName), "Success")
+					NetworkUtil.FireClient(notif, targetPlayer, "🛡️ Crucible Defeat", "Fell in the Crucible. Respawning safely with zero relic or wallet losses.", "Warning")
 				end
 
 				return true, string.format("Hit %s for %d PvP damage!", targetPlayer.DisplayName, pvpDamage), pvpDamage
@@ -317,7 +454,21 @@ function DungeonCombatService.ClaimDungeonTreasure(player: Player, dungeonId: st
 	local dungeon = DUNGEONS[dungeonId]
 	if not dungeon then return false, "Unknown dungeon." end
 
+	local allowed, accessMessage = validateDungeonAccess(player, dungeonId)
+	if not allowed then
+		return false, accessMessage
+	end
+
+	local targetName = DUNGEON_WORLD_TARGETS[dungeonId].rewardName
+	local nearTreasure, proximityMessage = validateDungeonProximity(player, dungeonId, targetName, 18)
+	if not nearTreasure then
+		return false, proximityMessage
+	end
+
 	local uId = player.UserId
+	if not isDungeonPuzzleSolved(player, dungeonId) then
+		return false, "The dungeon puzzle sequence is incomplete."
+	end
 	if not dungeon.bossDefeated[uId] then
 		return false, "The guardian seal remains active. Defeat the guardian to claim the vault."
 	end
@@ -332,18 +483,21 @@ function DungeonCombatService.ClaimDungeonTreasure(player: Player, dungeonId: st
 		EconomyService.AddCash(player, 150)
 		EconomyService.AddShards(player, 40)
 		InventoryService.AddRelic(player, "relic_shadow_talisman")
+		QuestService.EvaluateQuests(player)
 		return true, "Ancient Druid Sarcophagus unlocked! Awarded $150 Cash, 40 Shards, and Shadow Talisman!"
 
 	elseif dungeonId == "Dungeon_Ashen_Catacombs" then
 		EconomyService.AddCash(player, 220)
 		EconomyService.AddShards(player, 65)
 		InventoryService.AddRelic(player, "relic_merchants_eye")
+		QuestService.EvaluateQuests(player)
 		return true, "Imperial Praetor Sarcophagus opened! Awarded $220 Cash, 65 Shards, and Merchant's Eye!"
 
 	elseif dungeonId == "Dungeon_Hollow_Sanctum" then
 		EconomyService.AddCash(player, 350)
 		EconomyService.AddShards(player, 120)
 		InventoryService.AddRelic(player, "relic_hollow_crown")
+		QuestService.EvaluateQuests(player)
 		return true, "🌌 Reliquary of the Void opened! Awarded $350 Cash, 120 Shards, and The Hollow Crown!"
 	end
 
@@ -395,6 +549,12 @@ function DungeonCombatService.Init()
 				if not g.isAlive and now >= g.respawnTimestamp then
 					g.isAlive = true
 					g.currentHealth = g.maxHealth
+					local dungeon = DUNGEONS[g.dungeonId]
+					if dungeon then
+						-- A guardian's new life cycle must not leave an old unclaimed
+						-- treasure entitlement behind for a later encounter.
+						table.clear(dungeon.bossDefeated)
+					end
 					print(string.format("[DungeonCombat] Guardian '%s' has regenerated!", g.name))
 				end
 			end
@@ -410,13 +570,13 @@ function DungeonCombatService.Init()
 					if inPvP ~= wasInPvP then
 						playerPvPStates[player.UserId] = inPvP
 						local pvpEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.PvPZoneStateChanged)
-						pvpEvent:FireClient(player, inPvP)
+						NetworkUtil.FireClient(pvpEvent, player, inPvP)
 
 						local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
 						if inPvP then
-							notif:FireClient(player, "⚔️ The Scorched Crucible", "WARNING: Entering Contested PvP Zone. Attacks against rival players enabled!", "Warning")
+							NetworkUtil.FireClient(notif, player, "⚔️ The Scorched Crucible", "WARNING: Entering Contested PvP Zone. Attacks against rival players enabled!", "Warning")
 						else
-							notif:FireClient(player, "🛡️ Protected Zone", "Exited Contested Zone. Attacks against rival players disabled.", "Info")
+							NetworkUtil.FireClient(notif, player, "🛡️ Protected Zone", "Exited Contested Zone. Attacks against rival players disabled.", "Info")
 						end
 					end
 				end

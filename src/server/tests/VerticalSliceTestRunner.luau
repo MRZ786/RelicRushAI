@@ -64,6 +64,80 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	local testTraveler: any = nil
 	local travProfile: any = nil
 
+	local function setMockCharacterPosition(player: any, position: Vector3)
+		local character = player.Character
+		local root = if character and type(character.FindFirstChild) == "function"
+			then character:FindFirstChild("HumanoidRootPart")
+			else nil
+
+		if typeof(root) ~= "Instance" or not root:IsA("BasePart") then
+			root = Instance.new("Part")
+			root.Name = "HumanoidRootPart"
+			root.Size = Vector3.new(2, 2, 1)
+			root.Anchored = true
+			root.CanCollide = false
+			root.Transparency = 1
+			player.Character = {
+				HumanoidRootPart = root,
+				FindFirstChild = function(self: any, name: string)
+					if name == "HumanoidRootPart" then
+						return self.HumanoidRootPart
+					end
+					return nil
+				end,
+			}
+		end
+
+		root.CFrame = CFrame.new(position)
+		return root
+	end
+
+	local function setMockAtWorldObject(player: any, objectName: string): boolean
+		local target = worldContainer and worldContainer:FindFirstChild(objectName, true)
+		if not target then
+			return false
+		end
+
+		local targetPosition: Vector3?
+		if target:IsA("BasePart") then
+			targetPosition = target.Position
+		elseif target:IsA("Model") then
+			targetPosition = target:GetPivot().Position
+		end
+
+		if not targetPosition then
+			return false
+		end
+
+		setMockCharacterPosition(player, targetPosition)
+		return true
+	end
+
+	local function setMockAtPlotObject(player: any, profile: any, objectName: string): boolean
+		local plotIndex = profile and profile.baseData and profile.baseData.plotIndex
+		if type(plotIndex) ~= "number" then
+			return false
+		end
+		local plotName = "BasePlot_" .. tostring(plotIndex)
+		local plot = worldContainer and worldContainer:FindFirstChild(plotName, true)
+		local target = plot and plot:FindFirstChild(objectName, true)
+		if not target or not target:IsA("BasePart") then
+			return false
+		end
+		setMockCharacterPosition(player, target.Position)
+		return true
+	end
+
+	local function setMockAtPlotPerimeter(player: any, profile: any): boolean
+		local plotIndex = profile and profile.baseData and profile.baseData.plotIndex
+		local center = if type(plotIndex) == "number" then EconomyConfig.PLOT_COORDINATES[plotIndex] else nil
+		if not center then
+			return false
+		end
+		setMockCharacterPosition(player, center + Vector3.new(22, 3, 0))
+		return true
+	end
+
 	do
 	-- Check 1: Required Remote Contracts Exist
 	local expectedFunctions = {
@@ -148,7 +222,19 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 
 	-- Check 7: Profile Persistence & Schema v3 Migration ($500 Starting Cash)
 	local loadedProfile = ProfileService.LoadProfile(mockPlayer)
-	assertTest("Check 7: Profile Schema v3 Initialized ($500 Starting Cash)", loadedProfile.schemaVersion == 3 and loadedProfile.currencies.Cash >= 500 and loadedProfile.completedQuests ~= nil, "Schema v3 migration failure")
+	assertTest("Check 7: Profile Schema v5 Initialized ($500 Starting Cash)", loadedProfile.schemaVersion == 5 and loadedProfile.currencies.Cash >= 500 and loadedProfile.completedQuests ~= nil, "Schema v5 migration failure")
+
+	-- Check 7b: Tutorial completion cannot be forged by sending Step 9 directly.
+	local tutorialCashBefore = loadedProfile.currencies.Cash
+	local tutorialShardsBefore = loadedProfile.currencies.RelicShards
+	local forgedTutorialOk, _ = InteractionService.CompleteTutorialStep(mockPlayer, 9)
+	assertTest("Check 7b: Server-Verified Tutorial Completion Reward",
+		forgedTutorialOk == false
+			and loadedProfile.completedTutorial == false
+			and loadedProfile.tutorialStep == 0
+			and loadedProfile.currencies.Cash == tutorialCashBefore
+			and loadedProfile.currencies.RelicShards == tutorialShardsBefore,
+		"Fresh profile received tutorial completion progress or reward without completing objectives")
 
 	-- Check 8: Inventory Relic Addition & Unique GUIDs
 	local addOk, _, inst1 = InventoryService.AddRelic(mockPlayer, "relic_scavenger_compass")
@@ -171,15 +257,22 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		assertTest("Check 10: Relic Sale Currency Invariant", sellOk == true and loadedProfile.currencies.Cash > initialCash, "Sale failed or balance unchanged")
 	end
 
-	-- Check 11: Shop Purchasing & Cash Sink Validation
+	-- Check 11: Purchased tool charges are persisted and usable.
 	local cashBeforeBuy = loadedProfile.currencies.Cash
+	local smokeChargesBefore = loadedProfile.ownedItems.tool_smoke_capsule or 0
 	local buyOk, _ = EconomyService.BuyShopItem(mockPlayer, "tool_smoke_capsule", "buy_key_001")
-	assertTest("Check 11: Shop Purchase Cash Deduction", buyOk == true and loadedProfile.currencies.Cash < cashBeforeBuy, "Purchase failed or cash not deducted")
+	assertTest("Check 11: Shop Purchase Adds One Owned Smoke Capsule",
+		buyOk == true and loadedProfile.currencies.Cash < cashBeforeBuy
+			and (loadedProfile.ownedItems.tool_smoke_capsule or 0) == smokeChargesBefore + 1,
+		"Shop purchase did not debit Cash and grant exactly one usable capsule")
 
-	-- Check 12: Insufficient Funds Rejection
+	-- Check 12: Insufficient Funds Rejection Does Not Grant a Tool.
 	loadedProfile.currencies.Cash = 5
+	local smokeChargesAfterFirstPurchase = loadedProfile.ownedItems.tool_smoke_capsule or 0
 	local brokeBuyOk, _ = EconomyService.BuyShopItem(mockPlayer, "tool_smoke_capsule", "buy_key_002")
-	assertTest("Check 12: Insufficient Funds Rejected", brokeBuyOk == false, "Allowed purchase with insufficient funds")
+	assertTest("Check 12: Insufficient Funds Rejected Without Tool Grant",
+		brokeBuyOk == false and (loadedProfile.ownedItems.tool_smoke_capsule or 0) == smokeChargesAfterFirstPurchase,
+		"Allowed purchase with insufficient funds or granted an unpaid tool")
 	loadedProfile.currencies.Cash = 500 -- Restore cash
 
 	-- Check 13: Quest Definitions Integrity
@@ -198,18 +291,47 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	assertTest("Check 13c: Duplicate Quest Claim Rejection", dupClaimOk == false, "Allowed duplicate quest reward claim")
 
 	-- Check 14: Heist Initiation & Phase Verification
+	local atVance = setMockAtWorldObject(mockPlayer, "NPC_VanceShadow")
+	assertTest("Check 14a: QA reaches Vance before starting a heist", atVance, "Vance NPC model was not found")
 	local heistStartOk, _, session = HeistService.StartHeist(mockPlayer, "heist_obsidian_outpost", "tool_smoke_capsule")
 	assertTest("Check 14: Heist Start & Infiltration Phase", heistStartOk == true and session ~= nil and session.phase == "Infiltration", "Heist failed to start")
 
+	-- The outpost contains one shared chalice. A second player must not take
+	-- ownership of the same world objective while this heist is active.
+	local competingHeistPlayer = {
+		UserId = 99999928,
+		Name = "CompetingHeistPlayer",
+		DisplayName = "Competing Heist Player",
+	} :: any
+	ProfileService.LoadProfile(competingHeistPlayer)
+	EconomyService.BuyShopItem(competingHeistPlayer, "tool_smoke_capsule", "qa_competing_heist_tool")
+	local competitorAtVance = setMockAtWorldObject(competingHeistPlayer, "NPC_VanceShadow")
+	local competingHeistOk, competingHeistMessage = HeistService.StartHeist(
+		competingHeistPlayer,
+		"heist_obsidian_outpost",
+		"tool_smoke_capsule"
+	)
+	assertTest("Check 14b: Shared Chalice Allows Only One Active Heist",
+		competitorAtVance and competingHeistOk == false
+			and string.find(competingHeistMessage, "currently part of another player's active heist", 1, true) ~= nil,
+		"Two players were allowed to start competing sessions for one shared chalice")
+
 	-- Check 15: Security Terminal Override Hack
+	local atSecurityTerminal = setMockAtWorldObject(mockPlayer, "SecurityConsoleDesk")
+	assertTest("Check 15a: QA reaches the security terminal", atSecurityTerminal, "SecurityConsoleDesk was not found")
 	local hackOk, _ = HeistService.HackSecurityTerminal(mockPlayer)
 	assertTest("Check 15: Security Terminal Override", hackOk == true and session ~= nil and session.lasersDisabledUntil ~= nil and session.lasersDisabledUntil > os.clock(), "Terminal override failed")
 
 	-- Check 16: Smoke Gadget Deployment & Alarm Suppression
 	local toolOk, _ = HeistService.UseHeistTool(mockPlayer)
-	assertTest("Check 16: Smoke Gadget Laser Suppression", toolOk == true and session ~= nil and session.toolUsed == true, "Smoke gadget failed")
+	assertTest("Check 16: Smoke Gadget Is Consumed on Heist Deployment",
+		toolOk == true and session ~= nil and session.toolUsed == true
+			and loadedProfile.ownedItems.tool_smoke_capsule == nil,
+		"Heist gadget did not consume the purchased capsule charge")
 
 	-- Check 17: Objective Theft & 60s Extraction Timer
+	local atChalice = setMockAtWorldObject(mockPlayer, "Relic_ObsidianChalice_Model")
+	assertTest("Check 17a: QA reaches the Obsidian Chalice", atChalice, "Chalice model was not found")
 	local stealOk, _, sSteal = HeistService.InteractObjective(mockPlayer)
 	assertTest("Check 17: Chalice Theft & Extraction Timer", stealOk == true and sSteal ~= nil and sSteal.phase == "ObjectiveSecured" and sSteal.extractionDeadline ~= nil, "Theft or deadline not set")
 
@@ -282,6 +404,9 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		steleOk == true and expProfile.discoveredLore["stele_chronicles"] == true,
 		"Lore stele deciphering failed")
 
+	assertTest("Check 23a: QA character positioned at generated treasure urn",
+		setMockAtWorldObject(exploreMock, "TreasureUrn_1"),
+		"Could not locate TreasureUrn_1 in the generated market")
 	local urnOk, _ = ExplorationService.LootTreasureUrn(exploreMock, 1)
 	local cashAfterUrn = expProfile.currencies.Cash
 	assertTest("Check 23b: Authoritative Treasure Urn Salvage",
@@ -359,19 +484,39 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	} :: any
 
 	travProfile = ProfileService.LoadProfile(testTraveler)
+	local travelerPlotIndex = BaseService.AssignPlot(testTraveler)
+	assertTest("Check 26a: Traveler receives a unique personal plot",
+		travelerPlotIndex >= 1 and travelerPlotIndex <= EconomyConfig.PLOT_COUNT,
+		"Traveler plot allocation failed")
 	local canMarket, _ = RegionService.CanAccessRegion(testTraveler, "ForgottenMarket")
 	local canEmpireBefore, _ = RegionService.CanAccessRegion(testTraveler, "EmpireDistrict")
 	local canWildsBefore, _ = RegionService.CanAccessRegion(testTraveler, "WhisperingWilds")
+	local canWildsAliasBefore, _ = RegionService.CanAccessRegion(testTraveler, "ForgottenWilds")
+	local forgedWildsUnlockOk, _ = BaseService.UnlockZone(testTraveler, "ForgottenWilds")
+	local canWildsAfterForgedUnlock, _ = RegionService.CanAccessRegion(testTraveler, "ForgottenWilds")
+	local canSunkenBefore, _ = RegionService.CanAccessRegion(testTraveler, "SunkenVault")
+	local canObsidianAliasBefore, _ = RegionService.CanAccessRegion(testTraveler, "ObsidianVaults")
 	local canHollowBefore, _ = RegionService.CanAccessRegion(testTraveler, "HollowRealm")
 
 	assertTest("Check 26: Gate Lock Enforcement on Fresh Profiles",
-		canMarket == true and canEmpireBefore == false and canWildsBefore == false and canHollowBefore == false,
+		canMarket == true and canEmpireBefore == false and canWildsBefore == false
+			and canWildsAliasBefore == false and forgedWildsUnlockOk == false
+			and canWildsAfterForgedUnlock == false and canSunkenBefore == false
+			and canObsidianAliasBefore == false and canHollowBefore == false
+			and travProfile.unlockedZones.ForgottenWilds ~= true,
 		"Locked regions were accessible before prerequisites were met")
 
 	-- Unlock progression milestones
 	travProfile.hasSelectedStarter = true
 	InventoryService.AddRelic(testTraveler, "relic_scavenger_compass")
 	local canWildsAfter, _ = RegionService.CanAccessRegion(testTraveler, "WhisperingWilds")
+	local canWildsAliasAfter, _ = RegionService.CanAccessRegion(testTraveler, "ForgottenWilds")
+	local sunkenAfterStarterBeforePurchase, _ = RegionService.CanAccessRegion(testTraveler, "SunkenVault")
+	local cashBeforeSunkenUnlock = travProfile.currencies.Cash
+	local sunkenUnlockOk, _ = BaseService.UnlockZone(testTraveler, "SunkenVault")
+	local canSunkenAfterPurchase, _ = RegionService.CanAccessRegion(testTraveler, "SunkenVault")
+	local canObsidianAliasAfterPurchase, _ = RegionService.CanAccessRegion(testTraveler, "ObsidianVaults")
+	local sunkenCashDebited = cashBeforeSunkenUnlock - travProfile.currencies.Cash
 
 	travProfile.baseData.tier = 2
 	local canEmpireAfter, _ = RegionService.CanAccessRegion(testTraveler, "EmpireDistrict")
@@ -380,9 +525,61 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	InventoryService.AddRelic(testTraveler, "relic_obsidian_chalice")
 	local canHollowAfter, _ = RegionService.CanAccessRegion(testTraveler, "HollowRealm")
 
-	assertTest("Check 26b: Legitimate Progression Unlocks Regions Authoritatively",
-		canWildsAfter == true and canEmpireAfter == true and canHollowAfter == true,
-		"Regions failed to unlock after meeting verified prerequisites")
+	assertTest("Check 26b: Starter, Paid Sunken Vault, and Progression Unlocks",
+		canWildsAfter == true and canWildsAliasAfter == true
+			and sunkenAfterStarterBeforePurchase == false
+			and sunkenUnlockOk == true and sunkenCashDebited == 350
+			and canSunkenAfterPurchase == true and canObsidianAliasAfterPurchase == true
+			and canEmpireAfter == true and canHollowAfter == true,
+		"Region progression or the $350 Sunken Vault purchase/aliases were bypassed")
+
+	-- Check 26c: Dungeon remotes must validate access, target proximity, and vault proximity.
+	local dungeonTestPlayer = {
+		UserId = 99999926,
+		Name = "DungeonSecurityTester",
+		DisplayName = "Dungeon Security Tester",
+	} :: any
+	local dungeonTestProfile = ProfileService.LoadProfile(dungeonTestPlayer)
+	dungeonTestProfile.hasSelectedStarter = true
+	InventoryService.AddRelic(dungeonTestPlayer, "relic_scavenger_compass")
+	local dungeonAccess, _ = RegionService.CanAccessRegion(dungeonTestPlayer, "WhisperingWilds")
+	setMockCharacterPosition(dungeonTestPlayer, Vector3.new(0, 12, 52))
+	local farPuzzleOk, _ = DungeonCombatService.InteractPuzzle(dungeonTestPlayer, "Dungeon_Wilds_Crypt", "Earth")
+	local farGuardianOk, _ = DungeonCombatService.PlayerAttack(dungeonTestPlayer, "Guardian_DruidGolem")
+	local atEarthRune = setMockAtWorldObject(dungeonTestPlayer, "CryptRune_Earth")
+	local nearbyPuzzleOk, _, _ = DungeonCombatService.InteractPuzzle(dungeonTestPlayer, "Dungeon_Wilds_Crypt", "Earth")
+	local atGuardianBeforePuzzle = setMockAtWorldObject(dungeonTestPlayer, "Guardian_DruidGolem_Model")
+	local guardianBeforePuzzleOk, _ = DungeonCombatService.PlayerAttack(dungeonTestPlayer, "Guardian_DruidGolem")
+
+	-- Finish the complete Earth -> Water -> Flora -> Sun sequence at each rune.
+	local allRunesSolved = atEarthRune and nearbyPuzzleOk == true and guardianBeforePuzzleOk == false
+	for _, element in ipairs({ "Water", "Flora", "Sun" }) do
+		local atRune = setMockAtWorldObject(dungeonTestPlayer, "CryptRune_" .. element)
+		local runeOk, _, _ = DungeonCombatService.InteractPuzzle(dungeonTestPlayer, "Dungeon_Wilds_Crypt", element)
+		allRunesSolved = allRunesSolved and atRune and runeOk == true
+	end
+
+	local atGuardian = setMockAtWorldObject(dungeonTestPlayer, "Guardian_DruidGolem_Model")
+	local guardianKillOk = false
+	if atGuardian and allRunesSolved then
+		for _ = 1, 12 do
+			local attackOk, attackMessage = DungeonCombatService.PlayerAttack(dungeonTestPlayer, "Guardian_DruidGolem")
+			if attackOk and string.find(attackMessage, "Vanquished", 1, true) then
+				guardianKillOk = true
+				break
+			end
+		end
+	end
+	setMockCharacterPosition(dungeonTestPlayer, Vector3.new(0, 12, 52))
+	local remoteVaultClaimOk, _ = DungeonCombatService.ClaimDungeonTreasure(dungeonTestPlayer, "Dungeon_Wilds_Crypt")
+	local atDruidSarcophagus = setMockAtWorldObject(dungeonTestPlayer, "DruidSarcophagus")
+	local nearbyVaultClaimOk, _ = DungeonCombatService.ClaimDungeonTreasure(dungeonTestPlayer, "Dungeon_Wilds_Crypt")
+	assertTest("Check 26c: Dungeon Access, Full Puzzle Sequence, Guardian, and Vault Proximity",
+		dungeonAccess == true and farPuzzleOk == false and farGuardianOk == false
+			and atGuardianBeforePuzzle and guardianBeforePuzzleOk == false and allRunesSolved
+			and guardianKillOk and atDruidSarcophagus
+			and remoteVaultClaimOk == false and nearbyVaultClaimOk == true,
+		"Dungeon puzzle bypass, guardian pre-sequence attack, or remote vault claim was accepted")
 
 	-- Check 27: Region Travel Teleportation & Position Invariants (Expanded Universe Coordinates)
 	local travelEmpireOk, _ = RegionService.TravelToRegion(testTraveler, "EmpireDistrict")
@@ -430,6 +627,8 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		"Regional caches loot or cooldown enforcement failed")
 
 	-- Check 30: Heist Extraction Gamma (Deep Sub-Level Catacombs)
+	local travelerAtVance = setMockAtWorldObject(testTraveler, "NPC_VanceShadow")
+	assertTest("Check 30a: Traveler reaches Vance before starting a heist", travelerAtVance, "Vance NPC model was not found")
 	HeistService.StartHeist(testTraveler, "heist_obsidian_outpost", "tool_smoke_capsule")
 	testTraveler.Character.HumanoidRootPart.Position = Vector3.new(500, 52, 552)
 	testTraveler.Character.HumanoidRootPart.CFrame = CFrame.new(500, 52, 552)
@@ -442,14 +641,37 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		gammaExtractOk == true and travProfile.completedQuests["quest_vault_catacombs"] == true,
 		"Extraction Gamma failed or did not award Catacombs quest progress")
 
-	-- Check 31: Settlement Inhabitant NPC Services (Valeria, Ignis, Torvald)
+	-- Check 31: Server-authoritative settlement and regional NPC rewards.
+	local travelerAtValeria = setMockAtWorldObject(testTraveler, "NPC_AntiquarianValeria")
 	local valeriaOk, _, valeriaData = InteractionService.InteractNPC(testTraveler, "Valeria")
+	local travelerAtTorvald = setMockAtWorldObject(testTraveler, "NPC_TorvaldBlacksmith")
 	local torvaldOk, _, torvaldData = InteractionService.InteractNPC(testTraveler, "Torvald")
+	local travelerAtAurelius = setMockAtWorldObject(testTraveler, "NPC_TribuneAurelius")
+	local aureliusOk, _, aureliusData = InteractionService.InteractNPC(testTraveler, "Aurelius")
+	local travelerAtSylva = setMockAtWorldObject(testTraveler, "NPC_KeeperSylva")
+	local sylvaOk, _, sylvaData = InteractionService.InteractNPC(testTraveler, "Sylva")
+	local travelerAtVoidEcho = setMockAtWorldObject(testTraveler, "NPC_VoidEcho")
+	local voidEchoOk, _, voidEchoData = InteractionService.InteractNPC(testTraveler, "VoidEcho")
 
-	assertTest("Check 31: Settlement Inhabitant Services (Valeria Appraisal, Torvald Forging)",
-		valeriaOk == true and valeriaData ~= nil and valeriaData.shards == 15
-		and torvaldOk == true and torvaldData ~= nil and torvaldData.cash == 25,
-		"Valeria or Torvald interaction service failed")
+	assertTest("Check 31: Settlement and Regional NPC First-Visit Rewards",
+		travelerAtValeria and travelerAtTorvald and travelerAtAurelius and travelerAtSylva and travelerAtVoidEcho
+		and valeriaOk == true and valeriaData ~= nil and valeriaData.shards == 15
+		and torvaldOk == true and torvaldData ~= nil and torvaldData.cash == 25
+		and aureliusOk == true and aureliusData ~= nil and aureliusData.cash == 50 and aureliusData.shards == 25
+		and sylvaOk == true and sylvaData ~= nil and sylvaData.cash == 30 and sylvaData.shards == 40
+		and voidEchoOk == true and voidEchoData ~= nil and voidEchoData.cash == 100 and voidEchoData.shards == 100,
+		"One or more NPC reward interactions failed server proximity validation or first-visit rewards")
+
+	-- Ignis is a paid interaction: verify proximity and exact shard debit.
+	local travelerAtIgnis = setMockAtWorldObject(testTraveler, "NPC_AlchemistIgnis")
+	local ignisShardsBefore = travProfile.currencies.RelicShards
+	local ignisCapsulesBefore = travProfile.ownedItems.tool_smoke_capsule or 0
+	local ignisOk, _, ignisData = InteractionService.InteractNPC(testTraveler, "Ignis")
+	assertTest("Check 31b: Alchemist Ignis Proximity, Shard Debit, and Capsule Grant",
+		travelerAtIgnis and ignisOk == true and ignisData ~= nil and ignisData.brewed == true
+		and travProfile.currencies.RelicShards == ignisShardsBefore - 10
+		and (travProfile.ownedItems.tool_smoke_capsule or 0) == ignisCapsulesBefore + 1,
+		"Ignis did not validate proximity or deduct the correct cost")
 
 	-- Check 32: Extended Regional Quest Progression & Rewards
 	QuestService.EvaluateQuests(testTraveler)
@@ -590,26 +812,26 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		"Base storage vault deposit or withdrawal failed")
 
 	-- Check 42: Shrine of Shifting Sands - Hourglass Altar Recovery
-	testTraveler.Character.HumanoidRootPart.Position = Vector3.new(-280, 4, -220)
+	local atHourglassAltar = setMockAtWorldObject(testTraveler, "HourglassAltar")
 	local hourAltarOk, _ = ExplorationService.CommuneHourglassAltar(testTraveler)
 	local hasHourglassNow = travProfile.discoveredRelics["relic_ancient_hourglass"] == true
 	assertTest("Check 42: Shrine of Shifting Sands Hourglass Altar Communion",
-		hourAltarOk == true and hasHourglassNow,
+		atHourglassAltar and hourAltarOk == true and hasHourglassNow,
 		"Hourglass Altar communion failed to grant relic or register discovery")
 
 	-- Check 43: Hollow Realm Crown Spire Apex - Hollow Crown Divine Communion
-	testTraveler.Character.HumanoidRootPart.Position = Vector3.new(280, 115, -270)
+	local atHollowAltar = setMockAtWorldObject(testTraveler, "AltarCore")
 	local crownAltarOk, _ = ExplorationService.CommuneHollowAltar(testTraveler)
 	local hasCrownNow = travProfile.discoveredRelics["relic_hollow_crown"] == true
 	assertTest("Check 43: Hollow Crown Altar Divine Mastery Communion",
-		crownAltarOk == true and hasCrownNow,
+		atHollowAltar and crownAltarOk == true and hasCrownNow,
 		"Hollow Crown altar communion failed to grant divine relic")
 
 	-- Check 44: Imperial Crypt Plinth Exploration Salvage
-	testTraveler.Character.HumanoidRootPart.Position = Vector3.new(-65, -3.5, -220)
+	local atCryptPlinth = setMockAtWorldObject(testTraveler, "CryptRelicPlinth")
 	local cryptLootOk, _ = ExplorationService.LootCryptPlinth(testTraveler)
 	assertTest("Check 44: Imperial Crypt Plinth Salvage",
-		cryptLootOk == true,
+		atCryptPlinth and cryptLootOk == true,
 		"Imperial crypt plinth loot failed")
 	end
 
@@ -866,24 +1088,60 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	} :: any
 	ProfileService.LoadProfile(mockRaider)
 
+	setMockCharacterPosition(mockRaider, Vector3.new(0, 0, 0))
 	local raidStartOk, _, raidSession = BaseService.StartRaid(mockRaider, testTraveler.UserId)
+	local raiderAtCoffer = setMockAtPlotObject(mockRaider, travProfile, "CofferChest")
 	local siphonOk, _, sCash, sShards = BaseService.SiphonCoffer(mockRaider)
 	local postRaidPermanentCount = #travProfile.inventory
 
 	assertTest("Check 60: Low-Risk Base Raiding (Coffer Siphoned, Permanent Relics Safe)",
-		raidStartOk == true and siphonOk == true and sCash > 0
+		raidStartOk == true and raiderAtCoffer and siphonOk == true and sCash > 0
 		and postRaidPermanentCount == preRaidPermanentCount
 		and travProfile.baseData.uncollectedTributeCash < 400,
 		"Base raiding failed or violated permanent relic safety invariant")
 
-	-- Check 60b: Empty Coffer Exploit Prevention (A raid must not generate free currency)
-	travProfile.baseData.uncollectedTributeCash = 0
-	travProfile.baseData.uncollectedTributeShards = 0
-	local emptyRaidOk, _, _ = BaseService.StartRaid(mockRaider, testTraveler.UserId)
+	local raiderAtPerimeter = setMockAtPlotPerimeter(mockRaider, travProfile)
+	local firstRaidExtracted = BaseService.ExtractRaid(mockRaider)
+	assertTest("Check 60a: Raider must extract at the target plot perimeter",
+		raiderAtPerimeter and firstRaidExtracted == true,
+		"Raid extraction perimeter validation failed")
+
+	-- Check 60b: Empty Coffer Exploit Prevention (A raid must not generate free currency).
+	local emptyTarget = {
+		UserId = 99999925,
+		Name = "EmptyCofferTarget",
+		DisplayName = "Empty Coffer",
+	} :: any
+	local emptyTargetProfile = ProfileService.LoadProfile(emptyTarget)
+	BaseService.AssignPlot(emptyTarget)
+	emptyTargetProfile.baseData.uncollectedTributeCash = 0
+	emptyTargetProfile.baseData.uncollectedTributeShards = 0
+	local emptyRaidOk, _, emptyRaidSession = BaseService.StartRaid(mockRaider, emptyTarget.UserId)
+	local emptyRaiderAtCoffer = setMockAtPlotObject(mockRaider, emptyTargetProfile, "CofferChest")
 	local emptySiphonOk, _, emptyCash, emptyShards = BaseService.SiphonCoffer(mockRaider)
-	assertTest("Check 60b: Empty Coffer Exploit Prevention (Zero Free Currency Generated)",
-		emptySiphonOk == false and emptyCash == 0 and emptyShards == 0,
-		"Exploit detected: Empty coffer yielded free currency!")
+	assertTest("Check 60b: Empty Coffer Is Repelled Without False Breach",
+		emptyRaidOk == true and emptyRaiderAtCoffer and emptySiphonOk == false
+			and emptyCash == 0 and emptyShards == 0
+			and emptyRaidSession ~= nil and emptyRaidSession.phase == "Repelled",
+		"An empty vault coffer created free currency or reported a false successful breach")
+
+	-- Check 60c: The server refuses extraction after the raid's authoritative deadline.
+	local timeoutTarget = {
+		UserId = 99999927,
+		Name = "TimeoutTarget",
+		DisplayName = "Timeout Target",
+	} :: any
+	local timeoutProfile = ProfileService.LoadProfile(timeoutTarget)
+	BaseService.AssignPlot(timeoutTarget)
+	local timeoutRaidOk, _, timeoutSession = BaseService.StartRaid(mockRaider, timeoutTarget.UserId)
+	if timeoutSession then
+		timeoutSession.deadlineTime = os.time() - 1
+	end
+	local timeoutExtractOk, timeoutExtractMessage = BaseService.ExtractRaid(mockRaider)
+	assertTest("Check 60c: Raid Deadline Is Enforced Server-Side",
+		timeoutRaidOk == true and timeoutProfile.baseData.plotIndex > 0
+			and timeoutExtractOk == false and timeoutSession ~= nil and timeoutSession.phase == "Repelled",
+		"An expired raid session was extracted successfully: " .. tostring(timeoutExtractMessage))
 
 	-- Check 61: BaseDistrict vs ForgottenMarket Hierarchy Resolution
 	local marketF = Workspace:FindFirstChild("RelicRushWorld") and Workspace.RelicRushWorld:FindFirstChild("ForgottenMarket")
@@ -1035,27 +1293,40 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 
 	-- Check 72: Gilded Decoy Coffer Detonation Trap
 	local decoyRaidOk, _, decoySession = BaseService.StartRaid(mockRaider, custPlayer.UserId)
+	local raiderAtDecoy = setMockAtPlotObject(mockRaider, custProfile, "DecoyChest")
 	local decoyTrapOk, _ = BaseService.TriggerDecoyTrap(mockRaider)
-	assertTest("Check 72: Gilded Decoy Coffer Trap Detonation (100% Alarm)",
-		decoyRaidOk == true and decoyTrapOk == true and decoySession.alarmLevel == 100,
-		"Decoy trap did not trigger or escalate alarm to 100%")
+	local duplicateDecoyTrapOk, _ = BaseService.TriggerDecoyTrap(mockRaider)
+	assertTest("Check 72: Target Decoy Proximity and Single Trigger (100% Alarm)",
+		decoyRaidOk == true and raiderAtDecoy and decoyTrapOk == true
+			and duplicateDecoyTrapOk == false and decoySession.alarmLevel == 100
+			and decoySession.decoyTriggered == true,
+		"Decoy trigger bypassed proximity, was reusable, or failed to escalate alarm")
 
-	-- Check 73: Raid Tactical Infiltration Gadgets (Smoke Capsule & Bypass Wire)
+	-- Check 73: Raid gadgets reject unpaid calls and consume owned tool charges.
+	local unownedSmokeOk, _ = BaseService.UseRaidGadget(mockRaider, "tool_smoke_capsule")
+	local boughtSmokeOk, _ = EconomyService.BuyShopItem(mockRaider, "tool_smoke_capsule", "qa_raid_smoke_buy")
+	local boughtWireOk, _ = EconomyService.BuyShopItem(mockRaider, "tool_lockpick_wire", "qa_raid_wire_buy")
 	local smokeOk, _ = BaseService.UseRaidGadget(mockRaider, "tool_smoke_capsule")
 	local wireOk, _ = BaseService.UseRaidGadget(mockRaider, "tool_lockpick_wire")
-	assertTest("Check 73: Raid Tactical Gadgets (Smoke Capsule & Bypass Wire)",
-		smokeOk == true and wireOk == true and decoySession.smokeActiveUntil > os.time() and decoySession.bypassWireActive == true,
-		"Raid gadgets failed to activate in active session")
+	local raidToolsConsumed = ProfileService.GetProfile(mockRaider).ownedItems.tool_smoke_capsule == nil
+		and ProfileService.GetProfile(mockRaider).ownedItems.tool_lockpick_wire == nil
+	assertTest("Check 73: Raid Gadgets Require and Consume Purchased Charges",
+		unownedSmokeOk == false and boughtSmokeOk == true and boughtWireOk == true
+			and smokeOk == true and wireOk == true and raidToolsConsumed
+			and decoySession.smokeActiveUntil > os.time() and decoySession.bypassWireActive == true,
+		"Raid gadget calls bypassed ownership, failed to consume a charge, or did not activate")
 
 	-- Check 74: Low-Risk Siphoning Invariant with Defense Rating Mitigation
 	custProfile.baseData.uncollectedTributeCash = 1000
+	local raiderAtCustCoffer = setMockAtPlotObject(mockRaider, custProfile, "CofferChest")
 	local siphonOk, _, sCash, _ = BaseService.SiphonCoffer(mockRaider)
 	assertTest("Check 74: Vault Coffer Breach with Defense Ward Siphon Mitigation",
-		siphonOk == true and sCash > 0 and sCash < 250 and decoySession.phase == "CofferBreached",
+		raiderAtCustCoffer and siphonOk == true and sCash > 0 and sCash < 250 and decoySession.phase == "CofferBreached",
 		"Defense wards failed to mitigate siphon yield or transition phase to CofferBreached")
 
 	-- Check 75: Raid Extraction & Bounty Safe Escape
 	local preExtractCash = ProfileService.GetProfile(mockRaider).currencies.Cash
+	setMockAtPlotPerimeter(mockRaider, custProfile)
 	local extractOk, extractMsg = BaseService.ExtractRaid(mockRaider)
 	local postExtractCash = ProfileService.GetProfile(mockRaider).currencies.Cash
 	assertTest("Check 75: Safe Extraction & Server-Authoritative Haul Banking",
@@ -1320,6 +1591,7 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 	ProfileService.LoadProfile(targetP)
 	ProfileService.LoadProfile(raiderP)
 	local raid1Ok, _, _ = BaseService.StartRaid(raiderP, targetP.UserId)
+	BaseService.ExtractRaid(raiderP) -- Clear the first session so the next rejection proves target cooldown.
 	local raid2Ok, _, _ = BaseService.StartRaid(raiderP, targetP.UserId)
 	assertTest("Check 94: Raid Cooldown Enforcement Invariant (3-Minute Lockout)",
 		raid1Ok == true and raid2Ok == false,
@@ -1376,24 +1648,106 @@ function VerticalSliceTestRunner.RunAllTests(): { passed: number, failed: number
 		"Smoke capsule failed to register active concealment window")
 
 	-- Check 98: Siphon Reward Invariant (Max 25% of Coffer)
-	local richProfile = ProfileService.LoadProfile({ UserId = 99999922, Name = "TestPlayer_Rich" } :: any)
+	local richPlayer = { UserId = 99999922, Name = "TestPlayer_Rich", DisplayName = "Rich Test Target" } :: any
+	local richProfile = ProfileService.LoadProfile(richPlayer)
+	BaseService.AssignPlot(richPlayer)
 	richProfile.baseData.uncollectedTributeCash = 400
-	local siphonRaider = { UserId = 99999923, Name = "TestPlayer_Siphon" } :: any
+	local siphonRaider = { UserId = 99999923, Name = "TestPlayer_Siphon", DisplayName = "Siphon Test Player" } :: any
 	ProfileService.LoadProfile(siphonRaider)
+	setMockCharacterPosition(siphonRaider, Vector3.new(0, 0, 0))
 	local sRaidOk, _, _ = BaseService.StartRaid(siphonRaider, richProfile.playerId)
+	local siphonAtCoffer = setMockAtPlotObject(siphonRaider, richProfile, "CofferChest")
 	local siphOk, _, sAmt, _ = BaseService.SiphonCoffer(siphonRaider)
 	assertTest("Check 98: Siphon Reward Invariant (Max 25% of Coffer)",
-		sRaidOk == true and siphOk == true and sAmt <= 100,
+		sRaidOk == true and siphonAtCoffer and siphOk == true and sAmt <= 100,
 		"Siphoned amount exceeded 25% coffer limit: " .. tostring(sAmt))
+	setMockAtPlotPerimeter(siphonRaider, richProfile)
+	BaseService.ExtractRaid(siphonRaider)
 
-	-- Check 99: Quest Progress Event Trigger & Auto-Evaluation
-	local evtPlayer = { UserId = 99999924, Name = "TestPlayer_Evt" } :: any
+	-- Check 99: Quest Progress Event Trigger, Daily Reset, and Repeatable Rewards.
+	local evtPlayer = {
+		UserId = 99999924,
+		Name = "TestPlayer_Evt",
+		DisplayName = "Quest Event Tester",
+	} :: any
 	local evtProfile = ProfileService.LoadProfile(evtPlayer)
+	evtProfile.dailyQuestDay = math.floor(os.time() / 86400)
+	evtProfile.dailyRelicNodesHarvested = 0
+
 	QuestService.RecordEvent(evtPlayer, "income_collected")
 	local hasTributeQuest = evtProfile.completedQuests["quest_tribute_tithe"] == true
-	assertTest("Check 99: Quest Progress Event Trigger & Auto-Evaluation",
-		hasTributeQuest == true,
-		"RecordEvent failed to trigger quest completion")
+	local repeatableReady = evtProfile.completedQuests["repeatable_tribute_collect"] == true
+	local firstTitheCash = evtProfile.currencies.Cash
+	local firstRepeatableClaim = QuestService.ClaimReward(evtPlayer, "repeatable_tribute_collect", "qa_repeatable_tithe_1")
+	local firstTitheClaimed = evtProfile.claimedQuests["repeatable_tribute_collect"] == true
+
+	QuestService.RecordEvent(evtPlayer, "income_collected")
+	local repeatableRearmed = evtProfile.completedQuests["repeatable_tribute_collect"] == true
+		and evtProfile.claimedQuests["repeatable_tribute_collect"] == nil
+	local secondRepeatableClaim = QuestService.ClaimReward(evtPlayer, "repeatable_tribute_collect", "qa_repeatable_tithe_2")
+	assertTest("Check 99: Tribute Event and Repeatable Tithe Re-Arming",
+		hasTributeQuest and repeatableReady and firstRepeatableClaim == true
+			and firstTitheClaimed and repeatableRearmed and secondRepeatableClaim == true
+			and evtProfile.currencies.Cash > firstTitheCash,
+		"Income collection did not complete the tithe quest or re-arm its repeatable reward")
+
+	QuestService.RecordEvent(evtPlayer, "raid_started")
+	local raidStartedQuest = evtProfile.completedQuests["quest_shadow_infiltration"] == true
+	QuestService.RecordEvent(evtPlayer, "raid_extracted")
+	local raidExtractedQuest = evtProfile.completedQuests["quest_vault_breach"] == true
+	local dailyRaidQuest = evtProfile.completedQuests["daily_rival_raid"] == true
+
+	QuestService.RecordEvent(evtPlayer, "node_harvested", "AshenDomain")
+	local dailyOneNode = evtProfile.dailyRelicNodesHarvested == 1
+		and evtProfile.completedQuests["daily_wilds_harvest"] ~= true
+	local wildsQuestWaitsForWilds = evtProfile.completedQuests["quest_wilds_discovery"] ~= true
+	QuestService.RecordEvent(evtPlayer, "node_harvested", "ForgottenWilds")
+	local dailyTwoNodes = evtProfile.dailyRelicNodesHarvested == 2
+		and evtProfile.completedQuests["daily_wilds_harvest"] == true
+	local wildsQuestCompletedByWildsNode = evtProfile.completedQuests["quest_wilds_discovery"] == true
+
+	QuestService.ClaimReward(evtPlayer, "daily_wilds_harvest", "qa_daily_harvest_claim")
+	QuestService.ClaimReward(evtPlayer, "daily_rival_raid", "qa_daily_raid_claim")
+	evtProfile.dailyQuestDay -= 1
+	QuestService.RecordEvent(evtPlayer, "node_harvested")
+	local dailyResetWorks = evtProfile.dailyRelicNodesHarvested == 1
+		and evtProfile.completedQuests["daily_wilds_harvest"] ~= true
+		and evtProfile.claimedQuests["daily_wilds_harvest"] == nil
+		and evtProfile.claimedQuests["daily_rival_raid"] == nil
+
+	assertTest("Check 99b: Raid Events, Region-Aware Wilds Quest, and Daily Reset",
+		raidStartedQuest and raidExtractedQuest and dailyRaidQuest
+			and dailyOneNode and dailyTwoNodes and dailyResetWorks
+			and wildsQuestWaitsForWilds and wildsQuestCompletedByWildsNode,
+		"Raid events, region-specific Wilds progression, two-node daily target, or daily reset failed")
+
+	-- Check 100a: DataStore Vector3 Encode/Decode Round Trip
+	local persistenceProfile = ProfileService.GetProfile(mockPlayer)
+	if persistenceProfile then
+		persistenceProfile.baseData.placedObjects = {
+			{
+				placementId = "qa_vector_roundtrip",
+				itemId = "decor_brazier",
+				position = Vector3.new(5, 2, -3),
+				rotationY = 90,
+			}
+		}
+		local serializedProfile = ProfileService.SerializeProfileForDataStore(persistenceProfile)
+		local serializedPosition = serializedProfile.baseData.placedObjects[1].position
+		local restoredProfile = ProfileService.DeserializeProfileFromDataStore(serializedProfile, mockPlayer.UserId)
+		local restoredPosition = restoredProfile.baseData.placedObjects[1].position
+		assertTest("Check 100a: Base Object DataStore Vector3 Round Trip",
+			type(serializedPosition) == "table"
+				and serializedPosition.x == 5
+				and serializedPosition.y == 2
+				and serializedPosition.z == -3
+				and typeof(persistenceProfile.baseData.placedObjects[1].position) == "Vector3"
+				and typeof(restoredPosition) == "Vector3"
+				and restoredPosition == Vector3.new(5, 2, -3),
+				"Vector3 position did not survive DataStore serialization and migration")
+	else
+		assertTest("Check 100a: Base Object DataStore Vector3 Round Trip", false, "Test profile was unavailable")
+	end
 
 	-- Check 100: End-to-End Game Build & Launch Readiness
 	local totalRelics = 0

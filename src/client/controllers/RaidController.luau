@@ -27,10 +27,12 @@ local timerLbl: TextLabel? = nil
 local objectiveLbl: TextLabel? = nil
 local smokeGadgetBtn: TextButton? = nil
 local wireGadgetBtn: TextButton? = nil
+local extractBtn: TextButton? = nil
 local extractionBeamPart: Part? = nil
 
 local currentSession: RaidSessionState? = nil
 local heartbeatConn: RBXScriptConnection? = nil
+local extractionRequestPending = false
 local localPlayer = Players.LocalPlayer
 
 function RaidController.GetCurrentSession(): RaidSessionState?
@@ -49,8 +51,8 @@ local function spawnExtractionBoundaryVisuals(targetUserId: number)
 
 	-- Find target plot center
 	local targetPlayer = Players:GetPlayerByUserId(targetUserId)
-	local targetPlotIdx = 1
-	if targetPlayer then
+	local targetPlotIdx = if currentSession and currentSession.targetPlotIndex then currentSession.targetPlotIndex else 1
+	if targetPlayer and (not currentSession or not currentSession.targetPlotIndex) then
 		local pFolder = workspace:FindFirstChild("RelicRushWorld")
 		if pFolder then
 			-- estimate target center
@@ -76,6 +78,9 @@ local function spawnExtractionBoundaryVisuals(targetUserId: number)
 
 	local plotCoords = EconomyConfig.PLOT_COORDINATES
 	local center = if targetPlotIdx <= #plotCoords then plotCoords[targetPlotIdx] else Vector3.new(80, 2, -72)
+	if currentSession.targetPlotIndex and currentSession.targetPlotIndex >= 1 and currentSession.targetPlotIndex <= #plotCoords then
+		center = plotCoords[currentSession.targetPlotIndex]
+	end
 
 	local beacon = Instance.new("Part")
 	beacon.Name = "RaidExtractionPerimeterRing"
@@ -92,6 +97,7 @@ end
 
 function RaidController.ShowRaidHud(session: RaidSessionState)
 	currentSession = session
+	extractionRequestPending = false
 	local mainGui = UIComponents.GetMainGui()
 	local theme = UIComponents.Theme
 
@@ -203,20 +209,35 @@ function RaidController.ShowRaidHud(session: RaidSessionState)
 	wireGadgetBtn.TextSize = 10
 	wireGadgetBtn.ZIndex = 52
 
-	local abortBtn = UIComponents.CreateButton(
+	extractBtn = UIComponents.CreateButton(
 		hud,
-		"Abort Raid",
+		if session.phase == "CofferBreached" then "Extract" else "Abort Raid",
 		UDim2.new(0, 90, 0, 26),
 		UDim2.new(1, -100, 0, 76),
 		Color3.fromRGB(150, 40, 40),
 		function()
+			if extractionRequestPending then
+				return
+			end
+			extractionRequestPending = true
 			local extractFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.ExtractRaid)
-			extractFn:InvokeServer()
-			RaidController.HideRaidHud()
+			local ok, result = pcall(function()
+				return extractFn:InvokeServer()
+			end)
+			extractionRequestPending = false
+
+			if ok and type(result) == "table" and result.success == true then
+				RaidController.HideRaidHud()
+			else
+				local message = if ok and type(result) == "table" then result.message else tostring(result)
+				HUDController.ShowToast("Cannot Extract Yet", message or "Reach the target perimeter first.", "Warning")
+			end
 		end
 	)
-	abortBtn.TextSize = 10
-	abortBtn.ZIndex = 52
+	if extractBtn then
+		extractBtn.TextSize = 10
+		extractBtn.ZIndex = 52
+	end
 
 	-- Heartbeat listener for timer and perimeter extraction
 	if heartbeatConn then
@@ -244,10 +265,23 @@ function RaidController.ShowRaidHud(session: RaidSessionState)
 			if hrp and extractionBeamPart then
 				local dist = (hrp.Position - extractionBeamPart.Position).Magnitude
 				-- When player reaches plot perimeter boundary (~20 studs from center)
-				if dist >= 18 and dist <= 30 then
-					local extractFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.ExtractRaid)
-					extractFn:InvokeServer()
-					RaidController.HideRaidHud()
+				if dist >= 18 and dist <= 30 and not extractionRequestPending then
+					extractionRequestPending = true
+					task.spawn(function()
+						local extractFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.ExtractRaid)
+						local ok, result = pcall(function()
+							return extractFn:InvokeServer()
+						end)
+
+						if ok and type(result) == "table" and result.success == true then
+							RaidController.HideRaidHud()
+						else
+							extractionRequestPending = false
+							if ok and type(result) == "table" then
+								HUDController.ShowToast("Extraction Failed", result.message or "Reach the perimeter ring.", "Warning")
+							end
+						end
+					end)
 				end
 			end
 		end
@@ -256,6 +290,9 @@ end
 
 function RaidController.UpdateSession(session: RaidSessionState)
 	currentSession = session
+	if extractBtn then
+		extractBtn.Text = if session.phase == "CofferBreached" then "Extract" else "Abort Raid"
+	end
 
 	if not activeRaidHud and (session.phase == "Infiltrating" or session.phase == "CofferBreached") then
 		RaidController.ShowRaidHud(session)
@@ -303,6 +340,8 @@ function RaidController.HideRaidHud()
 		heartbeatConn = nil
 	end
 	cleanExtractionVisuals()
+	extractionRequestPending = false
+	extractBtn = nil
 	currentSession = nil
 end
 

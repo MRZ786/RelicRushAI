@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 
 local CommonTypes = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("types"):WaitForChild("CommonTypes"))
 local HeistDefinitions = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("HeistDefinitions"))
+local EconomyConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("EconomyConfig"))
 local RelicDefinitions = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("RelicDefinitions"))
 local NetworkUtil = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("network"):WaitForChild("NetworkUtil"))
 local RemoteRegistry = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("network"):WaitForChild("RemoteRegistry"))
@@ -21,17 +22,73 @@ type HeistSessionState = CommonTypes.HeistSessionState
 
 local HeistService = {}
 
+-- The published world contains one shared Obsidian Chalice objective. Only one
+-- player may own that world interaction at a time.
 local activeSessions: { [number]: HeistSessionState } = {}
+local activeHeistOwner: number? = nil
+
+local function releaseHeistOwnership(userId: number)
+	if activeHeistOwner == userId then
+		activeHeistOwner = nil
+	end
+end
 
 -- World positions
 local HUB_SPAWN_POSITION = Vector3.new(0, 5, 52)
 local HEIST_SPAWN_POSITION = Vector3.new(500, 52, 445)
 local VAULT_PEDESTAL_POSITION = Vector3.new(500, 52, 552)
+local HEIST_SETUP_TIMEOUT_SECONDS = 180
 local EXTRACTION_POSITIONS = {
 	["exit_alpha"] = Vector3.new(500, 52, 425), -- Main gate exit
 	["exit_beta"] = Vector3.new(565, 52, 520),  -- Shadow drain exit
 	["exit_gamma"] = Vector3.new(435, 52, 520), -- Catacombs escape grate
 }
+
+local function getPlayerPosition(player: Player): Vector3?
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return nil
+	end
+	local rootCFrame = (root :: any).CFrame
+	if typeof(rootCFrame) == "CFrame" then
+		return rootCFrame.Position
+	end
+	local position = (root :: any).Position
+	return if typeof(position) == "Vector3" then position else nil
+end
+
+local function getWorldTargetPosition(zoneName: string, targetName: string): Vector3?
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	local zone = world and world:FindFirstChild(zoneName)
+	local target = zone and zone:FindFirstChild(targetName, true)
+	if not target then
+		return nil
+	end
+	if target:IsA("BasePart") then
+		return target.Position
+	elseif target:IsA("Model") then
+		return target:GetPivot().Position
+	end
+	local part = target:FindFirstChildWhichIsA("BasePart", true)
+	return if part then part.Position else nil
+end
+
+local function validateWorldProximity(player: Player, zoneName: string, targetName: string, maxDistance: number): (boolean, string)
+	local playerPosition = getPlayerPosition(player)
+	if not playerPosition then
+		return false, "Character unavailable."
+	end
+	local targetPosition = getWorldTargetPosition(zoneName, targetName)
+	if not targetPosition then
+		return false, targetName .. " is unavailable."
+	end
+	local distance = (playerPosition - targetPosition).Magnitude
+	if distance > maxDistance then
+		return false, string.format("Move closer to %s (Distance: %.1f studs).", targetName, distance)
+	end
+	return true, "Authorized."
+end
 
 local function setChaliceModelVisible(visible: boolean)
 	local world = Workspace:FindFirstChild("RelicRushWorld")
@@ -64,6 +121,19 @@ function HeistService.StartHeist(player: Player, heistId: string, chosenTool: st
 		return false, "Player already has an active heist session.", nil
 	end
 
+	if activeHeistOwner and activeHeistOwner ~= player.UserId then
+		local ownerSession = activeSessions[activeHeistOwner]
+		if ownerSession then
+			return false, "The Obsidian Chalice is currently part of another player's active heist. Try again when that mission ends.", nil
+		end
+		releaseHeistOwnership(activeHeistOwner)
+	end
+
+	local nearVance, proximityMessage = validateWorldProximity(player, "ForgottenMarket", "NPC_VanceShadow", 18)
+	if not nearVance then
+		return false, proximityMessage, nil
+	end
+
 	local heistDef = HeistDefinitions.Get(heistId)
 	if not heistDef then
 		return false, "Unknown heist ID: " .. tostring(heistId), nil
@@ -72,6 +142,17 @@ function HeistService.StartHeist(player: Player, heistId: string, chosenTool: st
 	local profile = ProfileService.GetProfile(player)
 	if not profile then
 		return false, "Player profile unavailable.", nil
+	end
+
+	if chosenTool and chosenTool ~= "" then
+		local toolDefinition = EconomyConfig.GetItem(chosenTool)
+		if not toolDefinition or toolDefinition.category ~= "Tool"
+			or (chosenTool ~= "tool_smoke_capsule" and chosenTool ~= "tool_lockpick_wire") then
+			return false, "Invalid heist gadget selection.", nil
+		end
+		if (profile.ownedItems[chosenTool] or 0) < 1 then
+			return false, string.format("You need to own a %s before starting this heist.", toolDefinition.name), nil
+		end
 	end
 
 	local session: HeistSessionState = {
@@ -90,6 +171,7 @@ function HeistService.StartHeist(player: Player, heistId: string, chosenTool: st
 	}
 
 	activeSessions[player.UserId] = session
+	activeHeistOwner = player.UserId
 
 	setChaliceModelVisible(true)
 
@@ -99,10 +181,23 @@ function HeistService.StartHeist(player: Player, heistId: string, chosenTool: st
 	end
 
 	local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.HeistStateChanged)
-	stateEvent:FireClient(player, session)
+	NetworkUtil.FireClient(stateEvent, player, session)
+
+	-- A single shared Chalice objective must not remain reserved indefinitely
+	-- when the owner never reaches it. The separate post-pickup extraction timer
+	-- still governs the 60-second escape window.
+	local scheduledSessionId = session.sessionId
+	task.delay(HEIST_SETUP_TIMEOUT_SECONDS, function()
+		local currentSession = activeSessions[player.UserId]
+		if currentSession and currentSession.sessionId == scheduledSessionId and not currentSession.objectiveSecured then
+			HeistService.AbortHeist(player, false)
+			local timeoutNotif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
+			NetworkUtil.FireClient(timeoutNotif, player, "Heist Abandoned", "The infiltration window expired before the chalice was secured. The outpost is available again.", "Warning")
+		end
+	end)
 
 	local notifEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notifEvent:FireClient(player, "Heist Begun", "Infiltrate the vault and secure the Obsidian Chalice!", "Info")
+	NetworkUtil.FireClient(notifEvent, player, "Heist Begun", "Infiltrate the vault and secure the Obsidian Chalice!", "Info")
 
 	local questServiceModule = script.Parent:FindFirstChild("QuestService")
 	if questServiceModule then
@@ -119,10 +214,15 @@ function HeistService.HackSecurityTerminal(player: Player): (boolean, string)
 		return false, "No active heist session."
 	end
 
+	local nearTerminal, proximityMessage = validateWorldProximity(player, "ObsidianOutpost", "SecurityConsoleDesk", 18)
+	if not nearTerminal then
+		return false, proximityMessage
+	end
+
 	session.lasersDisabledUntil = os.clock() + 20
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(player, "Security Override Active", "Lasers bypassed for 20 seconds!", "Success")
+	NetworkUtil.FireClient(notif, player, "Security Override Active", "Lasers bypassed for 20 seconds!", "Success")
 
 	return true, "Laser defenses disabled for 20s."
 end
@@ -133,39 +233,60 @@ function HeistService.UseHeistTool(player: Player): (boolean, string)
 		return false, "No active heist session."
 	end
 
-	if not session.chosenTool or session.chosenTool == "" then
+	local toolId = session.chosenTool
+	if not toolId or toolId == "" then
 		return false, "No gadget equipped for this mission."
 	end
-
 	if session.toolUsed then
 		return false, "Gadget has already been deployed for this mission."
 	end
 
-	session.toolUsed = true
-	session.smokeActiveUntil = os.clock() + 10
-
-	if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
-		local hrp = player.Character.HumanoidRootPart :: BasePart
-		local smoke = Instance.new("Smoke")
-		smoke.Name = "AlchemicalSmoke"
-		smoke.Color = Color3.fromRGB(180, 210, 230)
-		smoke.Size = 6
-		smoke.RiseVelocity = 3
-		smoke.Parent = hrp
-		task.delay(10, function()
-			if smoke and smoke.Parent then
-				smoke:Destroy()
-			end
-		end)
+	local toolDefinition = EconomyConfig.GetItem(toolId)
+	if not toolDefinition or toolDefinition.category ~= "Tool" then
+		return false, "The equipped heist gadget is invalid."
 	end
 
+	local consumed, consumeMessage = EconomyService.ConsumeOwnedItem(player, toolId)
+	if not consumed then
+		return false, consumeMessage
+	end
+
+	session.toolUsed = true
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(player, "Smoke Capsule Deployed", "Lasers suppressed for 10 seconds!", "Success")
+	local resultMessage: string
+	if toolId == "tool_smoke_capsule" then
+		session.smokeActiveUntil = os.clock() + 10
+		local character = player.Character
+		local hrp = character and character:FindFirstChild("HumanoidRootPart")
+		if hrp and hrp:IsA("BasePart") then
+			local smoke = Instance.new("Smoke")
+			smoke.Name = "AlchemicalSmoke"
+			smoke.Color = Color3.fromRGB(180, 210, 230)
+			smoke.Size = 6
+			smoke.RiseVelocity = 3
+			smoke.Parent = hrp
+			task.delay(10, function()
+				if smoke.Parent then
+					smoke:Destroy()
+				end
+			end)
+		end
+		resultMessage = "Smoke Capsule deployed! Laser and sentry detection suppressed for 10 seconds."
+		NetworkUtil.FireClient(notif, player, "Smoke Capsule Deployed", resultMessage, "Success")
+	elseif toolId == "tool_lockpick_wire" then
+		session.lasersDisabledUntil = os.clock() + 20
+		resultMessage = "Bypass Wire deployed! Laser defenses disabled for 20 seconds."
+		NetworkUtil.FireClient(notif, player, "Bypass Wire Deployed", resultMessage, "Success")
+	else
+		session.toolUsed = false
+		EconomyService.GrantOwnedItem(player, toolId, 1)
+		return false, "This heist gadget is not supported."
+	end
 
 	local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.HeistStateChanged)
-	stateEvent:FireClient(player, session)
+	NetworkUtil.FireClient(stateEvent, player, session)
 
-	return true, "Smoke tool activated."
+	return true, resultMessage
 end
 
 function HeistService.TriggerAlarm(player: Player, amount: number, reason: string)
@@ -182,7 +303,7 @@ function HeistService.TriggerAlarm(player: Player, amount: number, reason: strin
 	-- Check if smoke capsule is active
 	if session.smokeActiveUntil and os.clock() < session.smokeActiveUntil then
 		local notifEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notifEvent:FireClient(player, "Alarm Suppressed", "Smoke obscured security sensors!", "Info")
+		NetworkUtil.FireClient(notifEvent, player, "Alarm Suppressed", "Smoke obscured security sensors!", "Info")
 		return
 	end
 
@@ -205,15 +326,15 @@ function HeistService.TriggerAlarm(player: Player, amount: number, reason: strin
 	session.alarmLevel = math.clamp(session.alarmLevel + amount, 0, 100)
 
 	local alarmEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.AlarmTriggered)
-	alarmEvent:FireClient(player, session.alarmLevel, reason)
+	NetworkUtil.FireClient(alarmEvent, player, session.alarmLevel, reason)
 
 	local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.HeistStateChanged)
-	stateEvent:FireClient(player, session)
+	NetworkUtil.FireClient(stateEvent, player, session)
 
 	if session.alarmLevel >= 100 and session.phase ~= "AlarmLockdown" then
 		session.phase = "AlarmLockdown"
 		local notifEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notifEvent:FireClient(player, "LOCKDOWN TRIGGERED", "Security alarms have reached maximum! Escape immediately!", "Warning")
+		NetworkUtil.FireClient(notifEvent, player, "LOCKDOWN TRIGGERED", "Security alarms have reached maximum! Escape immediately!", "Warning")
 	end
 end
 
@@ -287,20 +408,21 @@ function HeistService.InteractObjective(player: Player): (boolean, string, Heist
 
 			setChaliceModelVisible(true)
 			activeSessions[player.UserId] = nil
+			releaseHeistOwnership(player.UserId)
 
 			local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.HeistStateChanged)
-			stateEvent:FireClient(player, session)
+			NetworkUtil.FireClient(stateEvent, player, session)
 
 			local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-			notif:FireClient(player, "Heist Failed", "Extraction window expired! Security forces closed the gates.", "Warning")
+			NetworkUtil.FireClient(notif, player, "Heist Failed", "Extraction window expired! Security forces closed the gates.", "Warning")
 		end
 	end)
 
 	local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.HeistStateChanged)
-	stateEvent:FireClient(player, session)
+	NetworkUtil.FireClient(stateEvent, player, session)
 
 	local notifEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notifEvent:FireClient(player, "Objective Secured", "Obsidian Chalice secured! Escape to an Extraction Point before the 60s timer expires!", "Success")
+	NetworkUtil.FireClient(notifEvent, player, "Objective Secured", "Obsidian Chalice secured! Escape to an Extraction Point before the 60s timer expires!", "Success")
 
 	return true, "Objective secured.", session
 end
@@ -308,19 +430,14 @@ end
 function HeistService.ExtractHeist(player: Player, extractionPointId: string): (boolean, string, any)
 	local session = activeSessions[player.UserId]
 	if not session or session.phase == "Extracted" or session.phase == "Failed" then
-		-- Safe return for non-heist explorers or after-heist visitors
-		if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
-			local hrp = player.Character.HumanoidRootPart :: BasePart
-			hrp.CFrame = CFrame.new(HUB_SPAWN_POSITION + Vector3.new(0, 3, 0))
-		end
-		return true, "Returned safely to Forgotten Market.", nil
+		return false, "No active heist session to extract."
 	end
 
 	if not session.objectiveSecured then
 		-- Tactical retreat before securing the vault chalice
 		HeistService.AbortHeist(player, false)
 		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notif:FireClient(player, "Tactical Retreat", "Infiltration retreated. Returned safely to Forgotten Market.", "Info")
+		NetworkUtil.FireClient(notif, player, "Tactical Retreat", "Infiltration retreated. Returned safely to Forgotten Market.", "Info")
 		return true, "Retreated safely to Forgotten Market.", nil
 	end
 
@@ -414,12 +531,13 @@ function HeistService.ExtractHeist(player: Player, extractionPointId: string): (
 	}
 
 	activeSessions[player.UserId] = nil
+	releaseHeistOwnership(player.UserId)
 
 	local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.HeistStateChanged)
-	stateEvent:FireClient(player, session)
+	NetworkUtil.FireClient(stateEvent, player, session)
 
 	local notifEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notifEvent:FireClient(player, "Heist Complete!", string.format("Escaped with %d Cash! (Rating: %s)", cashReward, stealthRating), "Success")
+	NetworkUtil.FireClient(notifEvent, player, "Heist Complete!", string.format("Escaped with %d Cash! (Rating: %s)", cashReward, stealthRating), "Success")
 
 	return true, "Heist successfully extracted!", outcome
 end
@@ -440,9 +558,10 @@ function HeistService.AbortHeist(player: Player, isDeath: boolean?): (boolean, s
 
 	setChaliceModelVisible(true)
 	activeSessions[player.UserId] = nil
+	releaseHeistOwnership(player.UserId)
 
 	local stateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.HeistStateChanged)
-	stateEvent:FireClient(player, session)
+	NetworkUtil.FireClient(stateEvent, player, session)
 
 	return true, "Heist aborted."
 end
@@ -524,7 +643,14 @@ function HeistService.Init()
 	end
 
 	Players.PlayerRemoving:Connect(function(player)
-		activeSessions[player.UserId] = nil
+		local session = activeSessions[player.UserId]
+		if session then
+			if session.objectiveSecured then
+				setChaliceModelVisible(true)
+			end
+			activeSessions[player.UserId] = nil
+			releaseHeistOwnership(player.UserId)
+		end
 	end)
 end
 

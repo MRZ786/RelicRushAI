@@ -52,6 +52,17 @@ function QuestController.Open(profile: PlayerProfile?)
 		return
 	end
 
+	-- Opening the journal is the explicit Step 8 action. The server accepts it
+	-- only after all previously validated tutorial objectives are complete.
+	local tutorialFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.CompleteTutorialStep)
+	local tutorialOk, tutorialResult = pcall(function()
+		return tutorialFn:InvokeServer(8)
+	end)
+	if tutorialOk and type(tutorialResult) == "table" and tutorialResult.success
+		and type(tutorialResult.tutorialStep) == "number" then
+		targetProfile.tutorialStep = math.max(targetProfile.tutorialStep or 0, tutorialResult.tutorialStep)
+	end
+
 	local theme = UIComponents.Theme
 	local dimmer, content = UIComponents.CreateModal("📜 QUEST JOURNAL & OBJECTIVES", UDim2.new(0, 680, 0, 540), function()
 		activeDimmer = nil
@@ -129,9 +140,18 @@ function QuestController.Open(profile: PlayerProfile?)
 			)
 			title.Font = Enum.Font.GothamBold
 
+			local descriptionText = quest.description
+			if quest.questId == "daily_wilds_harvest" then
+				descriptionText = string.format(
+					"%s  Progress: %d/2 nodes today.",
+					quest.description,
+					math.clamp(targetProfile.dailyRelicNodesHarvested or 0, 0, 2)
+				)
+			end
+
 			local desc = UIComponents.CreateLabel(
 				card,
-				quest.description,
+				descriptionText,
 				UDim2.new(0.68, 0, 0, 28),
 				UDim2.new(0, 12, 0, 28),
 				11,

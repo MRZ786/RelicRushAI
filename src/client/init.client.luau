@@ -74,10 +74,21 @@ profileUpdateEvent.OnClientEvent:Connect(function(profile: PlayerProfile)
 end)
 
 local questUpdateEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.QuestProgressUpdated)
-questUpdateEvent.OnClientEvent:Connect(function(completedMap: any, claimedMap: any)
+questUpdateEvent.OnClientEvent:Connect(function(
+	completedMap: any,
+	claimedMap: any,
+	dailyRelicNodesHarvested: any?,
+	dailyQuestDay: any?
+)
 	if currentProfile then
 		currentProfile.completedQuests = completedMap
 		currentProfile.claimedQuests = claimedMap
+		if type(dailyRelicNodesHarvested) == "number" then
+			currentProfile.dailyRelicNodesHarvested = dailyRelicNodesHarvested
+		end
+		if type(dailyQuestDay) == "number" then
+			currentProfile.dailyQuestDay = dailyQuestDay
+		end
 		HUDController.UpdateProfile(currentProfile)
 		OnboardingController.UpdateProfile(currentProfile)
 	end
@@ -149,8 +160,8 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt,
 			collectFn:InvokeServer()
 		end
 	elseif prompt.Name == "DecoyCofferPrompt" then
-		local siphonFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.RequestSiphonCoffer)
-		siphonFn:InvokeServer()
+		local decoyFn = NetworkUtil.GetFunction(RemoteRegistry.Functions.TriggerDecoyTrap)
+		decoyFn:InvokeServer()
 	elseif prompt.Name == "PlinthPrompt" then
 		CollectionController.OpenShowcase(currentProfile)
 	end
@@ -190,18 +201,20 @@ task.spawn(function()
 				local rName = "Forgotten Market"
 				local rSub = "Sanctum Base District"
 
-				if pos.Y > 75 and pos.X > 150 then
+				-- Match the documented 5,000-stud regional bounds. The former
+				-- 100-300 stud thresholds mislabeled large parts of the central market.
+				if pos.X > 2500 then
 					rName = "Celestial Rift"
 					rSub = "Astral Void & Crown Spire"
-				elseif pos.X > 300 and pos.Z > 300 then
+				elseif pos.Z > 2500 then
 					rName = "Sunken Vault"
 					rSub = "Submerged Catacombs & Fortress"
-				elseif pos.X < -120 then
-					rName = "Forgotten Wilds"
-					rSub = "Overgrown Forest Ruins"
-				elseif pos.Z < -100 then
+				elseif pos.Z < -2500 then
 					rName = "Ashen Domain"
 					rSub = "Scorched Imperial Ruins"
+				elseif pos.X < -2500 then
+					rName = "Forgotten Wilds"
+					rSub = "Overgrown Forest Ruins"
 				end
 
 				if rName ~= lastDetectedRegion then

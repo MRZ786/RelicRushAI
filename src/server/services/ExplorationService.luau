@@ -10,12 +10,15 @@ local CommonTypes = require(game:GetService("ReplicatedStorage"):WaitForChild("R
 local EconomyConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("EconomyConfig"))
 local RelicDefinitions = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("RelicDefinitions"))
 local ZoneLootTables = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("ZoneLootTables"))
+local WorldCoordinates = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("WorldCoordinates"))
 local NetworkUtil = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("network"):WaitForChild("NetworkUtil"))
 local RemoteRegistry = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("network"):WaitForChild("RemoteRegistry"))
 
 local ProfileService = require(script.Parent.ProfileService)
 local EconomyService = require(script.Parent.EconomyService)
 local InventoryService = require(script.Parent.InventoryService)
+local RegionService = require(script.Parent.RegionService)
+local QuestService = require(script.Parent.QuestService)
 local RelicMeshBuilder = require(script.Parent.Parent.world.RelicMeshBuilder)
 
 type WorldZoneId = CommonTypes.WorldZoneId
@@ -50,21 +53,21 @@ local LORE_STELES: { [string]: { pos: Vector3, name: string, loreText: string, r
 		rewardShards = 25,
 	},
 	["stele_empire_annals"] = {
-		pos = Vector3.new(0, 5, -206),
+		pos = WorldCoordinates.AshenDomain.LoreStele,
 		name = "The Imperial Annals",
 		loreText = "From blood and gold rose the triumphal eagle. No emperor shall kneel before the void.",
 		rewardCash = 75,
 		rewardShards = 35,
 	},
 	["stele_wilds_chronicles"] = {
-		pos = Vector3.new(-280, 5, -130),
+		pos = WorldCoordinates.ForgottenWilds.LoreStele,
 		name = "The Verdant Oath",
 		loreText = "Roots drinking from ancient celestial veins remember what time sought to erase.",
 		rewardCash = 80,
 		rewardShards = 40,
 	},
 	["stele_hollow_prophecy"] = {
-		pos = Vector3.new(280, 116, -256),
+		pos = WorldCoordinates.HollowRealm.LoreStele,
 		name = "The Hollow Prophecy",
 		loreText = "When the eight spires ignite, the Hollow Crown claims its sovereign vessel.",
 		rewardCash = 120,
@@ -74,7 +77,7 @@ local LORE_STELES: { [string]: { pos: Vector3, name: string, loreText: string, r
 
 local REGIONAL_CACHES: { [string]: { pos: Vector3, name: string, minCash: number, maxCash: number, shards: number, cooldown: number } } = {
 	["cache_empire_tribute"] = {
-		pos = Vector3.new(61, 2, -220),
+		pos = WorldCoordinates.AshenDomain.TributeCache,
 		name = "Imperial Tribute Chest",
 		minCash = 40,
 		maxCash = 70,
@@ -82,7 +85,7 @@ local REGIONAL_CACHES: { [string]: { pos: Vector3, name: string, minCash: number
 		cooldown = 120,
 	},
 	["cache_wilds_offering"] = {
-		pos = Vector3.new(-272, 4, -224),
+		pos = WorldCoordinates.ForgottenWilds.OfferingUrn,
 		name = "Druidic Offering Urn",
 		minCash = 45,
 		maxCash = 75,
@@ -90,7 +93,7 @@ local REGIONAL_CACHES: { [string]: { pos: Vector3, name: string, minCash: number
 		cooldown = 120,
 	},
 	["cache_hollow_void"] = {
-		pos = Vector3.new(280, 107, -200),
+		pos = WorldCoordinates.HollowRealm.MidIslandCache,
 		name = "Void Essence Cache",
 		minCash = 60,
 		maxCash = 100,
@@ -102,6 +105,76 @@ local REGIONAL_CACHES: { [string]: { pos: Vector3, name: string, minCash: number
 local cacheCooldowns: { [string]: number } = {}
 local urnCooldowns: { [string]: number } = {}
 local altarCooldowns: { [string]: number } = {}
+local worldSystemsStarted = false
+
+local LORE_REGION_REQUIREMENTS: { [string]: string } = {
+	stele_empire_annals = "EmpireDistrict",
+	stele_wilds_chronicles = "WhisperingWilds",
+	stele_hollow_prophecy = "HollowRealm",
+}
+
+local CACHE_REGION_REQUIREMENTS: { [string]: string } = {
+	cache_empire_tribute = "EmpireDistrict",
+	cache_wilds_offering = "WhisperingWilds",
+	cache_hollow_void = "HollowRealm",
+}
+
+local function validateRegionAccess(player: Player, regionId: string?): (boolean, string)
+	if not regionId then
+		return true, "Authorized."
+	end
+	return RegionService.CanAccessRegion(player, regionId)
+end
+
+local function getCharacterPosition(player: Player): Vector3?
+	local character = player.Character
+	if not character then
+		return nil
+	end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return nil
+	end
+	local position = root.Position
+	return if typeof(position) == "Vector3" then position else nil
+end
+
+local function getWorldObjectPosition(zoneName: string, objectName: string): Vector3?
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	local zone = world and world:FindFirstChild(zoneName)
+	local target = zone and zone:FindFirstChild(objectName, true)
+	if not target then
+		return nil
+	end
+
+	if target:IsA("BasePart") then
+		return target.Position
+	elseif target:IsA("Model") then
+		return target:GetPivot().Position
+	end
+
+	local part = target:FindFirstChildWhichIsA("BasePart", true)
+	return if part then part.Position else nil
+end
+
+local function validateWorldProximity(player: Player, zoneName: string, objectName: string, maxDistance: number): (boolean, string)
+	local playerPosition = getCharacterPosition(player)
+	if not playerPosition then
+		return false, "Character unavailable."
+	end
+
+	local targetPosition = getWorldObjectPosition(zoneName, objectName)
+	if not targetPosition then
+		return false, objectName .. " is unavailable."
+	end
+
+	local distance = (playerPosition - targetPosition).Magnitude
+	if distance > maxDistance then
+		return false, string.format("Too far from %s (Distance: %.1f studs).", objectName, distance)
+	end
+
+	return true, "Authorized."
+end
 
 -- =============================================================================
 -- DYNAMIC RELIC SPAWN NODES GENERATION
@@ -322,7 +395,7 @@ function ExplorationService.HarvestRelicNode(player: Player, nodeId: string): (b
 		EconomyService.SyncProfileToClient(player)
 
 		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notif:FireClient(
+		NetworkUtil.FireClient(notif, 
 			player,
 			"Backpack Full — Salvaged!",
 			string.format("Backpack full! Salvaged %s [%s] into +$%d Cash and +%d Shards!", awardedDef.name, chosenRarity, salvageCash, shardYield),
@@ -336,13 +409,16 @@ function ExplorationService.HarvestRelicNode(player: Player, nodeId: string): (b
 		EconomyService.SyncProfileToClient(player)
 
 		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notif:FireClient(
+		NetworkUtil.FireClient(notif, 
 			player,
 			"Relic Discovered!",
 			string.format("Uncovered %s [%s]! (+%d Shards). Added to your collection.", awardedDef.name, chosenRarity, shardYield),
 			"Success"
 		)
 	end
+
+	-- Record the authoritative excavation event for progression and daily quests.
+	QuestService.RecordEvent(player, "node_harvested", nodeInfo.zoneId)
 
 	-- Deplete node and set cooldown (75 seconds)
 	local cooldownDuration = 75
@@ -437,12 +513,18 @@ function ExplorationService.ReadLoreStele(player: Player, steleId: string?): (bo
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
 
-	if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
-		local hrp = player.Character.HumanoidRootPart :: BasePart
-		local dist = (hrp.Position - steleData.pos).Magnitude
-		if dist > 35 then
-			return false, string.format("Too far from %s (Distance: %.1f studs).", steleData.name, dist)
-		end
+	local canAccess, accessMessage = validateRegionAccess(player, LORE_REGION_REQUIREMENTS[id])
+	if not canAccess then
+		return false, accessMessage
+	end
+
+	local playerPosition = getCharacterPosition(player)
+	if not playerPosition then
+		return false, "Character unavailable."
+	end
+	local dist = (playerPosition - steleData.pos).Magnitude
+	if dist > 35 then
+		return false, string.format("Too far from %s (Distance: %.1f studs).", steleData.name, dist)
 	end
 
 	local firstTime = not profile.discoveredLore[id]
@@ -453,9 +535,9 @@ function ExplorationService.ReadLoreStele(player: Player, steleId: string?): (bo
 		profile.currencies.Cash += steleData.rewardCash
 		profile.currencies.RelicShards += steleData.rewardShards
 		EconomyService.SyncProfileToClient(player)
-		notif:FireClient(player, "Chronicles Deciphered!", string.format("Discovered %s (+%d Cash, +%d Shards)!", steleData.name, steleData.rewardCash, steleData.rewardShards), "Success")
+		NetworkUtil.FireClient(notif, player, "Chronicles Deciphered!", string.format("Discovered %s (+%d Cash, +%d Shards)!", steleData.name, steleData.rewardCash, steleData.rewardShards), "Success")
 	else
-		notif:FireClient(player, steleData.name, "'" .. steleData.loreText .. "'", "Info")
+		NetworkUtil.FireClient(notif, player, steleData.name, "'" .. steleData.loreText .. "'", "Info")
 	end
 
 	return true, "Lore deciphered."
@@ -468,12 +550,18 @@ function ExplorationService.LootRegionalCache(player: Player, cacheId: string): 
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
 
-	if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
-		local hrp = player.Character.HumanoidRootPart :: BasePart
-		local dist = (hrp.Position - cacheData.pos).Magnitude
-		if dist > 35 then
-			return false, string.format("Too far from %s (Distance: %.1f studs).", cacheData.name, dist)
-		end
+	local canAccess, accessMessage = validateRegionAccess(player, CACHE_REGION_REQUIREMENTS[cacheId])
+	if not canAccess then
+		return false, accessMessage
+	end
+
+	local playerPosition = getCharacterPosition(player)
+	if not playerPosition then
+		return false, "Character unavailable."
+	end
+	local dist = (playerPosition - cacheData.pos).Magnitude
+	if dist > 35 then
+		return false, string.format("Too far from %s (Distance: %.1f studs).", cacheData.name, dist)
 	end
 
 	local cdKey = tostring(player.UserId) .. "_" .. cacheId
@@ -481,7 +569,7 @@ function ExplorationService.LootRegionalCache(player: Player, cacheId: string): 
 	if os.time() - lastLooted < cacheData.cooldown then
 		local remaining = cacheData.cooldown - (os.time() - lastLooted)
 		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notif:FireClient(player, "Cache Depleted", string.format("%s was recently looted. Refills in %ds.", cacheData.name, remaining), "Info")
+		NetworkUtil.FireClient(notif, player, "Cache Depleted", string.format("%s was recently looted. Refills in %ds.", cacheData.name, remaining), "Info")
 		return false, "Cache on cooldown."
 	end
 
@@ -491,9 +579,10 @@ function ExplorationService.LootRegionalCache(player: Player, cacheId: string): 
 	profile.currencies.RelicShards += cacheData.shards
 	profile.discoveredCaches[cacheId] = true
 	EconomyService.SyncProfileToClient(player)
+	QuestService.EvaluateQuests(player)
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(player, "Treasure Secured!", string.format("Looted %s: +%d Cash, +%d Relic Shards!", cacheData.name, rewardCash, cacheData.shards), "Success")
+	NetworkUtil.FireClient(notif, player, "Treasure Secured!", string.format("Looted %s: +%d Cash, +%d Relic Shards!", cacheData.name, rewardCash, cacheData.shards), "Success")
 
 	return true, string.format("Looted %s (+%d Cash, +%d Shards).", cacheData.name, rewardCash, cacheData.shards)
 end
@@ -501,13 +590,26 @@ end
 function ExplorationService.LootTreasureUrn(player: Player, urnIndex: number): (boolean, string)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
+	if urnIndex % 1 ~= 0 or urnIndex < 1 or urnIndex > 3 then
+		return false, "Invalid treasure urn index."
+	end
+
+	local nearUrn, proximityMessage = validateWorldProximity(
+		player,
+		"ForgottenMarket",
+		"TreasureUrn_" .. tostring(urnIndex),
+		14
+	)
+	if not nearUrn then
+		return false, proximityMessage
+	end
 
 	local cdKey = tostring(player.UserId) .. "_" .. tostring(urnIndex)
 	local lastLooted = urnCooldowns[cdKey] or 0
 	if os.time() - lastLooted < 60 then
 		local remaining = 60 - (os.time() - lastLooted)
 		local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-		notif:FireClient(player, "Urn Empty", string.format("This urn was recently looted. Refills in %ds.", remaining), "Info")
+		NetworkUtil.FireClient(notif, player, "Urn Empty", string.format("This urn was recently looted. Refills in %ds.", remaining), "Info")
 		return false, "Urn on cooldown."
 	end
 
@@ -517,7 +619,7 @@ function ExplorationService.LootTreasureUrn(player: Player, urnIndex: number): (
 	EconomyService.SyncProfileToClient(player)
 
 	local notif = NetworkUtil.GetEvent(RemoteRegistry.Events.Notification)
-	notif:FireClient(player, "Salvage Found!", string.format("Searched ancient urn and salvaged %d Cash!", rewardCash), "Success")
+	NetworkUtil.FireClient(notif, player, "Salvage Found!", string.format("Searched ancient urn and salvaged %d Cash!", rewardCash), "Success")
 
 	return true, string.format("Salvaged %d Cash.", rewardCash)
 end
@@ -525,6 +627,16 @@ end
 function ExplorationService.CommuneHourglassAltar(player: Player): (boolean, string)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
+
+	local canAccess, accessMessage = validateRegionAccess(player, "WhisperingWilds")
+	if not canAccess then
+		return false, accessMessage
+	end
+
+	local nearAltar, proximityMessage = validateWorldProximity(player, "WhisperingWilds", "HourglassAltar", 18)
+	if not nearAltar then
+		return false, proximityMessage
+	end
 
 	local cdKey = tostring(player.UserId) .. "_hourglass_altar"
 	local lastLooted = altarCooldowns[cdKey] or 0
@@ -557,6 +669,16 @@ function ExplorationService.CommuneHollowAltar(player: Player): (boolean, string
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
 
+	local canAccess, accessMessage = validateRegionAccess(player, "HollowRealm")
+	if not canAccess then
+		return false, accessMessage
+	end
+
+	local nearAltar, proximityMessage = validateWorldProximity(player, "HollowRealm", "AltarCore", 20)
+	if not nearAltar then
+		return false, proximityMessage
+	end
+
 	local cdKey = tostring(player.UserId) .. "_hollow_altar"
 	local lastLooted = altarCooldowns[cdKey] or 0
 	if os.time() - lastLooted < 90 then
@@ -581,12 +703,23 @@ function ExplorationService.CommuneHollowAltar(player: Player): (boolean, string
 		profile.currencies.RelicShards += 50
 	end
 	EconomyService.SyncProfileToClient(player)
+	QuestService.EvaluateQuests(player)
 	return true, "Hollow Crown Altar communion completed."
 end
 
 function ExplorationService.LootCryptPlinth(player: Player): (boolean, string)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Player profile unavailable." end
+
+	local canAccess, accessMessage = validateRegionAccess(player, "EmpireDistrict")
+	if not canAccess then
+		return false, accessMessage
+	end
+
+	local nearPlinth, proximityMessage = validateWorldProximity(player, "EmpireDistrict", "CryptRelicPlinth", 18)
+	if not nearPlinth then
+		return false, proximityMessage
+	end
 
 	local cdKey = tostring(player.UserId) .. "_crypt_plinth"
 	local lastLooted = altarCooldowns[cdKey] or 0
@@ -640,11 +773,24 @@ function ExplorationService.Init()
 		return { success = ok, message = msg, data = data }
 	end
 
-	-- Spawn all dynamic relic discovery nodes and start surge cycle
-	task.delay(2.0, function()
-		ExplorationService.SpawnAllZoneNodes()
-		startTreasureSurgeCycle()
-	end)
+end
+
+-- Called by ServerInit only after WorldBuilder has constructed all five regions.
+-- This prevents delayed node spawning from racing or creating placeholder regions.
+function ExplorationService.StartWorldSystems()
+	if worldSystemsStarted then
+		return
+	end
+	worldSystemsStarted = true
+
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	if not world or not world:FindFirstChild("WhisperingWilds") or not world:FindFirstChild("ObsidianOutpost") then
+		worldSystemsStarted = false
+		error("[ExplorationService] Cannot start world systems before the complete world exists.")
+	end
+
+	ExplorationService.SpawnAllZoneNodes()
+	startTreasureSurgeCycle()
 end
 
 return ExplorationService

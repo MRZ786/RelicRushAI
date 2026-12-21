@@ -9,6 +9,12 @@ print("==================================================")
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+-- A client-visible readiness flag prevents false-positive "ready" states during boot.
+Workspace:SetAttribute("RelicRushServerReady", false)
+Workspace:SetAttribute("RelicRushStartupFailure", nil)
 
 local totalSteps = 0
 local successfulSteps = 0
@@ -29,7 +35,18 @@ local function runSubsystem(stepName: string, isCritical: boolean, fn: () -> ())
 		warn(errMsg)
 		table.insert(failureLog, stepName .. ": " .. tostring(err))
 		if isCritical then
-			warn("[ServerInit] CRITICAL failure detected in core domain module!")
+			warn("[ServerInit] CRITICAL failure detected. Aborting startup to prevent a partially initialized game.")
+			Workspace:SetAttribute("RelicRushStartupFailure", stepName)
+
+			local kickMessage = "Relic Rush is temporarily unavailable because a core service failed to start. Please rejoin shortly."
+			for _, player in ipairs(Players:GetPlayers()) do
+				player:Kick(kickMessage)
+			end
+			Players.PlayerAdded:Connect(function(player)
+				player:Kick(kickMessage)
+			end)
+
+			error("[ServerInit] Startup aborted after critical subsystem failure: " .. stepName, 0)
 		end
 		return false
 	end
@@ -112,6 +129,7 @@ end)
 runSubsystem("WorldBuilder", true, function()
 	local WorldBuilder = require(script.world.WorldBuilder)
 	WorldBuilder.Build(HeistService, ExplorationService, RegionService, InteractionService, DungeonCombatService)
+	ExplorationService.StartWorldSystems()
 end)
 
 -- 4. Dynamic Sentry AI Service
@@ -121,30 +139,64 @@ runSubsystem("SentryService", false, function()
 end)
 
 -- Startup Summary Banner
+Workspace:SetAttribute("RelicRushServerReady", true)
+Workspace:SetAttribute("RelicRushStartupFailure", nil)
+
 print("==================================================")
 if #failureLog == 0 then
 	print(string.format("  SERVER STARTUP SUCCESSFUL: %d/%d Subsystems OK", successfulSteps, totalSteps))
 	print("  Relic Rush world and domain services are live!")
 else
-	warn(string.format("  SERVER STARTUP DEGRADED: %d Passed, %d Failed", successfulSteps, #failureLog))
+	warn(string.format("  SERVER STARTUP DEGRADED: %d Passed, %d Optional Subsystems Failed", successfulSteps, #failureLog))
 	for _, fail in ipairs(failureLog) do
 		warn("   • " .. fail)
 	end
 end
 print("==================================================")
 
--- 5. Comprehensive QA Assertion Suite (Runs asynchronously after boot)
+-- 5. Automated QA is restricted to Studio and explicitly enabled private test servers.
 task.defer(function()
-	local ok, TestRunner = pcall(function()
+	-- VerticalSliceTestRunner uses isolated mock Player/profile fixtures. Never
+	-- execute it against a published server's real DataStores, even in private servers.
+	local qaEnabled = RunService:IsStudio()
+
+	if not qaEnabled then
+		print("[ServerInit] Automated QA skipped on public production servers.")
+		return
+	end
+
+	local loadOk, TestRunner = pcall(function()
 		return require(script.tests.VerticalSliceTestRunner)
 	end)
-	if ok and TestRunner then
-		pcall(function()
-			TestRunner.RunAllTests()
-		end)
-	else
+	if not loadOk or not TestRunner then
 		warn("[ServerInit] VerticalSliceTestRunner module failed to load: " .. tostring(TestRunner))
+		return
+	end
+
+	local runOk, result = pcall(function()
+		return TestRunner.RunAllTests()
+	end)
+	if not runOk then
+		warn("[ServerInit] Automated QA crashed: " .. tostring(result))
+		return
+	end
+
+	if type(result) ~= "table" or type(result.passed) ~= "number" or type(result.failed) ~= "number" then
+		warn("[ServerInit] Automated QA returned an invalid result summary.")
+		return
+	end
+
+	if result.failed > 0 then
+		warn(string.format("[ServerInit] Automated QA FAILED: %d passed, %d failed.", result.passed, result.failed))
+		Workspace:SetAttribute("RelicRushQAFailed", true)
+	else
+		print(string.format("[ServerInit] Automated QA PASSED: %d checks, 0 failures.", result.passed))
+		Workspace:SetAttribute("RelicRushQAFailed", false)
 	end
 end)
 
-print("[ServerInit] Relic Rush server is fully ready and accepting player sessions.")
+if #failureLog == 0 then
+	print("[ServerInit] Relic Rush server is ready and accepting player sessions.")
+else
+	warn("[ServerInit] Relic Rush core systems are ready; optional systems are degraded.")
+end

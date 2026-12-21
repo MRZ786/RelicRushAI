@@ -1,0 +1,78 @@
+name: Roblox project validation
+
+on:
+  push:
+    branches:
+      - main
+      - "codex/**"
+      - "integration/**"
+      - "release-readiness-hardening"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relic-rush-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Static contracts and Rojo build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      # rokit.toml pins the Rojo CLI version used by this build.
+      - name: Install project toolchain
+        uses: CompeyDev/setup-rokit@v0.2.1
+
+      - name: Confirm toolchain
+        run: rojo --version
+
+      - name: Validate source contracts
+        run: python3 tools/validate_project.py
+
+      - name: Check out the Luau compiler
+        uses: actions/checkout@v4
+        with:
+          repository: luau-lang/luau
+          ref: 0.751
+          path: .tools/luau
+
+      - name: Build Luau syntax compiler
+        run: |
+          cmake -S .tools/luau -B .tools/luau/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build .tools/luau/build --target Luau.Compile.CLI -j 2
+          compiler="$(find .tools/luau/build -type f -name 'luau-compile' -perm -111 -print -quit)"
+          test -n "$compiler"
+          echo "LUAU_COMPILER=$compiler" >> "$GITHUB_ENV"
+
+      - name: Compile every Luau source file
+        run: |
+          count=0
+          while IFS= read -r -d '' source_file; do
+            "$LUAU_COMPILER" "$source_file" > /dev/null
+            count=$((count + 1))
+          done < <(find src -type f -name '*.luau' -print0)
+          echo "Syntax-compiled $count Luau files."
+
+      - name: Build Roblox place artifact
+        run: |
+          mkdir -p "$RUNNER_TEMP/relic-rush-build"
+          rojo build default.project.json --output "$RUNNER_TEMP/relic-rush-build/RelicRush.rbxlx"
+          test -s "$RUNNER_TEMP/relic-rush-build/RelicRush.rbxlx"
+          stat -c "Rojo build artifact: %n (%s bytes)" "$RUNNER_TEMP/relic-rush-build/RelicRush.rbxlx"
+
+      - name: Inspect built Roblox place hierarchy and script payloads
+        run: python3 tools/validate_place_artifact.py --place-file "$RUNNER_TEMP/relic-rush-build/RelicRush.rbxlx"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RelicRush-Rojo-build
+          path: ${{ runner.temp }}/relic-rush-build/RelicRush.rbxlx
+          if-no-files-found: error
+          retention-days: 7
