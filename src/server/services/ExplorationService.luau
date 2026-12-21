@@ -10,6 +10,7 @@ local CommonTypes = require(game:GetService("ReplicatedStorage"):WaitForChild("R
 local EconomyConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("EconomyConfig"))
 local RelicDefinitions = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("RelicDefinitions"))
 local ZoneLootTables = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("ZoneLootTables"))
+local WorldCoordinates = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("WorldCoordinates"))
 local NetworkUtil = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("network"):WaitForChild("NetworkUtil"))
 local RemoteRegistry = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("network"):WaitForChild("RemoteRegistry"))
 
@@ -52,21 +53,21 @@ local LORE_STELES: { [string]: { pos: Vector3, name: string, loreText: string, r
 		rewardShards = 25,
 	},
 	["stele_empire_annals"] = {
-		pos = Vector3.new(0, 5, -206),
+		pos = WorldCoordinates.AshenDomain.LoreStele,
 		name = "The Imperial Annals",
 		loreText = "From blood and gold rose the triumphal eagle. No emperor shall kneel before the void.",
 		rewardCash = 75,
 		rewardShards = 35,
 	},
 	["stele_wilds_chronicles"] = {
-		pos = Vector3.new(-280, 5, -130),
+		pos = WorldCoordinates.ForgottenWilds.LoreStele,
 		name = "The Verdant Oath",
 		loreText = "Roots drinking from ancient celestial veins remember what time sought to erase.",
 		rewardCash = 80,
 		rewardShards = 40,
 	},
 	["stele_hollow_prophecy"] = {
-		pos = Vector3.new(280, 116, -256),
+		pos = WorldCoordinates.HollowRealm.LoreStele,
 		name = "The Hollow Prophecy",
 		loreText = "When the eight spires ignite, the Hollow Crown claims its sovereign vessel.",
 		rewardCash = 120,
@@ -76,7 +77,7 @@ local LORE_STELES: { [string]: { pos: Vector3, name: string, loreText: string, r
 
 local REGIONAL_CACHES: { [string]: { pos: Vector3, name: string, minCash: number, maxCash: number, shards: number, cooldown: number } } = {
 	["cache_empire_tribute"] = {
-		pos = Vector3.new(61, 2, -220),
+		pos = WorldCoordinates.AshenDomain.TributeCache,
 		name = "Imperial Tribute Chest",
 		minCash = 40,
 		maxCash = 70,
@@ -84,7 +85,7 @@ local REGIONAL_CACHES: { [string]: { pos: Vector3, name: string, minCash: number
 		cooldown = 120,
 	},
 	["cache_wilds_offering"] = {
-		pos = Vector3.new(-272, 4, -224),
+		pos = WorldCoordinates.ForgottenWilds.OfferingUrn,
 		name = "Druidic Offering Urn",
 		minCash = 45,
 		maxCash = 75,
@@ -92,7 +93,7 @@ local REGIONAL_CACHES: { [string]: { pos: Vector3, name: string, minCash: number
 		cooldown = 120,
 	},
 	["cache_hollow_void"] = {
-		pos = Vector3.new(280, 107, -200),
+		pos = WorldCoordinates.HollowRealm.MidIslandCache,
 		name = "Void Essence Cache",
 		minCash = 60,
 		maxCash = 100,
