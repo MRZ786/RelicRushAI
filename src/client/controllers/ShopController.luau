@@ -159,6 +159,10 @@ function ShopController.OpenShop(profile: PlayerProfile)
 		layoutInner.Parent = listScroll
 
 		for itemId, item in pairs(EconomyConfig.ShopCatalog) do
+			if item.category ~= "Tool" then
+				continue
+			end
+
 			local row = UIComponents.CreateRoundedFrame(listScroll, UDim2.new(1, -10, 0, 64), UDim2.new(0, 0, 0, 0), theme.Surface, 6)
 
 			local nameLbl = UIComponents.CreateLabel(row, item.name, UDim2.new(0.6, 0, 0, 22), UDim2.new(0, 12, 0, 8), 14, theme.AccentGold)
@@ -166,7 +170,7 @@ function ShopController.OpenShop(profile: PlayerProfile)
 
 			local descLbl = UIComponents.CreateLabel(row, item.description, UDim2.new(0.6, 0, 0, 20), UDim2.new(0, 12, 0, 32), 11, theme.TextSecondary)
 
-			local tracksOwnedCharges = item.category == "Tool" or item.category == "Consumable"
+			local tracksOwnedCharges = true
 			local ownedCount = if tracksOwnedCharges then ((profile.ownedItems and profile.ownedItems[itemId]) or 0) else nil
 			local priceText = if ownedCount ~= nil
 				then string.format("🪙 %d Cash  •  Owned: %d", item.priceCash, ownedCount)
