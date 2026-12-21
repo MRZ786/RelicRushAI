@@ -128,8 +128,12 @@ def main() -> None:
     server_init = (SRC / "server" / "init.server.luau").read_text(encoding="utf-8")
     if "Automated QA skipped on public production servers." not in server_init:
         fail("Automated QA is not guarded from public production servers.")
-    if "local qaEnabled = RunService:IsStudio()" not in server_init or "EnableRelicRushQA" in server_init:
-        fail("Mock-player QA must run only in Studio, never against live private-server DataStores.")
+    if "local qaEnabled = RunService:IsStudio() and ProfileService ~= nil and ProfileService.IsMockMode()" not in server_init:
+        fail("Synthetic QA must require Studio and the isolated in-memory profile mock; live DataStore mode must skip it.")
+    if "ReleaseGateRunner.Run()" not in server_init or "script.tests.ReleaseGateTestRunner" not in server_init:
+        fail("Studio mock startup must automatically execute the focused coordinate and server-authority release gates.")
+    if "result.failed > 0 or releaseGateFailed" not in server_init:
+        fail("A focused release-gate failure must remain visible in the aggregate QA result.")
     if 'Workspace:SetAttribute("RelicRushServerReady", true)' not in server_init:
         fail("Server readiness flag is not set after successful startup.")
 
