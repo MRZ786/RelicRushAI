@@ -240,6 +240,12 @@ def main() -> None:
     base_service = (SRC / "server" / "services" / "BaseService.luau").read_text(encoding="utf-8")
     if "getPlotFolder(EconomyConfig.PLOT_COUNT)" not in base_service:
         fail("Base plots can be assigned before the complete Base District exists.")
+    for required in ("local function isFiniteNumber(value: number): boolean",
+                     "not isFiniteNumber(position.X)", "not isFiniteNumber(position.Y)",
+                     "not isFiniteNumber(position.Z)", "if not isFiniteNumber(rotationY) then",
+                     "if not isFiniteNumber(newRotationY) then"):
+        if required not in base_service:
+            fail("Base placement must reject non-finite coordinates and rotations: " + required)
     for required in ("profile.baseData.plotAssigned = true", "profile.baseData.hasCollectedTribute = true",
                      "profile.baseData.hasPlacedDefense = true"):
         if required not in base_service:
