@@ -126,10 +126,16 @@ def main() -> None:
             fail("Profile persistence invariant missing: " + label)
 
     server_init = (SRC / "server" / "init.server.luau").read_text(encoding="utf-8")
-    if "Automated QA skipped on public production servers." not in server_init:
-        fail("Automated QA is not guarded from public production servers.")
-    if "local qaEnabled = RunService:IsStudio()" not in server_init or "EnableRelicRushQA" in server_init:
-        fail("Mock-player QA must run only in Studio, never against live private-server DataStores.")
+    if "Automated QA skipped on production servers." not in server_init:
+        fail("Automated QA is not guarded from production servers.")
+    if "Automated QA skipped because Studio is using live DataStore mode." not in server_init:
+        fail("Studio live DataStore mode must skip synthetic QA rather than touching real player records.")
+    if "local qaEnabled = RunService:IsStudio() and ProfileService ~= nil and ProfileService.IsMockMode()" not in server_init:
+        fail("Synthetic QA must require Studio and the isolated in-memory profile mock; live DataStore mode must skip it.")
+    if "ReleaseGateRunner.Run()" not in server_init or "script.tests.ReleaseGateTestRunner" not in server_init:
+        fail("Studio mock startup must automatically execute the focused coordinate and server-authority release gates.")
+    if "result.failed > 0 or releaseGateFailed" not in server_init:
+        fail("A focused release-gate failure must remain visible in the aggregate QA result.")
     if 'Workspace:SetAttribute("RelicRushServerReady", true)' not in server_init:
         fail("Server readiness flag is not set after successful startup.")
 
@@ -142,6 +148,29 @@ def main() -> None:
                      "function EconomyService.ConsumeOwnedItem", "function EconomyService.GrantOwnedItem"):
         if required not in economy_source:
             fail("Purchased tool/consumable ownership ledger invariant missing: " + required)
+
+    # Merchant remotes must be physically anchored to Brimstone Bob, and base
+    # decorations/defenses must use the validated workshop placement transaction.
+    if "local function validateMerchantProximity(player: Player)" not in economy_source:
+        fail("Merchant actions are missing server-side proximity validation.")
+    if economy_source.count("validateMerchantProximity(player)") < 2:
+        fail("Both relic sales and merchant purchases must require Brimstone Bob proximity.")
+    if 'FindFirstChild("NPC_BrimstoneBob", true)' not in economy_source:
+        fail("Merchant proximity validation does not resolve the world merchant.")
+    if 'if shopItem.category ~= "Tool" then' not in economy_source:
+        fail("Brimstone Bob must reject decorations, defenses, and unsupported item categories.")
+    buy_start = economy_source.find("function EconomyService.BuyShopItem")
+    buy_end = economy_source.find("function EconomyService.GrantOwnedItem", buy_start)
+    buy_section = economy_source[buy_start:buy_end] if buy_start >= 0 and buy_end > buy_start else ""
+    if not buy_section or "profile.baseData.placedObjects" in buy_section or "Vector3.new(0, 1, 0)" in buy_section:
+        fail("Merchant purchases must not auto-place base objects at a hard-coded position.")
+    shop_controller = (SRC / "client" / "controllers" / "ShopController.luau").read_text(encoding="utf-8")
+    if 'if item.category ~= "Tool" then' not in shop_controller or "profile.ownedItems[itemId]" not in shop_controller:
+        fail("Merchant UI must show only tool items and display the persisted owned-charge count.")
+    if 'UIComponents.CreateButton(row, "Preview"' not in shop_controller or "no cosmetic was unlocked" not in shop_controller:
+        fail("Cosmetics must remain preview-only until a server-backed unlock/equip flow exists.")
+    if 'UIComponents.CreateButton(row, "Unlock"' in shop_controller:
+        fail("Cosmetic UI must not claim an unsupported unlock action.")
 
     base_gadgets = (SRC / "server" / "services" / "BaseService.luau").read_text(encoding="utf-8")
     heist_gadgets = (SRC / "server" / "services" / "HeistService.luau").read_text(encoding="utf-8")
@@ -163,6 +192,28 @@ def main() -> None:
         fail("Sunken Vault purchase lock/message is missing.")
     if 'if regionId == "ForgottenWilds" or regionId == "WhisperingWilds" then' not in region_source:
         fail("Forgotten Wilds must validate starter bond before saved unlock flags.")
+    if "WorldCoordinates.RegionSpawns" not in region_source or "isNearRegionGateway(player, targetRegion)" not in region_source:
+        fail("Regional travel must use canonical destinations and require the matching physical gateway.")
+    world_coordinates = (SRC / "shared" / "definitions" / "WorldCoordinates.luau").read_text(encoding="utf-8")
+    for required in ("ForgottenWilds = {", "SunkenVault = {", "AshenDomain = {", "HollowRealm = {"):
+        if required not in world_coordinates:
+            fail("Canonical world coordinate family missing: " + required)
+    coordinate_test = (SRC / "server" / "tests" / "WorldCoordinateContractTest.luau").read_text(encoding="utf-8")
+    for required in ("ForgottenWilds", "SunkenVault", "AshenDomain", "HollowRealm"):
+        if required not in coordinate_test:
+            fail("Studio coordinate contract is missing region coverage: " + required)
+    authority_test = (SRC / "server" / "tests" / "ServerAuthorityContractTest.luau").read_text(encoding="utf-8")
+    if 'if not world or Workspace:GetAttribute("RelicRushServerReady") ~= true then' not in authority_test:
+        fail("Server-authority tests must use the real server-ready signal after WorldBuilder completes.")
+    if "WorldBuildComplete" in authority_test:
+        fail("Server-authority tests must not depend on an unset WorldBuildComplete attribute.")
+    release_runner = (SRC / "server" / "tests" / "ReleaseGateTestRunner.luau").read_text(encoding="utf-8")
+    if "WorldCoordinateContractTest.Run()" not in release_runner or "ServerAuthorityContractTest.Run()" not in release_runner:
+        fail("Focused Studio release runner must execute world-coordinate and server-authority contracts.")
+    if "coordinateReport.failures" not in release_runner or "coordinateReport.results" in release_runner:
+        fail("Release-gate runner must consume the actual WorldCoordinateContractTest report shape.")
+    if "ServerAuthorityContractTest.Run()" not in release_runner or "authorityReport.results" not in release_runner:
+        fail("Release-gate runner must aggregate the server-authority test results.")
 
     interaction = (SRC / "server" / "services" / "InteractionService.luau").read_text(encoding="utf-8")
     if "validateNPCProximity(player, npcName)" not in interaction:
@@ -198,6 +249,12 @@ def main() -> None:
     base_service = (SRC / "server" / "services" / "BaseService.luau").read_text(encoding="utf-8")
     if "getPlotFolder(EconomyConfig.PLOT_COUNT)" not in base_service:
         fail("Base plots can be assigned before the complete Base District exists.")
+    for required in ("local function isFiniteNumber(value: number): boolean",
+                     "not isFiniteNumber(position.X)", "not isFiniteNumber(position.Y)",
+                     "not isFiniteNumber(position.Z)", "if not isFiniteNumber(rotationY) then",
+                     "if not isFiniteNumber(newRotationY) then"):
+        if required not in base_service:
+            fail("Base placement must reject non-finite coordinates and rotations: " + required)
     for required in ("profile.baseData.plotAssigned = true", "profile.baseData.hasCollectedTribute = true",
                      "profile.baseData.hasPlacedDefense = true"):
         if required not in base_service:
@@ -209,6 +266,13 @@ def main() -> None:
     quest_client = (SRC / "client" / "init.client.luau").read_text(encoding="utf-8")
     if "currentProfile.dailyRelicNodesHarvested = dailyRelicNodesHarvested" not in quest_client:
         fail("Client does not apply daily excavation progress updates.")
+    for required in ("BaseRaidAlert", "CombatDamageDealt", "PvPZoneStateChanged"):
+        if f"RemoteRegistry.Events.{required}" not in quest_client:
+            fail("Client remote listener missing: " + required)
+    hud_controller = (SRC / "client" / "controllers" / "HUDController.luau").read_text(encoding="utf-8")
+    for required in ("function HUDController.SetPvPState", "function HUDController.ShowCombatDamage"):
+        if required not in hud_controller:
+            fail("HUD combat feedback method missing: " + required)
     for required in ("resetDailyQuestsIfNeeded", "dailyRelicNodesHarvested >= 2",
                      'profile.claimedQuests["repeatable_tribute_collect"] = nil',
                      'eventDetail == "ForgottenWilds"',
@@ -272,6 +336,14 @@ def main() -> None:
     print(f"[PASS] {len(remote_functions)} RemoteFunctions have exactly one service owner")
     print(f"[PASS] {len(remote_events)} registered RemoteEvents; all references resolve")
     print("[PASS] Server event delivery uses NetworkUtil.FireClient")
+    workflow = (ROOT / ".github" / "workflows" / "roblox-validation.yml").read_text(encoding="utf-8")
+    if "tools/validate_place_artifact.py" not in workflow or "Inspect built Roblox place hierarchy" not in workflow:
+        fail("CI must inspect the built Roblox place hierarchy and script payloads before artifact upload.")
+
+    print("[PASS] Merchant proximity, tool-only shop, persisted owned charges, and truthful cosmetic preview")
+    print("[PASS] Canonical regional coordinates, physical gateway travel, and Studio release contracts")
+    print("[PASS] Combat damage and contested PvP HUD feedback")
+    print("[PASS] Built Roblox place hierarchy and script-payload validation")
     print("[PASS] Production profile persistence, session locks, and Vector3 encoding")
     print("[PASS] Startup readiness / production QA guards")
     print("[PASS] Tutorial and milestone notification wiring")

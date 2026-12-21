@@ -41,6 +41,9 @@ local openRebirthCallback: ((PlayerProfile) -> ())? = nil
 local openSettingsCallback: (() -> ())? = nil
 local mobileGadgetCallback: (() -> ())? = nil
 local raidVignette: Frame? = nil
+local currentRegionSubtitle = "Central Safe Settlement"
+local pvpZoneActive = false
+local lastCombatToastAt = 0
 
 function HUDController.SetCollectionCallback(callback: (PlayerProfile) -> ())
 	openCollectionCallback = callback
@@ -407,9 +410,33 @@ function HUDController.SetCurrentRegion(regionName: string, regionSubtitle: stri
 	if regionTitleLabel then
 		regionTitleLabel.Text = "📍 " .. regionName
 	end
-	if regionSubtitleLabel and regionSubtitle then
-		regionSubtitleLabel.Text = regionSubtitle
+	if regionSubtitle then
+		currentRegionSubtitle = regionSubtitle
 	end
+	if regionSubtitleLabel then
+		regionSubtitleLabel.Text = if pvpZoneActive then "⚔ CONTESTED PVP" else currentRegionSubtitle
+	end
+end
+
+function HUDController.SetPvPState(active: boolean)
+	pvpZoneActive = active
+	if regionSubtitleLabel then
+		regionSubtitleLabel.Text = if active then "⚔ CONTESTED PVP" else currentRegionSubtitle
+	end
+end
+
+function HUDController.ShowCombatDamage(targetName: string, damage: number, currentHealth: number, maxHealth: number)
+	-- Action combat can emit several hits per second; keep the HUD readable.
+	local now = os.clock()
+	if now - lastCombatToastAt < 0.65 then
+		return
+	end
+	lastCombatToastAt = now
+	HUDController.ShowToast(
+		"⚔ " .. targetName,
+		string.format("%d damage · %d/%d HP", damage, math.max(0, currentHealth), maxHealth),
+		"Info"
+	)
 end
 
 local previousCash: number? = nil

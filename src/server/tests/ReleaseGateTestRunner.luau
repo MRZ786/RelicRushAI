@@ -44,8 +44,16 @@ function ReleaseGateTestRunner.Run(): TestReport
 		failed = coordinateReport.failed + authorityReport.failed,
 		results = {},
 	}
-	for _, result in ipairs(coordinateReport.results) do
-		table.insert(report.results, result)
+	-- WorldCoordinateContractTest exposes failures (not a per-check results
+	-- array); normalize its report here instead of indexing a nonexistent field.
+	for _, failure in ipairs(coordinateReport.failures) do
+		table.insert(report.results, "[FAIL] World coordinates: " .. failure)
+	end
+	if coordinateReport.failed == 0 then
+		table.insert(report.results, string.format(
+			"[PASS] World coordinate contract: %d checks passed.",
+			coordinateReport.passed
+		))
 	end
 	for _, result in ipairs(authorityReport.results) do
 		table.insert(report.results, result)

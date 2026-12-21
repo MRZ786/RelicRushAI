@@ -56,7 +56,9 @@ function ServerAuthorityContractTest.Run(): TestReport
 	local world = Workspace:FindFirstChild("RelicRushWorld")
 	check("World build is complete", world ~= nil and Workspace:GetAttribute("RelicRushServerReady") == true,
 		"The server has not published Workspace.RelicRushServerReady=true after startup.")
-	if not world or world:GetAttribute("WorldBuildComplete") ~= true then
+	-- ServerReady is published only after WorldBuilder.Build and all critical
+	-- subsystem initialization complete; no separate world attribute is needed.
+	if not world or Workspace:GetAttribute("RelicRushServerReady") ~= true then
 		return report
 	end
 

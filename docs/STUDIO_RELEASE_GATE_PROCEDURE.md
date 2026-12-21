@@ -14,10 +14,11 @@ The security contract test deliberately sends requests from a synthetic player w
 
 ## Studio execution
 
-1. Check out `integration/relic-rush-release-candidate-20261221` (or the merged release-candidate commit) in a dedicated worktree and sync that exact revision into Roblox Studio using the existing Rojo workflow. Do not mix it with an older local worktree.
+1. Open the latest `main` commit in a dedicated local worktree and sync that exact revision into Roblox Studio using the existing Rojo workflow. Do not mix it with an older local worktree.
 2. Use a local Studio test server with the full server services and `WorldBuilder` initialized.
-3. Ensure the profile service reports Studio mock mode. The runner refuses to execute against a real DataStore. If Studio API access is configured so that the real DataStore probe succeeds, do not run the mutating legacy suite against real player data; use an isolated test environment.
-4. After `Workspace.RelicRushServerReady` becomes `true` and the world is visible, open the **server** Command Bar and run:
+3. Keep the ProfileService on its isolated in-memory mock store for automated QA. Startup checks both `RunService:IsStudio()` and `ProfileService.IsMockMode()` before running any synthetic-player suite. When Studio API access resolves to a live DataStore mode, all automatic synthetic QA is skipped; do not override that safety gate or run mock fixtures against real player records.
+4. After `Workspace.RelicRushServerReady` becomes `true` and the world is visible, the server automatically runs `ReleaseGateTestRunner` first, then the broader legacy vertical-slice suite. Check the server Output for both reports and confirm `Workspace.RelicRushQAFailed == false`.
+5. To rerun the focused, non-mutating suite manually, open the **server** Command Bar and run:
 
 ```lua
 local runner = require(game.ServerScriptService.RelicRush.tests.ReleaseGateTestRunner)
@@ -26,10 +27,10 @@ print(string.format("Release gate: %d passed, %d failed", report.passed, report.
 assert(report.failed == 0, "Relic Rush focused Studio release gates failed")
 ```
 
-5. Save the Output log and the full test report as release evidence.
+6. Save the Output log and the full test report as release evidence.
 
 ## Current limitations
 
-- This suite has not been run in Studio by the repository automation. A passing Luau compile and Rojo place build only prove the source parses and the project assembles.
+- The repository CI cannot launch Roblox Studio. A passing Luau compile and Rojo place build only prove the source parses and the project assembles; the automatic Studio test run still needs owner-side execution and saved Output evidence.
 - The older `VerticalSliceTestRunner` contains legacy fixtures written before the proximity/authority changes. It is not the release sign-off runner until those fixtures are modernized against real prompts, characters and player instances.
 - The focused tests do not validate visual polish, mobile controls, DataStore persistence under live API access, two-player raid concurrency, heist gameplay, performance, moderation settings or Roblox publishing configuration. Those remain manual release gates and must be evidenced separately.

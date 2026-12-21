@@ -2,6 +2,9 @@
 -- EconomyService.luau
 -- Authoritative currency transactions, pricing, and shop operations
 
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
 local CommonTypes = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("types"):WaitForChild("CommonTypes"))
 local EconomyConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("EconomyConfig"))
 local RelicDefinitions = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("definitions"):WaitForChild("RelicDefinitions"))
@@ -12,6 +15,32 @@ local ProfileService = require(script.Parent.ProfileService)
 local TransactionService = require(script.Parent.TransactionService)
 
 local EconomyService = {}
+
+local function validateMerchantProximity(player: Player): (boolean, string)
+	-- Synthetic players are used only by the isolated in-memory Studio QA runner.
+	if RunService:IsStudio() and ProfileService.IsMockMode() and typeof(player) ~= "Instance" then
+		return true, "Studio mock QA."
+	end
+
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return false, "Your character must be present at Brimstone Bob's shop."
+	end
+
+	local world = Workspace:FindFirstChild("RelicRushWorld")
+	local merchant = world and world:FindFirstChild("NPC_BrimstoneBob", true)
+	if not merchant or not merchant:IsA("Model") then
+		return false, "Brimstone Bob's shop is not currently available."
+	end
+
+	local distance = (root.Position - merchant:GetPivot().Position).Magnitude
+	if distance > 20 then
+		return false, string.format("Visit Brimstone Bob to trade (Distance: %.1f studs).", distance)
+	end
+	return true, ""
+end
+
 
 function EconomyService.GetBalance(player: Player): (number, number)
 	local profile = ProfileService.GetProfile(player)
@@ -134,6 +163,11 @@ function EconomyService.CalculateRelicSellValue(player: Player, definitionId: st
 end
 
 function EconomyService.SellRelic(player: Player, instanceId: string, idempotencyKey: string?): (boolean, string)
+	local nearMerchant, merchantMessage = validateMerchantProximity(player)
+	if not nearMerchant then
+		return false, merchantMessage
+	end
+
 	local profile = ProfileService.GetProfile(player)
 	if not profile then
 		return false, "Profile unavailable."
@@ -171,9 +205,20 @@ function EconomyService.SellRelic(player: Player, instanceId: string, idempotenc
 end
 
 function EconomyService.BuyShopItem(player: Player, itemId: string, idempotencyKey: string?): (boolean, string)
+	local nearMerchant, merchantMessage = validateMerchantProximity(player)
+	if not nearMerchant then
+		return false, merchantMessage
+	end
+
 	local shopItem = EconomyConfig.GetItem(itemId)
 	if not shopItem then
 		return false, "Item does not exist in catalog."
+	end
+
+	-- Decorations and defenses are bought through the Sanctum Workshop's
+	-- validated placement transaction. Brimstone Bob sells usable raid tools only.
+	if shopItem.category ~= "Tool" then
+		return false, "Base decorations and defenses must be purchased through the Sanctum Workshop. This merchant currently sells raid tools only."
 	end
 
 	local profile = ProfileService.GetProfile(player)
@@ -188,19 +233,7 @@ function EconomyService.BuyShopItem(player: Player, itemId: string, idempotencyK
 	local success, message = TransactionService.Process(player, idempotencyKey, "BuyShopItem:" .. itemId, function()
 		profile.currencies.Cash -= shopItem.priceCash
 
-		-- Tool and consumable purchases create authoritative owned charges.
-		-- These counts are persisted and decremented by the server when deployed.
-		if shopItem.category == "Tool" or shopItem.category == "Consumable" then
-			profile.ownedItems[itemId] = (profile.ownedItems[itemId] or 0) + 1
-		elseif shopItem.category == "Decoration" then
-			-- Record an unlocked decoration for placement through BaseService.
-			table.insert(profile.baseData.placedObjects, {
-				placementId = game:GetService("HttpService"):GenerateGUID(false),
-				itemId = itemId,
-				position = Vector3.new(0, 1, 0),
-				rotationY = 0,
-			})
-		end
+		profile.ownedItems[itemId] = (profile.ownedItems[itemId] or 0) + 1
 
 		EconomyService.SyncProfileToClient(player)
 		local questServiceModule = script.Parent:FindFirstChild("QuestService")
@@ -208,7 +241,7 @@ function EconomyService.BuyShopItem(player: Player, itemId: string, idempotencyK
 			local QuestService = require(questServiceModule :: ModuleScript) :: any
 			QuestService.RecordEvent(player, "item_purchased")
 		end
-		return true, string.format("Purchased %s for %d Cash.", shopItem.name, shopItem.priceCash), nil
+		return true, string.format("Purchased %s. Owned tool charges: %d.", shopItem.name, profile.ownedItems[itemId]), nil
 	end)
 
 	return success, message
