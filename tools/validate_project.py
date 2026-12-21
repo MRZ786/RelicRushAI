@@ -202,6 +202,11 @@ def main() -> None:
     for required in ("ForgottenWilds", "SunkenVault", "AshenDomain", "HollowRealm"):
         if required not in coordinate_test:
             fail("Studio coordinate contract is missing region coverage: " + required)
+    authority_test = (SRC / "server" / "tests" / "ServerAuthorityContractTest.luau").read_text(encoding="utf-8")
+    if 'if not world or Workspace:GetAttribute("RelicRushServerReady") ~= true then' not in authority_test:
+        fail("Server-authority tests must use the real server-ready signal after WorldBuilder completes.")
+    if "WorldBuildComplete" in authority_test:
+        fail("Server-authority tests must not depend on an unset WorldBuildComplete attribute.")
     release_runner = (SRC / "server" / "tests" / "ReleaseGateTestRunner.luau").read_text(encoding="utf-8")
     if "WorldCoordinateContractTest.Run()" not in release_runner or "ServerAuthorityContractTest.Run()" not in release_runner:
         fail("Focused Studio release runner must execute world-coordinate and server-authority contracts.")
