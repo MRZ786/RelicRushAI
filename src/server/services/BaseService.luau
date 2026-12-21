@@ -28,6 +28,10 @@ type RaidSessionState = CommonTypes.RaidSessionState
 
 local BaseService = {}
 
+local function isFiniteNumber(value: number): boolean
+	return value == value and value > -math.huge and value < math.huge
+end
+
 -- Plot allocations: [plotIndex] = Player.UserId
 local plotAssignments: { [number]: number } = {}
 
@@ -1416,6 +1420,13 @@ function BaseService.SetBaseTheme(player: Player, themeId: string): (boolean, st
 end
 
 function BaseService.ValidatePlacement(position: Vector3): boolean
+	if typeof(position) ~= "Vector3"
+		or not isFiniteNumber(position.X)
+		or not isFiniteNumber(position.Y)
+		or not isFiniteNumber(position.Z) then
+		return false
+	end
+
 	local halfSize = EconomyConfig.BASE_PLOT_HALF_SIZE
 	if math.abs(position.X) > halfSize or math.abs(position.Z) > halfSize then
 		return false
@@ -1435,6 +1446,9 @@ function BaseService.PlaceObject(
 ): (boolean, string, BasePlotData?)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Profile unavailable.", nil end
+	if not isFiniteNumber(rotationY) then
+		return false, "Placement rotation must be a finite number.", nil
+	end
 
 	if #profile.baseData.placedObjects >= EconomyConfig.MAX_PLACED_OBJECTS_PER_BASE then
 		return false, string.format("Base placement limit reached (Max %d objects). Remove existing objects to place more.", EconomyConfig.MAX_PLACED_OBJECTS_PER_BASE), nil
@@ -1509,6 +1523,9 @@ function BaseService.MoveObject(
 ): (boolean, string, BasePlotData?)
 	local profile = ProfileService.GetProfile(player)
 	if not profile then return false, "Profile unavailable.", nil end
+	if not isFiniteNumber(newRotationY) then
+		return false, "Object rotation must be a finite number.", nil
+	end
 
 	if not BaseService.ValidatePlacement(newRelativePosition) then
 		return false, "New position exceeds plot boundaries.", nil
