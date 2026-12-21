@@ -1,6 +1,6 @@
 # Relic Rush — Studio Release-Gate Procedure
 
-This document describes the focused, non-mutating Studio checks added for the recovery branch. These checks supplement the CI source/rojo build; they do not replace live gameplay and multiplayer testing.
+This document describes the focused, non-mutating Studio checks integrated into the release-candidate branch. These checks supplement the CI source/rojo build; they do not replace live gameplay and multiplayer testing.
 
 ## What the focused runner verifies
 
@@ -14,10 +14,10 @@ The security contract test deliberately sends requests from a synthetic player w
 
 ## Studio execution
 
-1. Open the recovery branch in a local checkout and sync the current branch into Roblox Studio using the existing project workflow. Do not sync it into the main/release worktree.
+1. Check out `integration/relic-rush-release-candidate-20261221` (or the merged release-candidate commit) in a dedicated worktree and sync that exact revision into Roblox Studio using the existing Rojo workflow. Do not mix it with an older local worktree.
 2. Use a local Studio test server with the full server services and `WorldBuilder` initialized.
 3. Ensure the profile service reports Studio mock mode. The runner refuses to execute against a real DataStore. If Studio API access is configured so that the real DataStore probe succeeds, do not run the mutating legacy suite against real player data; use an isolated test environment.
-4. After the server prints that the world build is complete, open the **server** Command Bar and run:
+4. After `Workspace.RelicRushServerReady` becomes `true` and the world is visible, open the **server** Command Bar and run:
 
 ```lua
 local runner = require(game.ServerScriptService.RelicRush.tests.ReleaseGateTestRunner)
