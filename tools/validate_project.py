@@ -210,6 +210,10 @@ def main() -> None:
     release_runner = (SRC / "server" / "tests" / "ReleaseGateTestRunner.luau").read_text(encoding="utf-8")
     if "WorldCoordinateContractTest.Run()" not in release_runner or "ServerAuthorityContractTest.Run()" not in release_runner:
         fail("Focused Studio release runner must execute world-coordinate and server-authority contracts.")
+    if "coordinateReport.failures" not in release_runner or "coordinateReport.results" in release_runner:
+        fail("Release-gate runner must consume the actual WorldCoordinateContractTest report shape.")
+    if "ServerAuthorityContractTest.Run()" not in release_runner or "authorityReport.results" not in release_runner:
+        fail("Release-gate runner must aggregate the server-authority test results.")
 
     interaction = (SRC / "server" / "services" / "InteractionService.luau").read_text(encoding="utf-8")
     if "validateNPCProximity(player, npcName)" not in interaction:
