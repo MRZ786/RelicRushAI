@@ -143,6 +143,29 @@ def main() -> None:
         if required not in economy_source:
             fail("Purchased tool/consumable ownership ledger invariant missing: " + required)
 
+    # Merchant remotes must be physically anchored to Brimstone Bob, and base
+    # decorations/defenses must use the validated workshop placement transaction.
+    if "local function validateMerchantProximity(player: Player)" not in economy_source:
+        fail("Merchant actions are missing server-side proximity validation.")
+    if economy_source.count("validateMerchantProximity(player)") < 2:
+        fail("Both relic sales and merchant purchases must require Brimstone Bob proximity.")
+    if 'FindFirstChild("NPC_BrimstoneBob", true)' not in economy_source:
+        fail("Merchant proximity validation does not resolve the world merchant.")
+    if 'if shopItem.category ~= "Tool" then' not in economy_source:
+        fail("Brimstone Bob must reject decorations, defenses, and unsupported item categories.")
+    buy_start = economy_source.find("function EconomyService.BuyShopItem")
+    buy_end = economy_source.find("function EconomyService.GrantOwnedItem", buy_start)
+    buy_section = economy_source[buy_start:buy_end] if buy_start >= 0 and buy_end > buy_start else ""
+    if not buy_section or "profile.baseData.placedObjects" in buy_section or "Vector3.new(0, 1, 0)" in buy_section:
+        fail("Merchant purchases must not auto-place base objects at a hard-coded position.")
+    shop_controller = (SRC / "client" / "controllers" / "ShopController.luau").read_text(encoding="utf-8")
+    if 'if item.category ~= "Tool" then' not in shop_controller or "profile.ownedItems[itemId]" not in shop_controller:
+        fail("Merchant UI must show only tool items and display the persisted owned-charge count.")
+    if 'UIComponents.CreateButton(row, "Preview"' not in shop_controller or "no cosmetic was unlocked" not in shop_controller:
+        fail("Cosmetics must remain preview-only until a server-backed unlock/equip flow exists.")
+    if 'UIComponents.CreateButton(row, "Unlock"' in shop_controller:
+        fail("Cosmetic UI must not claim an unsupported unlock action.")
+
     base_gadgets = (SRC / "server" / "services" / "BaseService.luau").read_text(encoding="utf-8")
     heist_gadgets = (SRC / "server" / "services" / "HeistService.luau").read_text(encoding="utf-8")
     if "EconomyService.ConsumeOwnedItem(infiltrator, gadgetItemId)" not in base_gadgets:
@@ -163,6 +186,19 @@ def main() -> None:
         fail("Sunken Vault purchase lock/message is missing.")
     if 'if regionId == "ForgottenWilds" or regionId == "WhisperingWilds" then' not in region_source:
         fail("Forgotten Wilds must validate starter bond before saved unlock flags.")
+    if "WorldCoordinates.RegionSpawns" not in region_source or "isNearRegionGateway(player, targetRegion)" not in region_source:
+        fail("Regional travel must use canonical destinations and require the matching physical gateway.")
+    world_coordinates = (SRC / "shared" / "definitions" / "WorldCoordinates.luau").read_text(encoding="utf-8")
+    for required in ("ForgottenWilds = {", "SunkenVault = {", "AshenDomain = {", "HollowRealm = {"):
+        if required not in world_coordinates:
+            fail("Canonical world coordinate family missing: " + required)
+    coordinate_test = (SRC / "server" / "tests" / "WorldCoordinateContractTest.luau").read_text(encoding="utf-8")
+    for required in ("ForgottenWilds", "SunkenVault", "AshenDomain", "HollowRealm"):
+        if required not in coordinate_test:
+            fail("Studio coordinate contract is missing region coverage: " + required)
+    release_runner = (SRC / "server" / "tests" / "ReleaseGateTestRunner.luau").read_text(encoding="utf-8")
+    if "WorldCoordinateContractTest.Run()" not in release_runner or "ServerAuthorityContractTest.Run()" not in release_runner:
+        fail("Focused Studio release runner must execute world-coordinate and server-authority contracts.")
 
     interaction = (SRC / "server" / "services" / "InteractionService.luau").read_text(encoding="utf-8")
     if "validateNPCProximity(player, npcName)" not in interaction:
@@ -209,6 +245,13 @@ def main() -> None:
     quest_client = (SRC / "client" / "init.client.luau").read_text(encoding="utf-8")
     if "currentProfile.dailyRelicNodesHarvested = dailyRelicNodesHarvested" not in quest_client:
         fail("Client does not apply daily excavation progress updates.")
+    for required in ("BaseRaidAlert", "CombatDamageDealt", "PvPZoneStateChanged"):
+        if f"RemoteRegistry.Events.{required}" not in quest_client:
+            fail("Client remote listener missing: " + required)
+    hud_controller = (SRC / "client" / "controllers" / "HUDController.luau").read_text(encoding="utf-8")
+    for required in ("function HUDController.SetPvPState", "function HUDController.ShowCombatDamage"):
+        if required not in hud_controller:
+            fail("HUD combat feedback method missing: " + required)
     for required in ("resetDailyQuestsIfNeeded", "dailyRelicNodesHarvested >= 2",
                      'profile.claimedQuests["repeatable_tribute_collect"] = nil',
                      'eventDetail == "ForgottenWilds"',
@@ -272,6 +315,14 @@ def main() -> None:
     print(f"[PASS] {len(remote_functions)} RemoteFunctions have exactly one service owner")
     print(f"[PASS] {len(remote_events)} registered RemoteEvents; all references resolve")
     print("[PASS] Server event delivery uses NetworkUtil.FireClient")
+    workflow = (ROOT / ".github" / "workflows" / "roblox-validation.yml").read_text(encoding="utf-8")
+    if "tools/validate_place_artifact.py" not in workflow or "Inspect built Roblox place hierarchy" not in workflow:
+        fail("CI must inspect the built Roblox place hierarchy and script payloads before artifact upload.")
+
+    print("[PASS] Merchant proximity, tool-only shop, persisted owned charges, and truthful cosmetic preview")
+    print("[PASS] Canonical regional coordinates, physical gateway travel, and Studio release contracts")
+    print("[PASS] Combat damage and contested PvP HUD feedback")
+    print("[PASS] Built Roblox place hierarchy and script-payload validation")
     print("[PASS] Production profile persistence, session locks, and Vector3 encoding")
     print("[PASS] Startup readiness / production QA guards")
     print("[PASS] Tutorial and milestone notification wiring")
