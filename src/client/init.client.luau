@@ -113,6 +113,25 @@ incomeEvent.OnClientEvent:Connect(function(uncollectedCash: number, uncollectedS
 	end
 end)
 
+local baseRaidAlertEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.BaseRaidAlert)
+baseRaidAlertEvent.OnClientEvent:Connect(function(infiltratorName: string, exposedTributeCash: number)
+	HUDController.ShowToast(
+		"⚠ YOUR BASE IS UNDER ATTACK",
+		string.format("%s is infiltrating your base. $%d tribute is exposed.", infiltratorName, exposedTributeCash),
+		"Warning"
+	)
+end)
+
+local combatDamageEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.CombatDamageDealt)
+combatDamageEvent.OnClientEvent:Connect(function(targetName: string, damage: number, currentHealth: number, maxHealth: number)
+	HUDController.ShowCombatDamage(targetName, damage, currentHealth, maxHealth)
+end)
+
+local pvpZoneEvent = NetworkUtil.GetEvent(RemoteRegistry.Events.PvPZoneStateChanged)
+pvpZoneEvent.OnClientEvent:Connect(function(isInContestedZone: boolean)
+	HUDController.SetPvPState(isInContestedZone)
+end)
+
 -- 3. Connect World Interaction Triggers (ProximityPrompts opening Client GUIs)
 ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, triggeringPlayer: Player)
 	if triggeringPlayer ~= player or not currentProfile then
