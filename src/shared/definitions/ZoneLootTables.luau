@@ -4,6 +4,7 @@
 -- dynamic node spawn positions, and rotating celestial surge configurations.
 
 local CommonTypes = require(script.Parent.Parent.types.CommonTypes)
+local WorldCoordinates = require(script.Parent.WorldCoordinates)
 
 export type RarityWeights = {
 	Common: number,
@@ -55,14 +56,14 @@ local ZoneConfigurations: { [CommonTypes.WorldZoneId]: ZoneConfig } = {
 			Mythic = 0,
 			Cursed = 0,
 		},
-		gatewayPosition = Vector3.new(-210, 3, -150),
-		returnPortalPosition = Vector3.new(-210, 3, -135),
+		gatewayPosition = WorldCoordinates.ForgottenWilds.Entrance,
+		returnPortalPosition = WorldCoordinates.ForgottenWilds.ReturnPortal,
 		spawnNodes = {
-			{ nodeId = "wilds_node_1", position = Vector3.new(-230, 2, -180), description = "Overgrown Root Mound" },
-			{ nodeId = "wilds_node_2", position = Vector3.new(-260, 4, -200), description = "Mossy Dolmen Archway" },
-			{ nodeId = "wilds_node_3", position = Vector3.new(-290, 3, -240), description = "Ancient Ironwood Buttress" },
-			{ nodeId = "wilds_node_4", position = Vector3.new(-245, 5, -260), description = "Sunken Amphitheater Edge" },
-			{ nodeId = "wilds_node_5", position = Vector3.new(-310, 6, -190), description = "Dune Temple Shallows" },
+			{ nodeId = "wilds_node_1", position = WorldCoordinates.ForgottenWilds.RelicNodes[1], description = "Overgrown Root Mound" },
+			{ nodeId = "wilds_node_2", position = WorldCoordinates.ForgottenWilds.RelicNodes[2], description = "Mossy Dolmen Archway" },
+			{ nodeId = "wilds_node_3", position = WorldCoordinates.ForgottenWilds.RelicNodes[3], description = "Ancient Ironwood Buttress" },
+			{ nodeId = "wilds_node_4", position = WorldCoordinates.ForgottenWilds.RelicNodes[4], description = "Sunken Amphitheater Edge" },
+			{ nodeId = "wilds_node_5", position = WorldCoordinates.ForgottenWilds.RelicNodes[5], description = "Dune Temple Shallows" },
 		},
 	},
 
@@ -86,14 +87,14 @@ local ZoneConfigurations: { [CommonTypes.WorldZoneId]: ZoneConfig } = {
 			Mythic = 0,
 			Cursed = 0,
 		},
-		gatewayPosition = Vector3.new(460, 4, 380),
-		returnPortalPosition = Vector3.new(460, 4, 365),
+		gatewayPosition = WorldCoordinates.SunkenVault.Entrance,
+		returnPortalPosition = WorldCoordinates.SunkenVault.ReturnPortal,
 		spawnNodes = {
-			{ nodeId = "vault_node_1", position = Vector3.new(480, 2, 420), description = "Submerged Drainage Flume" },
-			{ nodeId = "vault_node_2", position = Vector3.new(510, 5, 460), description = "Outer Moat Bastion" },
-			{ nodeId = "vault_node_3", position = Vector3.new(475, 8, 510), description = "Laser Sentry Corridor" },
-			{ nodeId = "vault_node_4", position = Vector3.new(530, 6, 540), description = "Mainframe Terminal Alcove" },
-			{ nodeId = "vault_node_5", position = Vector3.new(440, 3, 520), description = "Deep Drainage Sump" },
+			{ nodeId = "vault_node_1", position = WorldCoordinates.SunkenVault.RelicNodes[1], description = "Submerged Drainage Flume" },
+			{ nodeId = "vault_node_2", position = WorldCoordinates.SunkenVault.RelicNodes[2], description = "Outer Moat Bastion" },
+			{ nodeId = "vault_node_3", position = WorldCoordinates.SunkenVault.RelicNodes[3], description = "Laser Sentry Corridor" },
+			{ nodeId = "vault_node_4", position = WorldCoordinates.SunkenVault.RelicNodes[4], description = "Mainframe Terminal Alcove" },
+			{ nodeId = "vault_node_5", position = WorldCoordinates.SunkenVault.RelicNodes[5], description = "Deep Drainage Sump" },
 		},
 	},
 
@@ -117,14 +118,14 @@ local ZoneConfigurations: { [CommonTypes.WorldZoneId]: ZoneConfig } = {
 			Mythic = 0,
 			Cursed = 1,
 		},
-		gatewayPosition = Vector3.new(0, 3, -135),
-		returnPortalPosition = Vector3.new(0, 3, -120),
+		gatewayPosition = WorldCoordinates.AshenDomain.Entrance,
+		returnPortalPosition = WorldCoordinates.AshenDomain.ReturnPortal,
 		spawnNodes = {
-			{ nodeId = "ashen_node_1", position = Vector3.new(-25, 3, -180), description = "Scorched Forum Colonnade" },
-			{ nodeId = "ashen_node_2", position = Vector3.new(35, 4, -220), description = "Avenue of the Caesars" },
-			{ nodeId = "ashen_node_3", position = Vector3.new(-70, -2, -225), description = "Sunken Crypt Sarcophagus" },
-			{ nodeId = "ashen_node_4", position = Vector3.new(65, 5, -260), description = "Golden Eagle Monolith Plinth" },
-			{ nodeId = "ashen_node_5", position = Vector3.new(0, 8, -315), description = "Senate Curia Portico" },
+			{ nodeId = "ashen_node_1", position = WorldCoordinates.AshenDomain.RelicNodes[1], description = "Scorched Forum Colonnade" },
+			{ nodeId = "ashen_node_2", position = WorldCoordinates.AshenDomain.RelicNodes[2], description = "Avenue of the Caesars" },
+			{ nodeId = "ashen_node_3", position = WorldCoordinates.AshenDomain.RelicNodes[3], description = "Sunken Crypt Sarcophagus" },
+			{ nodeId = "ashen_node_4", position = WorldCoordinates.AshenDomain.RelicNodes[4], description = "Golden Eagle Monolith Plinth" },
+			{ nodeId = "ashen_node_5", position = WorldCoordinates.AshenDomain.RelicNodes[5], description = "Senate Curia Portico" },
 		},
 	},
 
@@ -148,14 +149,14 @@ local ZoneConfigurations: { [CommonTypes.WorldZoneId]: ZoneConfig } = {
 			Mythic = 5,   -- The Hollow Crown drop chance!
 			Cursed = 5,
 		},
-		gatewayPosition = Vector3.new(220, 105, -150),
-		returnPortalPosition = Vector3.new(220, 105, -135),
+		gatewayPosition = WorldCoordinates.HollowRealm.Arrival,
+		returnPortalPosition = WorldCoordinates.HollowRealm.ReturnPortal,
 		spawnNodes = {
-			{ nodeId = "celestial_node_1", position = Vector3.new(245, 105, -175), description = "Astral Bridgehead Islet" },
-			{ nodeId = "celestial_node_2", position = Vector3.new(290, 108, -195), description = "Void Crystal Cluster" },
-			{ nodeId = "celestial_node_3", position = Vector3.new(260, 112, -230), description = "Forcefield Light Nexus" },
-			{ nodeId = "celestial_node_4", position = Vector3.new(310, 114, -250), description = "Ethereal Echo Dais" },
-			{ nodeId = "celestial_node_5", position = Vector3.new(280, 118, -280), description = "Apex Crown Spire Altar" },
+			{ nodeId = "celestial_node_1", position = WorldCoordinates.HollowRealm.RelicNodes[1], description = "Astral Bridgehead Islet" },
+			{ nodeId = "celestial_node_2", position = WorldCoordinates.HollowRealm.RelicNodes[2], description = "Void Crystal Cluster" },
+			{ nodeId = "celestial_node_3", position = WorldCoordinates.HollowRealm.RelicNodes[3], description = "Forcefield Light Nexus" },
+			{ nodeId = "celestial_node_4", position = WorldCoordinates.HollowRealm.RelicNodes[4], description = "Ethereal Echo Dais" },
+			{ nodeId = "celestial_node_5", position = WorldCoordinates.HollowRealm.RelicNodes[5], description = "Apex Crown Spire Altar" },
 		},
 	},
 }
