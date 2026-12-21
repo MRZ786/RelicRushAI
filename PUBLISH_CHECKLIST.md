@@ -1,7 +1,7 @@
 # Relic Rush — Publish Acceptance Checklist
 
 **Release channel:** internal Release Candidate  
-**Current project branch:** `codex/roblox-release-hardening-20261219`  
+**Current project branch:** integration/release candidate (see the pull request head)  
 **Place artifact:** `RelicRush.rbxlx` (Rojo build)  
 **Important:** A successful source build is not proof of a successful Roblox runtime session. Do not switch the experience to public until every required Studio and staging-server gate below is complete.
 
@@ -10,7 +10,8 @@
 - [x] Static source-contract validation (registered remotes, single ownership, valid references, server delivery wrapper, startup, persistence, proximity, progression, and quest wiring).
 - [x] Compile every `.luau` source file with the pinned Luau compiler.
 - [x] Build `RelicRush.rbxlx` using the pinned Rojo CLI.
-- [x] Upload the build artifact from GitHub Actions.
+- [x] Inspect the generated `.rbxlx` XML, required hierarchy, and non-empty script payloads.
+- [x] Upload the inspected build artifact from GitHub Actions.
 - [ ] Repeat all gates against the final release commit after any further code changes.
 
 ## 2. Import and boot in Roblox Studio
