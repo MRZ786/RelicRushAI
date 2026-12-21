@@ -68,7 +68,7 @@ The game world is assembled by `src/server/world/WorldBuilder.luau` during serve
 
 The GitHub Actions workflow validates remote contracts and server/client wiring, compiles every Luau source file, builds a `RelicRush.rbxlx` place with the pinned Rojo toolchain, and uploads that place as a workflow artifact. The workflow is a source/build gate; it does not launch Roblox Studio or prove live gameplay, multiplayer, DataStore, or device behavior.
 
-Every build also passes a post-build XML/hierarchy check that confirms the required server, client, shared modules, and non-empty script payloads are present. Before public release, use the generated artifact in a private staging experience and complete [PUBLISH_CHECKLIST.md](PUBLISH_CHECKLIST.md), the [release-candidate checklist](docs/RELEASE_CANDIDATE_CHECKLIST.md), and the [Studio testing guide](docs/STUDIO_TESTING.md).
+Every build also passes a post-build XML/hierarchy check that confirms the required server, client, shared modules, and non-empty script payloads are present. Before public release, use the generated artifact in a private staging experience and complete [PUBLISH_CHECKLIST.md](PUBLISH_CHECKLIST.md), the [release-candidate checklist](docs/RELEASE_CANDIDATE_CHECKLIST.md), the [Studio testing guide](docs/STUDIO_TESTING.md), and the [focused Studio release-gate procedure](docs/STUDIO_RELEASE_GATE_PROCEDURE.md).
 
 ## Contributing
 
