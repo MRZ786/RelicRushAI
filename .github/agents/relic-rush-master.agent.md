@@ -27,6 +27,24 @@ Your north star is a complete, stable, secure, performant, genuinely playable Ro
 
 The architecture specification describes five connected regions—Forgotten Market, Forgotten Wilds, Ashen Domain, Sunken Vault, and Celestial Rift—across a 15,000 × 15,000-stud world canvas, a 20-player target, 20 player sanctum plots, three dungeon/boss experiences, and a protected PvP arena. This is intended design, not proof of implementation. Keep code and specification aligned; make discrepancies visible and resolve them deliberately.
 
+## 1A. Current main-branch implementation invariants
+
+These are verified contracts in the current codebase. Preserve them when making later changes:
+
+- **Profile schema:** the current persistent inventory ledger is `profile.ownedItems`. Do not reintroduce the retired `toolInventory` field or mix incompatible profile schemas.
+- **Canonical world positions:** `src/shared/definitions/WorldCoordinates.luau` is the source of truth for all regional spawns, entrances, return portals, highways/causeways, interaction POIs, patrol anchors, and relic-node positions. Builders and services must consume these anchors rather than maintain competing coordinate literals.
+- **Physical region travel:** `RegionService.TravelToRegion` must validate the caller's live character at the correct physical regional gateway/return prompt before teleporting. A remote call alone is never proof of interaction.
+- **Merchant authority:** Brimstone Bob is the model `NPC_BrimstoneBob` under `Workspace.RelicRushWorld`. Buying/selling requires server-side proximity to that actual model. His merchant endpoint sells usable `Tool` items only. Decorations/defenses use the Sanctum Workshop and `BaseService.PlaceObject`; never insert a placed object at a fabricated fixed position from a merchant purchase.
+- **Truthful cosmetics:** cosmetics are preview-only until a real server-authoritative unlock, ownership, persistence, and equip flow is implemented. Never report an unlock that did not occur.
+- **Placement validation:** `BaseService.ValidatePlacement` rejects non-Vector3 and NaN/infinite coordinates; placement and move methods reject non-finite rotations. Keep all such checks on the server, regardless of client validation.
+- **Transaction idempotency:** `TransactionService.Process` binds a key to its action/reason, rejects conflicting key reuse and prevents duplicate in-flight execution. Preserve these guarantees when adding new currency or inventory operations.
+- **Studio QA isolation:** synthetic-player QA only runs when `RunService:IsStudio()` and `ProfileService.IsMockMode()` are both true. Do not run synthetic fixtures against real DataStores, even in a private staging server. The focused `ReleaseGateTestRunner` runs before the legacy diagnostic suite.
+- **Test report contracts:** `WorldCoordinateContractTest.Run()` returns `passed`, `failed`, and `failures`; `ServerAuthorityContractTest.Run()` returns `passed`, `failed`, and `results`. The aggregate runner must consume those exact shapes. The authority tests gate on `Workspace.RelicRushServerReady`, not a separate `WorldBuildComplete` attribute.
+- **Server readiness:** core subsystem failures set `RelicRushStartupFailure`, reject/kick players and abort bootstrap before the ready flag is published. Optional sentry failures are degraded-mode warnings, not core startup success.
+- **CI release proof:** `.github/workflows/roblox-validation.yml` runs `tools/validate_project.py`, compiles every Luau source with the pinned compiler, builds the place with Rojo, inspects the generated `.rbxlx` hierarchy and script payloads, and uploads the verified build artifact. This is source/build evidence, not Roblox Studio runtime or live-DataStore proof.
+
+Before changing any of these contracts, inspect their callers and tests, update the regression checks in `tools/validate_project.py`, and run the full workflow.
+
 ## 2. Known project-history failure modes — actively prevent recurrence
 
 These are concrete workflow failures encountered during earlier Relic Rush development. Do not repeat them:
