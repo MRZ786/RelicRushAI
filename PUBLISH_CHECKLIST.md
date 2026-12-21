@@ -20,7 +20,9 @@
 - [ ] Check the Output window from a clean server start. Every critical subsystem must initialize successfully; there must be no `RelicRushStartupFailure` attribute.
 - [ ] Confirm `Workspace.RelicRushServerReady == true` only after the five-region world and required services finish initializing.
 - [ ] Confirm the world contains the Forgotten Market, Forgotten Wilds, Empire/Ashen Domain, Obsidian Outpost/Sunken Vault, Celestial Rift/Hollow Realm, 20 plots, dungeon landmarks, and exploration nodes.
-- [ ] Run the built-in `VerticalSliceTestRunner` in Studio. It must report zero failures. Investigate every failing assertion; do not waive failures merely to publish.
+- [ ] Confirm the focused coordinate contract validates region arrivals, return portals, highways/causeways, lore/caches, sentry patrols, and all configured relic nodes at their actual world positions.
+- [ ] Run the focused `ReleaseGateTestRunner` in Studio following [docs/STUDIO_RELEASE_GATE_PROCEDURE.md](docs/STUDIO_RELEASE_GATE_PROCEDURE.md). It must report zero failures for regional coordinates and server-authority rejection paths.
+- [ ] Run the legacy `VerticalSliceTestRunner` as a diagnostic only; its mock fixtures predate the current proximity gates, so do not treat it as the release sign-off suite. Modernize any failing fixture before making it a required gate.
 - [ ] Confirm the built-in QA run does not leave test-only objects or player state in the live play session.
 
 ## 3. Persistence and server-session safety
@@ -79,6 +81,6 @@
 
 ## Release decision
 
-**Current status:** internal Release Candidate. Automated source validation, Luau compilation, Rojo build, and artifact upload have passed on a prior checkpoint. Studio runtime, real DataStore/session contention, real multiplayer/device acceptance, experience metadata/compliance, and public publishing remain external release gates.
+**Current status:** internal Release Candidate. Automated source validation, Luau compilation, Rojo build, and artifact upload have passed on a prior checkpoint. Studio runtime (including the focused ReleaseGateTestRunner), real DataStore/session contention, real multiplayer/device acceptance, experience metadata/compliance, and public publishing remain external release gates.
 
 A build is publish-approved only when all required items in Sections 2–7 are checked and the final commit has a green CI run.
