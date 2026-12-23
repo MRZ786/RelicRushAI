@@ -215,6 +215,14 @@ def main() -> None:
     if "ServerAuthorityContractTest.Run()" not in release_runner or "authorityReport.results" not in release_runner:
         fail("Release-gate runner must aggregate the server-authority test results.")
 
+    sentry_service = (SRC / "server" / "services" / "SentryService.luau").read_text(encoding="utf-8")
+    for required in ("PathfindingService:CreatePath", "path:ComputeAsync", "path.Blocked:Connect",
+                     "AgentCanJump = false", "sentry.model:PivotTo("):
+        if required not in sentry_service:
+            fail("Sentry navigation integration is missing: " + required)
+    if "root.CFrame = CFrame.lookAt" in sentry_service:
+        fail("Sentry movement must pivot the complete anchored model, not only its root part.")
+
     interaction = (SRC / "server" / "services" / "InteractionService.luau").read_text(encoding="utf-8")
     if "validateNPCProximity(player, npcName)" not in interaction:
         fail("NPC rewards are not guarded by server-side proximity validation.")
@@ -342,6 +350,7 @@ def main() -> None:
 
     print("[PASS] Merchant proximity, tool-only shop, persisted owned charges, and truthful cosmetic preview")
     print("[PASS] Canonical regional coordinates, physical gateway travel, and Studio release contracts")
+    print("[PASS] Roblox-native sentry pathfinding, blocked-path recovery, and full-model movement")
     print("[PASS] Combat damage and contested PvP HUD feedback")
     print("[PASS] Built Roblox place hierarchy and script-payload validation")
     print("[PASS] Production profile persistence, session locks, and Vector3 encoding")

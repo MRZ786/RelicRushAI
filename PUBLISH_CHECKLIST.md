@@ -62,6 +62,7 @@
 ## 6. Multiplayer, devices, and performance
 
 - [ ] Run a two-client Studio server test for the full onboarding, economy, collection, raid, and heist loops.
+- [ ] Verify all four sentries patrol around a temporary obstacle using Roblox navigation paths; confirm their full anchored models move as one unit and blocked paths are recomputed without repeated errors.
 - [ ] Run a multi-client plot-allocation test. No two players may receive the same plot; the server must reject admission when all 20 plots are occupied.
 - [ ] Verify remote event/function ordering, late-joining clients, respawns, and disconnects.
 - [ ] Test desktop, touch/mobile, and controller input where enabled. All prompts, buttons, dialogue panels, journal cards, and HUD overlays must remain usable.

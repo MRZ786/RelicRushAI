@@ -7,6 +7,7 @@
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local PathfindingService = game:GetService("PathfindingService")
 
 local CommonTypes = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("types"):WaitForChild("CommonTypes"))
 local NetworkUtil = require(game:GetService("ReplicatedStorage"):WaitForChild("RelicRush"):WaitForChild("network"):WaitForChild("NetworkUtil"))
@@ -32,6 +33,13 @@ export type SentryData = {
 	lastAlertTime: number,
 	targetPlayer: Player?,
 	lastKnownPos: Vector3?,
+	pathWaypoints: { PathWaypoint },
+	pathWaypointIndex: number,
+	pathTargetIndex: number,
+	pathComputing: boolean,
+	pathNeedsRecompute: boolean,
+	pathRetryAt: number,
+	pathBlockedConnection: RBXScriptConnection?,
 }
 
 local SentryService = {}
@@ -111,7 +119,98 @@ local function spawnSentryModel(sentryDef: { id: string, name: string, initialPo
 		lastAlertTime = 0,
 		targetPlayer = nil,
 		lastKnownPos = nil,
+		pathWaypoints = {},
+		pathWaypointIndex = 1,
+		pathTargetIndex = 0,
+		pathComputing = false,
+		pathNeedsRecompute = true,
+		pathRetryAt = 0,
+		pathBlockedConnection = nil,
 	}
+end
+
+-- Recast-style navigation-mesh path planning is provided by Roblox's native
+-- PathfindingService. No native C++ navigation runtime is bundled with the game.
+local function clearSentryPath(sentry: SentryData)
+	if sentry.pathBlockedConnection then
+		sentry.pathBlockedConnection:Disconnect()
+		sentry.pathBlockedConnection = nil
+	end
+	table.clear(sentry.pathWaypoints)
+	sentry.pathWaypointIndex = 1
+	sentry.pathTargetIndex = 0
+	sentry.pathNeedsRecompute = true
+end
+
+local function requestPatrolPath(sentry: SentryData, targetIndex: number)
+	if sentry.pathComputing then
+		return
+	end
+
+	local target = sentry.waypoints[targetIndex]
+	if not target then
+		return
+	end
+
+	if sentry.pathBlockedConnection then
+		sentry.pathBlockedConnection:Disconnect()
+		sentry.pathBlockedConnection = nil
+	end
+	table.clear(sentry.pathWaypoints)
+	sentry.pathWaypointIndex = 1
+	sentry.pathTargetIndex = targetIndex
+	sentry.pathNeedsRecompute = false
+	sentry.pathComputing = true
+
+	local path = PathfindingService:CreatePath({
+		AgentRadius = 1.5,
+		AgentHeight = 5,
+		AgentCanJump = false,
+		WaypointSpacing = 5,
+	})
+	local startPosition = sentry.rootPart.Position
+	-- Waypoints describe the sentry's root, which sits above the floor.
+	local goalPosition = target + Vector3.new(0, 2.4, 0)
+
+	task.spawn(function()
+		local computeOk = pcall(function()
+			path:ComputeAsync(startPosition, goalPosition)
+		end)
+		sentry.pathComputing = false
+
+		-- Ignore stale path results after a sentry has been replaced or retargeted.
+		if activeSentries[sentry.id] ~= sentry or sentry.model.Parent == nil then
+			return
+		end
+		if sentry.currentWaypointIndex ~= targetIndex then
+			return
+		end
+
+		if not computeOk or path.Status ~= Enum.PathStatus.Success then
+			sentry.pathNeedsRecompute = true
+			sentry.pathRetryAt = os.clock() + 2
+			return
+		end
+
+		local waypoints = path:GetWaypoints()
+		if #waypoints == 0 then
+			sentry.pathNeedsRecompute = true
+			sentry.pathRetryAt = os.clock() + 2
+			return
+		end
+
+		sentry.pathWaypoints = waypoints
+		-- The first waypoint is normally the sentry's current location.
+		sentry.pathWaypointIndex = if #waypoints > 1 then 2 else 1
+		sentry.pathNeedsRecompute = false
+		sentry.pathRetryAt = 0
+		sentry.pathBlockedConnection = path.Blocked:Connect(function(blockedIndex: number)
+			if activeSentries[sentry.id] == sentry and blockedIndex >= sentry.pathWaypointIndex then
+				sentry.pathNeedsRecompute = true
+				sentry.pathRetryAt = math.max(sentry.pathRetryAt, os.clock() + 0.5)
+			end
+		end)
+	end)
 end
 
 -- Deterministic unit-testable detection logic
@@ -297,7 +396,7 @@ function SentryService.Update(dt: number)
 			if detectedPlayer and detectedPlayer.Character and detectedPlayer.Character:FindFirstChild("HumanoidRootPart") then
 				local targetP = (detectedPlayer.Character.HumanoidRootPart :: BasePart).Position
 				local lookAt = Vector3.new(targetP.X, currentPos.Y, targetP.Z)
-				root.CFrame = CFrame.lookAt(currentPos, lookAt)
+				sentry.model:PivotTo(CFrame.lookAt(currentPos, lookAt))
 			end
 
 		else -- Patrol
@@ -305,21 +404,39 @@ function SentryService.Update(dt: number)
 			lbl.TextColor3 = Color3.fromRGB(0, 220, 255)
 			lbl.Text = "[PATROL]"
 
-			-- Patrol Movement between Waypoints
+			-- Patrol using a generated navigation path rather than walking through walls.
 			if #sentry.waypoints >= 2 then
-				local targetWP = sentry.waypoints[sentry.currentWaypointIndex]
-				local toWP = targetWP - currentPos
-				toWP = Vector3.new(toWP.X, 0, toWP.Z)
-				local distToWP = toWP.Magnitude
+				local targetIndex = sentry.currentWaypointIndex
+				if sentry.pathTargetIndex ~= targetIndex then
+					sentry.pathNeedsRecompute = true
+				end
 
-				if distToWP < 2.0 then
-					sentry.currentWaypointIndex = (sentry.currentWaypointIndex % #sentry.waypoints) + 1
-				else
-					local moveDir = toWP.Unit
-					local stepDist = math.min(distToWP, sentry.moveSpeed * dt)
-					local newPos = currentPos + (moveDir * stepDist)
-					local lookTarget = newPos + moveDir
-					root.CFrame = CFrame.lookAt(newPos, lookTarget)
+				if sentry.pathNeedsRecompute and not sentry.pathComputing and os.clock() >= sentry.pathRetryAt then
+					requestPatrolPath(sentry, targetIndex)
+				end
+
+				if not sentry.pathComputing and sentry.pathTargetIndex == targetIndex and #sentry.pathWaypoints > 0 then
+					local pathWaypoint = sentry.pathWaypoints[sentry.pathWaypointIndex]
+					if not pathWaypoint then
+						sentry.currentWaypointIndex = (targetIndex % #sentry.waypoints) + 1
+						clearSentryPath(sentry)
+					else
+						local toWaypoint = pathWaypoint.Position - currentPos
+						local distanceToWaypoint = toWaypoint.Magnitude
+
+						if distanceToWaypoint < 1.8 then
+							sentry.pathWaypointIndex += 1
+							if sentry.pathWaypointIndex > #sentry.pathWaypoints then
+								sentry.currentWaypointIndex = (targetIndex % #sentry.waypoints) + 1
+								clearSentryPath(sentry)
+							end
+						else
+							local moveDir = toWaypoint.Unit
+							local stepDist = math.min(distanceToWaypoint, sentry.moveSpeed * dt)
+							local newPos = currentPos + (moveDir * stepDist)
+							sentry.model:PivotTo(CFrame.lookAt(newPos, newPos + moveDir))
+						end
+					end
 				end
 			end
 		end
@@ -329,6 +446,10 @@ end
 function SentryService.SpawnOutpostSentries()
 	-- Clear any existing sentries
 	for id, s in pairs(activeSentries) do
+		if s.pathBlockedConnection then
+			s.pathBlockedConnection:Disconnect()
+			s.pathBlockedConnection = nil
+		end
 		if s.model then s.model:Destroy() end
 	end
 	table.clear(activeSentries)
